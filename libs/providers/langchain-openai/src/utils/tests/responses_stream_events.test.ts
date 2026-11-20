@@ -311,11 +311,13 @@ describe("convertOpenAIResponsesStream", () => {
     expect(out.filter((e) => e.event === "usage")).toHaveLength(0);
   });
 
-  test.each([
+  type Details = OpenAIClient.Responses.Response["incomplete_details"];
+  test.each<[OpenAIClient.Responses.Response["status"], Details, string]>([
     ["completed", null, "stop"],
     ["incomplete", { reason: "max_output_tokens" }, "length"],
     ["incomplete", { reason: "content_filter" }, "content_filter"],
-    ["incomplete", { reason: "something_new" }, "other"],
+    // A reason the SDK does not list yet.
+    ["incomplete", { reason: "something_new" } as unknown as Details, "other"],
     ["failed", null, "error"],
   ])(
     "maps status %s (%j) to %s",
