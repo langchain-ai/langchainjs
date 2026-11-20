@@ -142,6 +142,7 @@ describe("_makeMessageChunkFromAnthropicEvent", () => {
         fields
       );
       expect(result!.chunk.response_metadata).toEqual({
+        ...endTurnMetadata,
         context_management: contextManagement,
       });
     });
@@ -151,7 +152,7 @@ describe("_makeMessageChunkFromAnthropicEvent", () => {
         messageDelta(null),
         fields
       );
-      expect(result!.chunk.response_metadata).toEqual({});
+      expect(result!.chunk.response_metadata).toEqual(endTurnMetadata);
     });
   });
 
