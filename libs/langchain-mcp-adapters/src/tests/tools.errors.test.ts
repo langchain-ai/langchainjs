@@ -121,7 +121,10 @@ describe("tool invocation errors", () => {
 });
 
 describe("server-reported tool errors", () => {
-  function erroringClient(content: CallToolResult["content"]) {
+  function erroringClient(
+    content: CallToolResult["content"],
+    structuredContent?: CallToolResult["structuredContent"]
+  ) {
     const client = new Client({ name: "error-test", version: "1" });
     vi.spyOn(client, "listTools").mockResolvedValue({
       tools: [{ name: "echo", inputSchema: { type: "object" } }],
@@ -130,6 +133,7 @@ describe("server-reported tool errors", () => {
       isError: true,
       content,
       _meta: { reason: "policy" },
+      ...(structuredContent !== undefined ? { structuredContent } : {}),
     });
 
     return client;
@@ -204,23 +208,65 @@ describe("server-reported tool errors", () => {
       outputHandling: "artifact",
       expected: "denied",
     },
+    {
+      name: "structured-only",
+      content: [],
+      structuredContent: { error: "city not found" },
+      expected: JSON.stringify({ error: "city not found" }),
+    },
+    {
+      name: "empty text with structured",
+      content: [{ type: "text", text: "" }],
+      structuredContent: { error: "city not found" },
+      expected: JSON.stringify({ error: "city not found" }),
+    },
+    {
+      name: "image with structured",
+      content: [{ type: "image", data: "aGk=", mimeType: "image/png" }],
+      structuredContent: { error: "city not found" },
+      expected: [
+        { type: "image", data: "aGk=", mimeType: "image/png" },
+        { type: "text", text: JSON.stringify({ error: "city not found" }) },
+      ],
+    },
+    {
+      name: "artifact-routed structured-only",
+      content: [],
+      structuredContent: { error: "city not found" },
+      outputHandling: "artifact",
+      expected: JSON.stringify({ error: "city not found" }),
+    },
   ] satisfies {
     name: string;
     content: CallToolResult["content"];
+    structuredContent?: CallToolResult["structuredContent"];
     outputHandling?: "artifact";
     expected: unknown;
   }[])(
     "shows the model $name error content",
-    async ({ content, outputHandling, expected }) => {
-      const [tool] = await loadMcpTools("test", erroringClient(content), {
-        outputHandling,
-      });
+    async ({ content, structuredContent, outputHandling, expected }) => {
+      const [tool] = await loadMcpTools(
+        "test",
+        erroringClient(content, structuredContent),
+        { outputHandling }
+      );
 
       const output = await tool.invoke(toolCall);
 
       expect(output).toMatchObject({ status: "error", content: expected });
     }
   );
+
+  test("name the structured output in the error of a direct call", async () => {
+    const [tool] = await loadMcpTools(
+      "test",
+      erroringClient([], { error: "city not found" })
+    );
+
+    await expect(tool.invoke({})).rejects.toThrow(
+      `returned an error: ${JSON.stringify({ error: "city not found" })}`
+    );
+  });
 
   afterEach(() => vi.restoreAllMocks());
 });
