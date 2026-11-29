@@ -1007,10 +1007,13 @@ export function convertUsageMetadata(
   // gemini-3-pro-preview has bracket based tracking of tokens per request
   // FIXME(hntrl): move this usageMetadata calculation elsewhere
   if (model === "gemini-3-pro-preview") {
-    const over200k = Math.max(0, usageMetadata?.promptTokenCount ?? 0 - 200000);
+    const over200k = Math.max(
+      0,
+      (usageMetadata?.promptTokenCount ?? 0) - 200000
+    );
     const cachedOver200k = Math.max(
       0,
-      usageMetadata?.cachedContentTokenCount ?? 0 - 200000
+      (usageMetadata?.cachedContentTokenCount ?? 0) - 200000
     );
     if (over200k) {
       output.input_token_details = {
