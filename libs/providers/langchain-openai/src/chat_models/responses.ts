@@ -434,14 +434,17 @@ export class ChatOpenAIResponses<
           "strict" in tool.function && typeof tool.function.strict === "boolean"
             ? tool.function.strict
             : undefined;
+        const strict = fields?.strict ?? toolStrict;
+        // The SDK type marks `strict` as required, but the field is optional on
+        // the wire: omitting it lets the API pick strict when the schema allows.
         reducedTools.push({
           type: "function",
           name: tool.function.name,
           parameters: tool.function.parameters,
           description: tool.function.description,
-          strict: fields?.strict ?? toolStrict ?? false,
+          ...(strict === undefined ? {} : { strict }),
           ...extra,
-        });
+        } as ResponsesTool);
       } else if (isOpenAICustomTool(tool)) {
         reducedTools.push(convertCompletionsCustomTool(tool));
       }

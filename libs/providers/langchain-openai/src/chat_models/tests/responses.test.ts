@@ -204,7 +204,7 @@ describe("strict tool-calling configuration", () => {
     expect((params.tools as Array<{ strict?: boolean }>)[0].strict).toBe(false);
   });
 
-  it("emits a boolean strict when no strict option is configured", () => {
+  it("omits strict when no strict option is configured", () => {
     const model = new ChatOpenAIResponses({ model: "gpt-4o" });
 
     const params = model.invocationParams({
@@ -220,7 +220,7 @@ describe("strict tool-calling configuration", () => {
       ],
     });
 
-    expect((params.tools as Array<{ strict?: boolean }>)[0].strict).toBe(false);
+    expect("strict" in (params.tools as Array<object>)[0]).toBe(false);
   });
 
   it("preserves tool-level strict when no global strict is configured", () => {
