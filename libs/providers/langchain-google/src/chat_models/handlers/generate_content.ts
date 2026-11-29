@@ -38,6 +38,7 @@ import {
   toFinishReasonMetadata,
 } from "../../utils/finish_reason.js";
 import {
+  addMissingThoughtSignatures,
   convertAIMessageToText,
   convertGeminiCandidateToAIMessage,
   convertGeminiGenerateContentResponseToUsageMetadata,
@@ -121,7 +122,10 @@ export class GenerateContentApiHandler extends GoogleChatApiHandler<
     const body = {
       ...this.invocationParams(options),
       systemInstruction: convertMessagesToGeminiSystemInstruction(messages),
-      contents: convertMessagesToGeminiContents(messages),
+      contents: addMissingThoughtSignatures(
+        convertMessagesToGeminiContents(messages),
+        this.params.model
+      ),
     };
 
     const moduleName = this.constructor.name;
@@ -240,7 +244,10 @@ export class GenerateContentApiHandler extends GoogleChatApiHandler<
     const body = {
       ...this.invocationParams(options),
       systemInstruction: convertMessagesToGeminiSystemInstruction(messages),
-      contents: convertMessagesToGeminiContents(messages),
+      contents: addMissingThoughtSignatures(
+        convertMessagesToGeminiContents(messages),
+        this.params.model
+      ),
     };
 
     const url = await this.buildUrl("streamGenerateContent?alt=sse");
@@ -451,7 +458,10 @@ export class GenerateContentApiHandler extends GoogleChatApiHandler<
     const body = {
       ...this.invocationParams(options),
       systemInstruction: convertMessagesToGeminiSystemInstruction(messages),
-      contents: convertMessagesToGeminiContents(messages),
+      contents: addMissingThoughtSignatures(
+        convertMessagesToGeminiContents(messages),
+        this.params.model
+      ),
     };
 
     const url = await this.buildUrl("streamGenerateContent?alt=sse");

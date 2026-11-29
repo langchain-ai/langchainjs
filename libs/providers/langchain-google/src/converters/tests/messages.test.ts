@@ -2,8 +2,10 @@ import { describe, expect, test } from "vitest";
 import { AIMessage, HumanMessage, ToolMessage } from "@langchain/core/messages";
 import type { Gemini } from "../../chat_models/types.js";
 import {
+  addMissingThoughtSignatures,
   convertGeminiPartsToToolCalls,
   convertMessagesToGeminiContents,
+  SKIP_THOUGHT_SIGNATURE_VALIDATOR,
 } from "../generate_content/messages.js";
 
 describe("convertGeminiPartsToToolCalls", () => {
@@ -1499,5 +1501,75 @@ describe("executableCode and codeExecutionResult round-trip", () => {
       codeExecutionResult: { outcome: "OUTCOME_OK", output: "2\n" },
     });
     expect(parts[2]).not.toHaveProperty("type");
+  });
+});
+
+describe("addMissingThoughtSignatures", () => {
+  const call = (name: string): Gemini.Part.FunctionCall => ({
+    functionCall: { name, args: {} },
+  });
+  const response = (name: string): Gemini.Part => ({
+    functionResponse: { name, response: { result: "ok" } },
+  });
+  const unsignedTurn = (): Gemini.Content[] => [
+    { role: "user", parts: [{ text: "What's the weather in SF?" }] },
+    { role: "model", parts: [call("get_weather"), call("get_time")] },
+    { role: "user", parts: [response("get_weather"), response("get_time")] },
+  ];
+
+  const functionCallParts = (contents: Gemini.Content[]) =>
+    contents.flatMap((content) =>
+      (content.parts ?? []).filter(
+        (part): part is Gemini.Part.FunctionCall => "functionCall" in part
+      )
+    );
+
+  test.each([
+    "gemini-2.5-flash",
+    "gemini-2.5-pro",
+    "models/gemini-2.5-flash",
+    "gemini-3.5-flash-lite",
+  ])("adds the placeholder to the first call for %s", (model) => {
+    const [first, second] = functionCallParts(
+      addMissingThoughtSignatures(unsignedTurn(), model)
+    );
+    expect(first.thoughtSignature).toBe(SKIP_THOUGHT_SIGNATURE_VALIDATOR);
+    expect(second.thoughtSignature).toBeUndefined();
+  });
+
+  test.each(["gemini-2.5-flash-lite", "gemini-2.0-flash", undefined])(
+    "leaves %s unchanged",
+    (model) => {
+      for (const part of functionCallParts(
+        addMissingThoughtSignatures(unsignedTurn(), model)
+      )) {
+        expect(part.thoughtSignature).toBeUndefined();
+      }
+    }
+  );
+
+  test("keeps existing signatures", () => {
+    const contents = unsignedTurn();
+    functionCallParts(contents)[0].thoughtSignature = "real-signature";
+    addMissingThoughtSignatures(contents, "gemini-2.5-flash");
+    expect(functionCallParts(contents)[0].thoughtSignature).toBe(
+      "real-signature"
+    );
+  });
+
+  test("only patches the current turn", () => {
+    const contents = addMissingThoughtSignatures(
+      [
+        ...unsignedTurn(),
+        { role: "model", parts: [{ text: "It's sunny." }] },
+        { role: "user", parts: [{ text: "And in LA?" }] },
+        { role: "model", parts: [call("get_weather")] },
+        { role: "user", parts: [response("get_weather")] },
+      ],
+      "gemini-2.5-flash"
+    );
+    const parts = functionCallParts(contents);
+    expect(parts[0].thoughtSignature).toBeUndefined();
+    expect(parts[2].thoughtSignature).toBe(SKIP_THOUGHT_SIGNATURE_VALIDATOR);
   });
 });

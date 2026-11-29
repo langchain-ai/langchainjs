@@ -766,8 +766,8 @@ describe("Google Mock", () => {
     {
       model: "gemini-2.5-flash",
       maxReasoningTokens: 0,
-      expectIncludeThoughts: false,
-      expectThinkingBudget: 0,
+      expectIncludeThoughts: undefined,
+      expectThinkingBudget: undefined,
     },
     {
       model: "gemini-2.5-flash",
@@ -974,8 +974,8 @@ describe("Google Mock", () => {
     {
       model: "gemini-2.5-flash",
       reasoningEffort: "minimal",
-      expectIncludeThoughts: false,
-      expectThinkingBudget: 0,
+      expectIncludeThoughts: undefined,
+      expectThinkingBudget: undefined,
     },
     {
       model: "gemini-2.5-flash",

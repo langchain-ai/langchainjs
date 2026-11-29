@@ -2,7 +2,9 @@ import { describe, test, expect } from "vitest";
 import {
   convertResponseContentToChatGenerationChunk,
   convertMessageContentToParts,
+  isReroutedGemini25Model,
   mapGenerateContentResultToChatResult,
+  omitRejectedThinkingBudget,
 } from "../utils/common.js";
 import { EmptyContentError } from "../utils/errors.js";
 import { AIMessage } from "@langchain/core/messages";
@@ -493,5 +495,71 @@ describe("finish reason metadata", () => {
       finish_reason: "MAX_TOKENS",
       normalized_finish_reason: "length",
     });
+  });
+});
+
+describe("Gemini 2.5 reroute handling", () => {
+  test.each([
+    ["gemini-2.5-flash", true],
+    ["gemini-2.5-pro", true],
+    ["models/gemini-2.5-pro", true],
+    ["gemini-2.5-flash-lite", false],
+    ["gemini-2.5-flash-image", false],
+    ["gemini-2.0-flash", false],
+    [undefined, false],
+  ])("isReroutedGemini25Model(%s) -> %s", (model, expected) => {
+    expect(isReroutedGemini25Model(model)).toBe(expected);
+  });
+
+  const toolCallMessage = () =>
+    new AIMessage({
+      content: "",
+      tool_calls: [{ name: "get_weather", args: { city: "SF" }, id: "call_1" }],
+    });
+
+  test.each(["gemini-2.5-flash", "gemini-2.5-pro", "gemini-3-pro-preview"])(
+    "adds a placeholder signature to unsigned tool calls for %s",
+    (model) => {
+      const parts = convertMessageContentToParts(
+        toolCallMessage(),
+        false,
+        [],
+        model
+      );
+      expect(parts[0]).toHaveProperty("thoughtSignature");
+    }
+  );
+
+  test.each(["gemini-2.5-flash-lite", "gemini-2.0-flash"])(
+    "leaves unsigned tool calls unchanged for %s",
+    (model) => {
+      const parts = convertMessageContentToParts(
+        toolCallMessage(),
+        false,
+        [],
+        model
+      );
+      expect(parts[0]).not.toHaveProperty("thoughtSignature");
+    }
+  );
+
+  test("drops thinkingBudget 0 for gemini-2.5-flash", () => {
+    expect(
+      omitRejectedThinkingBudget("gemini-2.5-flash", { thinkingBudget: 0 })
+    ).toBeUndefined();
+    expect(
+      omitRejectedThinkingBudget("gemini-2.5-flash", {
+        thinkingBudget: 0,
+        includeThoughts: false,
+      })
+    ).toEqual({ includeThoughts: false });
+  });
+
+  test.each([
+    ["gemini-2.5-flash", { thinkingBudget: 1024 }],
+    ["gemini-2.5-flash-lite", { thinkingBudget: 0 }],
+    ["gemini-2.5-pro", { thinkingBudget: 128 }],
+  ])("keeps the thinking config for %s %o", (model, config) => {
+    expect(omitRejectedThinkingBudget(model, config)).toEqual(config);
   });
 });

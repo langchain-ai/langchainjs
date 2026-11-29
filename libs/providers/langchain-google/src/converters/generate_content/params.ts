@@ -17,6 +17,7 @@ import {
   getModelVersion,
   getModelSpecialty,
   getModelFamily,
+  normalizeModelName,
 } from "../shared/params.js";
 
 // Gemini 3 models that accept thinkingLevel "MINIMAL"; the others reject it with a 400, so they get "LOW".
@@ -79,6 +80,14 @@ export function convertFieldsToThinkingConfig(
     if (thinkingBudget >= 0 && thinkingBudget < 128) {
       thinkingBudget = 128;
     }
+  }
+  // gemini-2.5-flash is served by gemini-3.5-flash-lite, which rejects
+  // thinkingBudget 0 but already defaults to minimal thinking.
+  if (
+    thinkingBudget === 0 &&
+    normalizeModelName(model) === "gemini-2.5-flash"
+  ) {
+    thinkingBudget = undefined;
   }
 
   const thinkingLevelRaw =

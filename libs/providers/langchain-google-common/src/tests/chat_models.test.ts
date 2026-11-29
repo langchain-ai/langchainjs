@@ -3112,6 +3112,72 @@ describe("Mock ChatGoogle - Gemini", () => {
   });
 });
 
+describe("Mock ChatGoogle - Gemini 2.5 reroute", () => {
+  const invokeAndRecord = async (
+    model: string,
+    fields: Partial<ChatGoogleBaseInput<MockClientAuthInfo>>,
+    messages: BaseMessageLike[] | string = "Hi"
+  ) => {
+    const record: Record<string, any> = {};
+    const projectId = mockId();
+    const authOptions: MockClientAuthInfo = {
+      record,
+      projectId,
+      resultFile: "chat-1-mock.json",
+    };
+    const llm = new ChatGoogle({ authOptions, model, ...fields });
+    await llm.invoke(messages);
+    return record.opts.data;
+  };
+
+  test("omits thinkingBudget 0 for gemini-2.5-flash", async () => {
+    const data = await invokeAndRecord("gemini-2.5-flash", {
+      maxReasoningTokens: 0,
+    });
+    expect(data.generationConfig.thinkingConfig).toBeUndefined();
+  });
+
+  test.each(["gemini-2.5-flash-lite", "gemini-2.5-pro"])(
+    "keeps thinkingBudget 0 for %s",
+    async (model) => {
+      const data = await invokeAndRecord(model, { maxReasoningTokens: 0 });
+      expect(data.generationConfig.thinkingConfig.thinkingBudget).toEqual(0);
+    }
+  );
+
+  const unsignedHistory = (): BaseMessageLike[] => [
+    new HumanMessage("What's the weather in SF?"),
+    new AIMessage({
+      content: "",
+      tool_calls: [{ name: "get_weather", args: { city: "SF" }, id: "call_1" }],
+    }),
+    new ToolMessage({ content: "sunny", tool_call_id: "call_1" }),
+  ];
+
+  const firstFunctionCall = (data: any) =>
+    data.contents
+      .flatMap((content: any) => content.parts)
+      .find((part: any) => "functionCall" in part);
+
+  test.each(["gemini-2.5-flash", "gemini-2.5-pro", "gemini-3.8-flash"])(
+    "adds a placeholder signature to unsigned tool calls for %s",
+    async (model) => {
+      const data = await invokeAndRecord(model, {}, unsignedHistory());
+      expect(firstFunctionCall(data).thoughtSignature).toEqual(
+        "skip_thought_signature_validator"
+      );
+    }
+  );
+
+  test.each(["gemini-2.5-flash-lite", "gemini-2.0-flash"])(
+    "leaves unsigned tool calls unchanged for %s",
+    async (model) => {
+      const data = await invokeAndRecord(model, {}, unsignedHistory());
+      expect(firstFunctionCall(data).thoughtSignature).toBeUndefined();
+    }
+  );
+});
+
 describe("Mock ChatGoogle - Anthropic", () => {
   test("1. Invoke request format", async () => {
     const record: Record<string, any> = {};

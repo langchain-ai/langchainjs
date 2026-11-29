@@ -8,6 +8,8 @@ import {
   convertReasoningEffortToReasoningTokens,
   convertReasoningTokensToReasoningEffort,
   convertParamsToPlatformType,
+  isReroutedGemini25Model,
+  requiresThoughtSignatures,
 } from "../shared/params.js";
 
 describe("convertReasoningEffortToReasoningTokens", () => {
@@ -122,13 +124,32 @@ describe("convertFieldsToThinkingConfig", () => {
   });
 
   test("turns off thoughts when budget is 0", () => {
-    const config = convertFieldsToThinkingConfig("gemini-2.5-flash", {
+    const config = convertFieldsToThinkingConfig("gemini-2.5-flash-lite", {
       thinkingBudget: 0,
     });
     expect(config).toEqual({
       includeThoughts: false,
       thinkingBudget: 0,
     });
+  });
+
+  test.each([
+    { thinkingBudget: 0 },
+    { maxReasoningTokens: 0 },
+    { reasoningEffort: "none" as const },
+    { reasoningEffort: "minimal" as const },
+  ])("omits zero budget for rerouted gemini-2.5-flash (%o)", (fields) => {
+    expect(
+      convertFieldsToThinkingConfig("gemini-2.5-flash", fields)
+    ).toBeUndefined();
+  });
+
+  test("keeps non-zero budgets for gemini-2.5-flash", () => {
+    expect(
+      convertFieldsToThinkingConfig("gemini-2.5-flash", {
+        thinkingBudget: 1024,
+      })
+    ).toEqual({ includeThoughts: true, thinkingBudget: 1024 });
   });
 
   test.each([
@@ -254,5 +275,41 @@ describe("convertParamsToPlatformType", () => {
   test("returns undefined when unset", () => {
     expect(convertParamsToPlatformType(undefined)).toBeUndefined();
     expect(convertParamsToPlatformType({})).toBeUndefined();
+  });
+});
+
+describe("isReroutedGemini25Model", () => {
+  test.each([
+    ["gemini-2.5-flash", true],
+    ["gemini-2.5-pro", true],
+    ["models/gemini-2.5-pro", true],
+    ["GEMINI-2.5-FLASH", true],
+    ["gemini-2.5-flash-lite", false],
+    ["gemini-2.5-flash-image", false],
+    ["gemini-2.5-flash-preview-tts", false],
+    ["gemini-3.5-flash-lite", false],
+    ["", false],
+  ])("%s -> %s", (model, expected) => {
+    expect(isReroutedGemini25Model(model)).toBe(expected);
+  });
+
+  test("handles undefined", () => {
+    expect(isReroutedGemini25Model(undefined)).toBe(false);
+  });
+});
+
+describe("requiresThoughtSignatures", () => {
+  test.each([
+    ["gemini-3.5-flash-lite", true],
+    ["gemini-3.8-flash", true],
+    ["gemini-4-carbon", true],
+    ["gemini-2.5-flash", true],
+    ["gemini-2.5-pro", true],
+    ["gemini-2.5-flash-lite", false],
+    ["gemini-2.0-flash", false],
+    ["gemini-pro-latest", false],
+    ["gemma-3-27b-it", false],
+  ])("%s -> %s", (model, expected) => {
+    expect(requiresThoughtSignatures(model)).toBe(expected);
   });
 });

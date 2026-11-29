@@ -31,6 +31,7 @@ import {
   mapGeminiFinishReason,
   toFinishReasonMetadata,
 } from "../../utils/finish_reason.js";
+import { requiresThoughtSignatures } from "../shared/params.js";
 
 /**
  * Standard content block converter for Google Gemini API.
@@ -980,6 +981,47 @@ export const convertMessagesToGeminiContents: Converter<
 
   return contents;
 };
+
+export const SKIP_THOUGHT_SIGNATURE_VALIDATOR =
+  "skip_thought_signature_validator";
+
+/**
+ * Adds Google's placeholder signature to unsigned function calls in the current
+ * turn, for models that reject them (e.g. history from older models or built by
+ * hand). Only the first call per model turn is patched, matching the Python port.
+ */
+export function addMissingThoughtSignatures(
+  contents: Gemini.Content[],
+  model?: string
+): Gemini.Content[] {
+  if (!requiresThoughtSignatures(model)) {
+    return contents;
+  }
+  let turnStart = 0;
+  for (let i = contents.length - 1; i >= 0; i -= 1) {
+    const content = contents[i];
+    if (
+      content.role === "user" &&
+      !hasFunctionResponse(content) &&
+      content.parts?.some((part) => "text" in part || "inlineData" in part)
+    ) {
+      turnStart = i + 1;
+      break;
+    }
+  }
+  for (const content of contents.slice(turnStart)) {
+    if (content.role !== "model") {
+      continue;
+    }
+    const firstCall = content.parts?.find(
+      (part): part is Gemini.Part.FunctionCall => "functionCall" in part
+    );
+    if (firstCall && !firstCall.thoughtSignature) {
+      firstCall.thoughtSignature = SKIP_THOUGHT_SIGNATURE_VALIDATOR;
+    }
+  }
+  return contents;
+}
 
 /**
  * Returns true if any part of the given content is a functionResponse part
