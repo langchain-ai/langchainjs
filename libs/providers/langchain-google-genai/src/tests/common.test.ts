@@ -2,6 +2,7 @@ import { describe, test, expect } from "vitest";
 import {
   convertResponseContentToChatGenerationChunk,
   convertMessageContentToParts,
+  convertUsageMetadata,
   mapGenerateContentResultToChatResult,
 } from "../utils/common.js";
 import { EmptyContentError } from "../utils/errors.js";
@@ -493,5 +494,73 @@ describe("finish reason metadata", () => {
       finish_reason: "MAX_TOKENS",
       normalized_finish_reason: "length",
     });
+  });
+});
+
+// https://github.com/langchain-ai/langchainjs/issues/12330
+describe("convertUsageMetadata over-200k tracking", () => {
+  test("reports only the tokens above 200k for gemini-3-pro-preview", () => {
+    const result = convertUsageMetadata(
+      {
+        promptTokenCount: 250000,
+        candidatesTokenCount: 100,
+        totalTokenCount: 250100,
+      },
+      "gemini-3-pro-preview"
+    );
+    expect(result.input_token_details).toEqual({ over_200k: 50000 });
+  });
+
+  test("does not report over_200k below the threshold", () => {
+    const result = convertUsageMetadata(
+      {
+        promptTokenCount: 100,
+        candidatesTokenCount: 10,
+        totalTokenCount: 110,
+      },
+      "gemini-3-pro-preview"
+    );
+    expect(result.input_token_details).toBeUndefined();
+  });
+
+  test("does not report over_200k at exactly 200k", () => {
+    const result = convertUsageMetadata(
+      {
+        promptTokenCount: 200000,
+        candidatesTokenCount: 10,
+        totalTokenCount: 200010,
+      },
+      "gemini-3-pro-preview"
+    );
+    expect(result.input_token_details).toBeUndefined();
+  });
+
+  test("reports cached tokens above 200k separately", () => {
+    const result = convertUsageMetadata(
+      {
+        promptTokenCount: 250000,
+        cachedContentTokenCount: 240000,
+        candidatesTokenCount: 100,
+        totalTokenCount: 250100,
+      },
+      "gemini-3-pro-preview"
+    );
+    expect(result.input_token_details).toEqual({
+      cache_read: 240000,
+      over_200k: 50000,
+      cache_read_over_200k: 40000,
+    });
+  });
+
+  test("does not report over_200k for other models", () => {
+    const result = convertUsageMetadata(
+      {
+        promptTokenCount: 250000,
+        candidatesTokenCount: 100,
+        totalTokenCount: 250100,
+      },
+      "gemini-2.5-pro"
+    );
+    expect(result.input_token_details).toBeUndefined();
   });
 });
