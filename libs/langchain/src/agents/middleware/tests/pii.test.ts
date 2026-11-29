@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { AIMessage, HumanMessage, ToolMessage } from "@langchain/core/messages";
 import { tool } from "@langchain/core/tools";
+import { z } from "zod/v3";
 
 import {
   piiMiddleware,
@@ -498,6 +499,225 @@ describe("PII Middleware Integration", () => {
     const aiMessage = result.messages.find((m) => AIMessage.isInstance(m));
     expect(String(aiMessage?.content)).toContain("[REDACTED_EMAIL]");
     expect(String(aiMessage?.content)).not.toContain("ai@example.com");
+  });
+
+  it("should redact PII in tool call arguments when applyToOutput is true", async () => {
+    const middleware = piiMiddleware("credit_card", {
+      strategy: "redact",
+      applyToInput: false,
+      applyToOutput: true,
+    });
+
+    const received: unknown[] = [];
+    const payOrder = tool(
+      async (args) => {
+        received.push(args);
+        return "paid";
+      },
+      {
+        name: "pay_order",
+        description: "Pay for the order",
+        schema: z.object({ card_number: z.string(), amount: z.number() }),
+      }
+    );
+
+    const model = new FakeToolCallingChatModel({
+      responses: [
+        new AIMessage({
+          content: "",
+          tool_calls: [
+            {
+              id: "call_1",
+              name: "pay_order",
+              args: { card_number: "4242 4242 4242 4242", amount: 42 },
+              type: "tool_call",
+            },
+          ],
+        }),
+        new AIMessage("Order paid."),
+      ],
+    });
+    const agent = createAgent({
+      model,
+      tools: [payOrder],
+      middleware: [middleware],
+    });
+
+    const result = await agent.invoke({
+      messages: [new HumanMessage("Buy it")],
+    });
+
+    expect(received).toEqual([
+      { card_number: "[REDACTED_CREDIT_CARD]", amount: 42 },
+    ]);
+
+    const aiMessage = result.messages.find(
+      (m): m is AIMessage =>
+        AIMessage.isInstance(m) && (m.tool_calls?.length ?? 0) > 0
+    );
+    expect(aiMessage?.tool_calls?.[0].args).toEqual({
+      card_number: "[REDACTED_CREDIT_CARD]",
+      amount: 42,
+    });
+  });
+
+  it("should redact PII nested in tool call arguments", async () => {
+    const middleware = piiMiddleware("email", {
+      strategy: "redact",
+      applyToInput: false,
+      applyToOutput: true,
+    });
+
+    const received: unknown[] = [];
+    const sendMail = tool(
+      async (args) => {
+        received.push(args);
+        return "sent";
+      },
+      {
+        name: "send_mail",
+        description: "Send an email",
+        schema: z.object({
+          recipient: z.object({ email: z.string() }),
+          cc: z.array(z.string()),
+          subject: z.string(),
+        }),
+      }
+    );
+
+    const model = new FakeToolCallingChatModel({
+      responses: [
+        new AIMessage({
+          content: "",
+          tool_calls: [
+            {
+              id: "call_2",
+              name: "send_mail",
+              args: {
+                recipient: { email: "alice@example.com" },
+                cc: ["bob@example.com"],
+                subject: "Hello",
+              },
+              type: "tool_call",
+            },
+          ],
+        }),
+        new AIMessage("Sent."),
+      ],
+    });
+    const agent = createAgent({
+      model,
+      tools: [sendMail],
+      middleware: [middleware],
+    });
+
+    await agent.invoke({ messages: [new HumanMessage("Mail them")] });
+
+    expect(received).toEqual([
+      {
+        recipient: { email: "[REDACTED_EMAIL]" },
+        cc: ["[REDACTED_EMAIL]"],
+        subject: "Hello",
+      },
+    ]);
+  });
+
+  it("should block PII in tool call arguments before the tool runs", async () => {
+    const middleware = piiMiddleware("credit_card", {
+      strategy: "block",
+      applyToInput: false,
+      applyToOutput: true,
+    });
+
+    const received: unknown[] = [];
+    const payOrder = tool(
+      async (args) => {
+        received.push(args);
+        return "paid";
+      },
+      {
+        name: "pay_order",
+        description: "Pay for the order",
+        schema: z.object({ card_number: z.string(), amount: z.number() }),
+      }
+    );
+
+    const model = new FakeToolCallingChatModel({
+      responses: [
+        new AIMessage({
+          content: "",
+          tool_calls: [
+            {
+              id: "call_3",
+              name: "pay_order",
+              args: { card_number: "4242 4242 4242 4242", amount: 42 },
+              type: "tool_call",
+            },
+          ],
+        }),
+        new AIMessage("Order paid."),
+      ],
+    });
+    const agent = createAgent({
+      model,
+      tools: [payOrder],
+      middleware: [middleware],
+    });
+
+    await expect(
+      agent.invoke({ messages: [new HumanMessage("Buy it")] })
+    ).rejects.toThrow(PIIDetectionError);
+    expect(received).toEqual([]);
+  });
+
+  it("should keep the rest of the AI message when redacting tool call arguments", async () => {
+    const middleware = piiMiddleware("email", {
+      strategy: "redact",
+      applyToInput: false,
+      applyToOutput: true,
+    });
+
+    const notify = tool(async () => "ok", {
+      name: "notify",
+      description: "Notify someone",
+      schema: z.object({ email: z.string() }),
+    });
+
+    const model = new FakeToolCallingChatModel({
+      responses: [
+        new AIMessage({
+          content: "Notifying alice@example.com",
+          tool_calls: [
+            {
+              id: "call_4",
+              name: "notify",
+              args: { email: "bob@example.com" },
+              type: "tool_call",
+            },
+          ],
+          additional_kwargs: { provider: "test" },
+          response_metadata: { model_name: "fake" },
+        }),
+        new AIMessage("Done."),
+      ],
+    });
+    const agent = createAgent({
+      model,
+      tools: [notify],
+      middleware: [middleware],
+    });
+
+    const result = await agent.invoke({
+      messages: [new HumanMessage("Notify bob")],
+    });
+
+    const aiMessage = result.messages.find(
+      (m): m is AIMessage =>
+        AIMessage.isInstance(m) && (m.tool_calls?.length ?? 0) > 0
+    );
+    expect(String(aiMessage?.content)).toBe("Notifying [REDACTED_EMAIL]");
+    expect(aiMessage?.additional_kwargs).toEqual({ provider: "test" });
+    expect(aiMessage?.response_metadata).toEqual({ model_name: "fake" });
   });
 
   it("should process both input and output when both are enabled", async () => {
