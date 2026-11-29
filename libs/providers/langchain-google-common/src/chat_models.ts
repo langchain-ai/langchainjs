@@ -151,6 +151,7 @@ export class ChatConnection<AuthOptions> extends AbstractGoogleLLMConnection<
     const geminiConfig: GeminiAPIConfig = {
       useSystemInstruction: this.useSystemInstruction,
       googleSearchToolAdjustment,
+      platform: this.platform,
       ...apiConfig,
     };
     return getGeminiAPI(geminiConfig);

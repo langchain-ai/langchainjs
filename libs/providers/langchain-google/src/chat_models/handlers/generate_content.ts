@@ -124,7 +124,8 @@ export class GenerateContentApiHandler extends GoogleChatApiHandler<
       systemInstruction: convertMessagesToGeminiSystemInstruction(messages),
       contents: addMissingThoughtSignatures(
         convertMessagesToGeminiContents(messages),
-        this.params.model
+        this.params.model,
+        this.params.platform
       ),
     };
 
@@ -246,7 +247,8 @@ export class GenerateContentApiHandler extends GoogleChatApiHandler<
       systemInstruction: convertMessagesToGeminiSystemInstruction(messages),
       contents: addMissingThoughtSignatures(
         convertMessagesToGeminiContents(messages),
-        this.params.model
+        this.params.model,
+        this.params.platform
       ),
     };
 
@@ -460,7 +462,8 @@ export class GenerateContentApiHandler extends GoogleChatApiHandler<
       systemInstruction: convertMessagesToGeminiSystemInstruction(messages),
       contents: addMissingThoughtSignatures(
         convertMessagesToGeminiContents(messages),
-        this.params.model
+        this.params.model,
+        this.params.platform
       ),
     };
 
@@ -598,7 +601,8 @@ export class GenerateContentApiHandler extends GoogleChatApiHandler<
           : {}),
         thinkingConfig: convertFieldsToThinkingConfig(
           this.params.model,
-          fields
+          fields,
+          this.params.platform
         ),
         speechConfig: convertFieldsToSpeechConfig(fields),
         ...(fields.imageConfig ? { imageConfig: fields.imageConfig } : {}),

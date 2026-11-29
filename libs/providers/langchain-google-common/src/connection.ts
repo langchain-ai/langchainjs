@@ -305,7 +305,10 @@ export abstract class GoogleAIConnection<
     switch (this.apiName) {
       case "google":
       case "gemma": // TODO: Is this true?
-        return getGeminiAPI(this.apiConfig as GeminiAPIConfig);
+        return getGeminiAPI({
+          platform: this.platform,
+          ...(this.apiConfig as GeminiAPIConfig),
+        });
       case "anthropic":
         return getAnthropicAPI(this.apiConfig as AnthropicAPIConfig);
       default:

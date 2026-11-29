@@ -21,7 +21,7 @@ import {
 } from "@langchain/core/messages";
 import { v4 as uuidv4 } from "@langchain/core/utils/uuid";
 import { Converter } from "@langchain/core/utils/format";
-import type { Gemini } from "../../chat_models/types.js";
+import type { Gemini, GooglePlatformType } from "../../chat_models/types.js";
 import { iife } from "../../utils/misc.js";
 import {
   InvalidInputError,
@@ -992,9 +992,10 @@ export const SKIP_THOUGHT_SIGNATURE_VALIDATOR =
  */
 export function addMissingThoughtSignatures(
   contents: Gemini.Content[],
-  model?: string
+  model?: string,
+  platform?: GooglePlatformType
 ): Gemini.Content[] {
-  if (!requiresThoughtSignatures(model)) {
+  if (!requiresThoughtSignatures(model, platform)) {
     return contents;
   }
   let turnStart = 0;
@@ -1013,11 +1014,17 @@ export function addMissingThoughtSignatures(
     if (content.role !== "model") {
       continue;
     }
-    const firstCall = content.parts?.find(
-      (part): part is Gemini.Part.FunctionCall => "functionCall" in part
-    );
-    if (firstCall && !firstCall.thoughtSignature) {
-      firstCall.thoughtSignature = SKIP_THOUGHT_SIGNATURE_VALIDATOR;
+    const index =
+      content.parts?.findIndex((part) => "functionCall" in part) ?? -1;
+    const firstCall = content.parts?.[index] as
+      | Gemini.Part.FunctionCall
+      | undefined;
+    if (content.parts && firstCall && !firstCall.thoughtSignature) {
+      // Copy so we never write into a part the caller still owns.
+      content.parts[index] = {
+        ...firstCall,
+        thoughtSignature: SKIP_THOUGHT_SIGNATURE_VALIDATOR,
+      };
     }
   }
   return contents;

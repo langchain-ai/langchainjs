@@ -54,7 +54,8 @@ function supportsXHighThinkingLevel(model: string): boolean {
  */
 export function convertFieldsToThinkingConfig(
   model: string,
-  fields: ChatGoogleFields
+  fields: ChatGoogleFields,
+  platform?: GooglePlatformType
 ): Gemini.ThinkingConfig | undefined {
   // Thinking / reasoning
   let includeThoughts = true;
@@ -81,10 +82,11 @@ export function convertFieldsToThinkingConfig(
       thinkingBudget = 128;
     }
   }
-  // gemini-2.5-flash is served by gemini-3.5-flash-lite, which rejects
-  // thinkingBudget 0 but already defaults to minimal thinking.
+  // On the Gemini API, gemini-2.5-flash is served by gemini-3.5-flash-lite,
+  // which rejects thinkingBudget 0 but already defaults to minimal thinking.
   if (
     thinkingBudget === 0 &&
+    platform !== "gcp" &&
     normalizeModelName(model) === "gemini-2.5-flash"
   ) {
     thinkingBudget = undefined;

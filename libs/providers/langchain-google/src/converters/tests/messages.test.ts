@@ -1548,6 +1548,27 @@ describe("addMissingThoughtSignatures", () => {
     }
   );
 
+  test("skips rerouted 2.5 models on Vertex but not Gemini 3", () => {
+    const [vertex25] = functionCallParts(
+      addMissingThoughtSignatures(unsignedTurn(), "gemini-2.5-flash", "gcp")
+    );
+    expect(vertex25.thoughtSignature).toBeUndefined();
+    const [vertex3] = functionCallParts(
+      addMissingThoughtSignatures(unsignedTurn(), "gemini-3.8-flash", "gcp")
+    );
+    expect(vertex3.thoughtSignature).toBe(SKIP_THOUGHT_SIGNATURE_VALIDATOR);
+  });
+
+  test("does not mutate the original part", () => {
+    const contents = unsignedTurn();
+    const original = functionCallParts(contents)[0];
+    addMissingThoughtSignatures(contents, "gemini-2.5-flash");
+    expect(original.thoughtSignature).toBeUndefined();
+    expect(functionCallParts(contents)[0].thoughtSignature).toBe(
+      SKIP_THOUGHT_SIGNATURE_VALIDATOR
+    );
+  });
+
   test("keeps existing signatures", () => {
     const contents = unsignedTurn();
     functionCallParts(contents)[0].thoughtSignature = "real-signature";

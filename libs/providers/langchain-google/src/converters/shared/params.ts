@@ -193,19 +193,29 @@ export function normalizeModelName(model?: string): string {
 
 /**
  * Returns true for Gemini 2.5 models that Google serves with a Gemini 3.x model.
+ * Only the Gemini API reroutes them; Vertex AI ("gcp") does not.
  */
-export function isReroutedGemini25Model(model?: string): boolean {
-  return REROUTED_GEMINI_25_MODELS.includes(normalizeModelName(model));
+export function isReroutedGemini25Model(
+  model?: string,
+  platform?: GooglePlatformType
+): boolean {
+  return (
+    platform !== "gcp" &&
+    REROUTED_GEMINI_25_MODELS.includes(normalizeModelName(model))
+  );
 }
 
 /**
  * Returns true if the model rejects function calls without a thought signature.
  */
-export function requiresThoughtSignatures(model?: string): boolean {
+export function requiresThoughtSignatures(
+  model?: string,
+  platform?: GooglePlatformType
+): boolean {
   const name = normalizeModelName(model);
   return (
     (getModelFamily(name) === "gemini" && Number(getModelVersion(name)) >= 3) ||
-    isReroutedGemini25Model(name)
+    isReroutedGemini25Model(name, platform)
   );
 }
 

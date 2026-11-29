@@ -144,6 +144,16 @@ describe("convertFieldsToThinkingConfig", () => {
     ).toBeUndefined();
   });
 
+  test("keeps zero budget for gemini-2.5-flash on Vertex", () => {
+    expect(
+      convertFieldsToThinkingConfig(
+        "gemini-2.5-flash",
+        { thinkingBudget: 0 },
+        "gcp"
+      )
+    ).toEqual({ includeThoughts: false, thinkingBudget: 0 });
+  });
+
   test("keeps non-zero budgets for gemini-2.5-flash", () => {
     expect(
       convertFieldsToThinkingConfig("gemini-2.5-flash", {
@@ -296,6 +306,11 @@ describe("isReroutedGemini25Model", () => {
   test("handles undefined", () => {
     expect(isReroutedGemini25Model(undefined)).toBe(false);
   });
+
+  test("is false on Vertex", () => {
+    expect(isReroutedGemini25Model("gemini-2.5-flash", "gcp")).toBe(false);
+    expect(isReroutedGemini25Model("gemini-2.5-flash", "gai")).toBe(true);
+  });
 });
 
 describe("requiresThoughtSignatures", () => {
@@ -311,5 +326,15 @@ describe("requiresThoughtSignatures", () => {
     ["gemma-3-27b-it", false],
   ])("%s -> %s", (model, expected) => {
     expect(requiresThoughtSignatures(model)).toBe(expected);
+  });
+});
+
+describe("requiresThoughtSignatures on Vertex", () => {
+  test.each([
+    ["gemini-2.5-flash", false],
+    ["gemini-2.5-pro", false],
+    ["gemini-3.8-flash", true],
+  ])("%s -> %s", (model, expected) => {
+    expect(requiresThoughtSignatures(model, "gcp")).toBe(expected);
   });
 });

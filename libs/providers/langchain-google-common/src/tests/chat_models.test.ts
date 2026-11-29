@@ -3125,7 +3125,12 @@ describe("Mock ChatGoogle - Gemini 2.5 reroute", () => {
       projectId,
       resultFile: "chat-1-mock.json",
     };
-    const llm = new ChatGoogle({ authOptions, model, ...fields });
+    const llm = new ChatGoogle({
+      authOptions,
+      model,
+      platformType: "gai",
+      ...fields,
+    });
     await llm.invoke(messages);
     return record.opts.data;
   };
@@ -3135,6 +3140,14 @@ describe("Mock ChatGoogle - Gemini 2.5 reroute", () => {
       maxReasoningTokens: 0,
     });
     expect(data.generationConfig.thinkingConfig).toBeUndefined();
+  });
+
+  test("keeps thinkingBudget 0 for gemini-2.5-flash on Vertex", async () => {
+    const data = await invokeAndRecord("gemini-2.5-flash", {
+      maxReasoningTokens: 0,
+      platformType: "gcp",
+    });
+    expect(data.generationConfig.thinkingConfig.thinkingBudget).toEqual(0);
   });
 
   test.each(["gemini-2.5-flash-lite", "gemini-2.5-pro"])(
@@ -3168,6 +3181,23 @@ describe("Mock ChatGoogle - Gemini 2.5 reroute", () => {
       );
     }
   );
+
+  test("only adds the placeholder for Gemini 3 on Vertex", async () => {
+    const vertex25 = await invokeAndRecord(
+      "gemini-2.5-flash",
+      { platformType: "gcp" },
+      unsignedHistory()
+    );
+    expect(firstFunctionCall(vertex25).thoughtSignature).toBeUndefined();
+    const vertex3 = await invokeAndRecord(
+      "gemini-3.8-flash",
+      { platformType: "gcp" },
+      unsignedHistory()
+    );
+    expect(firstFunctionCall(vertex3).thoughtSignature).toEqual(
+      "skip_thought_signature_validator"
+    );
+  });
 
   test.each(["gemini-2.5-flash-lite", "gemini-2.0-flash"])(
     "leaves unsigned tool calls unchanged for %s",

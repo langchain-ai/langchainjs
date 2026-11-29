@@ -68,6 +68,7 @@ import {
   GoogleAIModelRequestParams,
   GoogleAIToolType,
   GeminiSearchToolAttributes,
+  GooglePlatformType,
 } from "../types.js";
 import {
   mapGeminiFinishReason,
@@ -368,16 +369,26 @@ function normalizeGeminiModelName(model?: string): string {
   return model?.toLowerCase().split("/").pop() ?? "";
 }
 
-export function isReroutedGemini25Model(model?: string): boolean {
-  return REROUTED_GEMINI_25_MODELS.includes(normalizeGeminiModelName(model));
+// Only the Gemini API reroutes these; Vertex AI ("gcp") does not.
+export function isReroutedGemini25Model(
+  model?: string,
+  platform?: GooglePlatformType
+): boolean {
+  return (
+    platform !== "gcp" &&
+    REROUTED_GEMINI_25_MODELS.includes(normalizeGeminiModelName(model))
+  );
 }
 
-export function requiresThoughtSignatures(model?: string): boolean {
+export function requiresThoughtSignatures(
+  model?: string,
+  platform?: GooglePlatformType
+): boolean {
   const name = normalizeGeminiModelName(model);
   const version = /^gemini-(\d+(?:\.\d+)?)/.exec(name)?.[1];
   return (
     (version !== undefined && Number(version) >= 3) ||
-    isReroutedGemini25Model(name)
+    isReroutedGemini25Model(name, platform)
   );
 }
 
@@ -388,9 +399,10 @@ export function requiresThoughtSignatures(model?: string): boolean {
  */
 export function addMissingThoughtSignatures(
   contents: GeminiContent[],
-  model?: string
+  model?: string,
+  platform?: GooglePlatformType
 ): GeminiContent[] {
-  if (!requiresThoughtSignatures(model)) {
+  if (!requiresThoughtSignatures(model, platform)) {
     return contents;
   }
   let turnStart = 0;
@@ -1858,7 +1870,8 @@ export function getGeminiAPI(config?: GeminiAPIConfig): GoogleAIAPI {
     }, [] as GeminiContent[]);
     return addMissingThoughtSignatures(
       contents,
-      parameters.modelName ?? parameters.model
+      parameters.modelName ?? parameters.model,
+      config?.platform
     );
   }
 
@@ -1917,10 +1930,11 @@ export function getGeminiAPI(config?: GeminiAPIConfig): GoogleAIAPI {
     ) {
       ret.thinkingConfig = {};
 
-      // gemini-2.5-flash is served by gemini-3.5-flash-lite, which rejects
-      // thinkingBudget 0 but already defaults to minimal thinking.
+      // On the Gemini API, gemini-2.5-flash is served by gemini-3.5-flash-lite,
+      // which rejects thinkingBudget 0 but already defaults to minimal thinking.
       const omitZeroBudget =
         parameters.maxReasoningTokens === 0 &&
+        config?.platform !== "gcp" &&
         normalizeGeminiModelName(parameters.modelName ?? parameters.model) ===
           "gemini-2.5-flash";
       if (

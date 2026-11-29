@@ -903,6 +903,8 @@ export type GoogleAIAPI = {
 };
 
 export interface GeminiAPIConfig {
+  /** Platform the requests go to; reroute handling only applies to "gai". */
+  platform?: GooglePlatformType;
   safetyHandler?: GoogleAISafetyHandler;
   mediaManager?: MediaManager;
   useSystemInstruction?: boolean;
