@@ -709,10 +709,21 @@ export abstract class BaseChatOpenAI<
   protected _combineCallOptions(
     additionalOptions?: this["ParsedCallOptions"]
   ): this["ParsedCallOptions"] {
-    return {
+    const combined = {
       ...this.defaultOptions,
       ...(additionalOptions ?? {}),
     };
+    const boundSignal = this.defaultOptions?.signal;
+    const callSignal = additionalOptions?.signal;
+    if (boundSignal !== undefined && callSignal !== undefined) {
+      if ("any" in AbortSignal) {
+        // oxlint-disable-next-line @typescript-eslint/no-explicit-any
+        combined.signal = (AbortSignal as any).any([boundSignal, callSignal]);
+      } else {
+        combined.signal = callSignal;
+      }
+    }
+    return combined;
   }
 
   /** @internal */
