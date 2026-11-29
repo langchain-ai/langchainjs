@@ -985,10 +985,14 @@ export abstract class BaseChatModel<
       })
     );
 
-    // Map run managers to the results before filtering out null results
+    // Map original indices and run managers to the results before filtering out null results.
     // Null results are just absent from the cache.
     const cachedResults = results
-      .map((result, index) => ({ result, runManager: runManagers?.[index] }))
+      .map((result, index) => ({
+        result,
+        index,
+        runManager: runManagers?.[index],
+      }))
       .filter(
         ({ result }) =>
           (result.status === "fulfilled" && result.value != null) ||
@@ -999,58 +1003,60 @@ export abstract class BaseChatModel<
     const outputVersion = parsedOptions.outputVersion ?? this.outputVersion;
     const generations: Generation[][] = [];
     await Promise.all(
-      cachedResults.map(async ({ result: promiseResult, runManager }, i) => {
-        if (promiseResult.status === "fulfilled") {
-          const result = promiseResult.value as Generation[];
-          generations[i] = result.map((result) => {
-            if (
-              "message" in result &&
-              isBaseMessage(result.message) &&
-              isAIMessage(result.message)
-            ) {
-              result.message.usage_metadata = {
-                input_tokens: 0,
-                output_tokens: 0,
-                total_tokens: 0,
-              };
-              if (outputVersion === "v1") {
-                result.message = castStandardMessageContent(result.message);
+      cachedResults.map(
+        async ({ result: promiseResult, index, runManager }) => {
+          if (promiseResult.status === "fulfilled") {
+            const result = promiseResult.value as Generation[];
+            generations[index] = result.map((result) => {
+              if (
+                "message" in result &&
+                isBaseMessage(result.message) &&
+                isAIMessage(result.message)
+              ) {
+                result.message.usage_metadata = {
+                  input_tokens: 0,
+                  output_tokens: 0,
+                  total_tokens: 0,
+                };
+                if (outputVersion === "v1") {
+                  result.message = castStandardMessageContent(result.message);
+                }
               }
+              result.generationInfo = {
+                ...result.generationInfo,
+                tokenUsage: {},
+              };
+              return result;
+            });
+            if (result.length) {
+              await runManager?.handleLLMNewToken(result[0].text);
             }
-            result.generationInfo = {
-              ...result.generationInfo,
-              tokenUsage: {},
-            };
-            return result;
-          });
-          if (result.length) {
-            await runManager?.handleLLMNewToken(result[0].text);
+            return runManager?.handleLLMEnd(
+              {
+                generations: [result],
+              },
+              undefined,
+              undefined,
+              undefined,
+              {
+                cached: true,
+              }
+            );
+          } else {
+            // status === "rejected"
+            await runManager?.handleLLMError(
+              promiseResult.reason,
+              undefined,
+              undefined,
+              undefined,
+              {
+                cached: true,
+              }
+            );
+            return Promise.reject(promiseResult.reason);
           }
-          return runManager?.handleLLMEnd(
-            {
-              generations: [result],
-            },
-            undefined,
-            undefined,
-            undefined,
-            {
-              cached: true,
-            }
-          );
-        } else {
-          // status === "rejected"
-          await runManager?.handleLLMError(
-            promiseResult.reason,
-            undefined,
-            undefined,
-            undefined,
-            {
-              cached: true,
-            }
-          );
-          return Promise.reject(promiseResult.reason);
         }
-      })
+      )
     );
 
     const output = {

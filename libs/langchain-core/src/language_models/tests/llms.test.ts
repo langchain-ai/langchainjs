@@ -1,4 +1,5 @@
 import { test, expect, vi } from "vitest";
+import { InMemoryCache } from "../../caches/index.js";
 import { FakeLLM, FakeStreamingLLM } from "../../utils/testing/index.js";
 import { HumanMessagePromptTemplate } from "../../prompts/chat.js";
 import { RunCollectorCallbackHandler } from "../../tracers/run_collector.js";
@@ -193,4 +194,45 @@ test("Test LLM streaming does not include invocationParams in token events", asy
     expect(chunkStr).not.toContain('"max_tokens":75');
     expect(chunkStr).not.toContain('"model":"streaming-llm-model"');
   }
+});
+
+test("Test LLM generate() preserves prompt order on partial cache hits", async () => {
+  // [miss, hit]
+  const missHitLlm = new FakeLLM({ cache: new InMemoryCache() });
+  await missHitLlm.invoke("B");
+  const missHitSpy = vi.spyOn(missHitLlm, "_call");
+  const missHitResult = await missHitLlm.generate(["A", "B"]);
+  expect(missHitSpy.mock.calls.map((call) => call[0])).toEqual(["A"]);
+  expect(missHitResult.generations).toHaveLength(2);
+  expect(missHitResult.generations.map((g) => g?.[0]?.text)).toEqual([
+    "A",
+    "B",
+  ]);
+
+  // [hit, miss, hit]
+  const hitMissHitLlm = new FakeLLM({ cache: new InMemoryCache() });
+  await hitMissHitLlm.invoke("A");
+  await hitMissHitLlm.invoke("C");
+  const hitMissHitSpy = vi.spyOn(hitMissHitLlm, "_call");
+  const hitMissHitResult = await hitMissHitLlm.generate(["A", "B", "C"]);
+  expect(hitMissHitSpy.mock.calls.map((call) => call[0])).toEqual(["B"]);
+  expect(hitMissHitResult.generations).toHaveLength(3);
+  expect(hitMissHitResult.generations.map((g) => g?.[0]?.text)).toEqual([
+    "A",
+    "B",
+    "C",
+  ]);
+
+  // [miss, hit, miss]
+  const missHitMissLlm = new FakeLLM({ cache: new InMemoryCache() });
+  await missHitMissLlm.invoke("B");
+  const missHitMissSpy = vi.spyOn(missHitMissLlm, "_call");
+  const missHitMissResult = await missHitMissLlm.generate(["A", "B", "C"]);
+  expect(missHitMissSpy.mock.calls.map((call) => call[0])).toEqual(["A", "C"]);
+  expect(missHitMissResult.generations).toHaveLength(3);
+  expect(missHitMissResult.generations.map((g) => g?.[0]?.text)).toEqual([
+    "A",
+    "B",
+    "C",
+  ]);
 });
