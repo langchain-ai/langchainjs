@@ -162,6 +162,16 @@ export function rethrowToolErrorAsFatal(error: unknown): never {
   throw error;
 }
 
+/**
+ * A tool error starts unmarked for each call, so a mark from another agent's
+ * middleware doesn't make it fatal here.
+ */
+export function unmarkFatalToolError(error: unknown): void {
+  if (typeof error === "object" && error !== null) {
+    fatalToolErrors.delete(error);
+  }
+}
+
 export function isFatalToolError(error: unknown): boolean {
   return (
     typeof error === "object" && error !== null && fatalToolErrors.has(error)

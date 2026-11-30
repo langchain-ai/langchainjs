@@ -13,6 +13,7 @@ import { GraphInterrupt, MemorySaver } from "@langchain/langgraph";
 import { createAgent, createMiddleware } from "../index.js";
 import { FakeToolCallingModel } from "./utils.js";
 import { MiddlewareError } from "../errors.js";
+import { toolRetryMiddleware } from "../middleware/toolRetry.js";
 
 describe("Middleware Error Handling", () => {
   describe("GraphInterrupt propagation with checkpointer", () => {
@@ -236,6 +237,51 @@ describe("Middleware Error Handling", () => {
       const toolMessage = result.messages.find(ToolMessage.isInstance);
       expect(toolMessage?.status).toBe("error");
       expect(toolMessage?.content).toContain("regular error");
+    });
+
+    it("should not treat a fatal mark from another agent as fatal", async () => {
+      const originalError = new Error("subagent failed");
+      const failingTool = tool(
+        async () => {
+          throw originalError;
+        },
+        {
+          name: "failing_tool",
+          description: "Always fails",
+          schema: z.object({}),
+        }
+      );
+      const innerAgent = createAgent({
+        model: new FakeToolCallingModel({
+          toolCalls: [[{ name: "failing_tool", args: {}, id: "inner_1" }]],
+        }),
+        tools: [failingTool],
+        middleware: [
+          toolRetryMiddleware({ maxRetries: 0, onFailure: "error" }),
+        ],
+      });
+      await expect(
+        innerAgent.invoke({ messages: [new HumanMessage("test")] })
+      ).rejects.toBe(originalError);
+
+      const middleware = createMiddleware({
+        name: "testMiddleware",
+        wrapToolCall: async (request, handler) => handler(request),
+      });
+      const agent = createAgent({
+        model: new FakeToolCallingModel({
+          toolCalls: [[{ name: "failing_tool", args: {}, id: "outer_1" }]],
+        }),
+        tools: [failingTool],
+        middleware: [middleware],
+      });
+
+      const result = await agent.invoke({
+        messages: [new HumanMessage("test")],
+      });
+      const toolMessage = result.messages.find(ToolMessage.isInstance);
+      expect(toolMessage?.status).toBe("error");
+      expect(toolMessage?.content).toContain("subagent failed");
     });
 
     it("should handle invalid tool args that pass through middleware", async () => {

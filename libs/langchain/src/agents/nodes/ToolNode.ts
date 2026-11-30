@@ -21,7 +21,7 @@ import {
 
 import { RunnableCallable } from "../RunnableCallable.js";
 import { mergeAbortSignals } from "./utils.js";
-import { isFatalToolError } from "../middleware/utils.js";
+import { isFatalToolError, unmarkFatalToolError } from "../middleware/utils.js";
 import { MiddlewareError, ToolInvocationError } from "../errors.js";
 import type {
   WrapToolCallHook,
@@ -426,6 +426,7 @@ export class ToolNode<
           e instanceof ToolInputParsingException
             ? new ToolInvocationError(e, toolCall)
             : e;
+        unmarkFatalToolError(error);
         toolErrors.add(error);
         /**
          * Re-throw to be handled by caller
