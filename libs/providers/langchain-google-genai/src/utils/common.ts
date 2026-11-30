@@ -67,12 +67,8 @@ const iife = (fn: () => string) => fn();
 // (2.5-pro -> 3.8-flash, 2.5-flash -> 3.5-flash-lite).
 const REROUTED_GEMINI_25_MODELS = ["gemini-2.5-flash", "gemini-2.5-pro"];
 
-function normalizeModelName(model?: string): string {
-  return model?.toLowerCase().replace(/^models\//, "") ?? "";
-}
-
 export function isReroutedGemini25Model(model?: string): boolean {
-  return REROUTED_GEMINI_25_MODELS.includes(normalizeModelName(model));
+  return model !== undefined && REROUTED_GEMINI_25_MODELS.includes(model);
 }
 
 /**
@@ -83,10 +79,7 @@ export function omitRejectedThinkingBudget(
   model: string,
   config?: GoogleGenerativeAIThinkingConfig
 ): GoogleGenerativeAIThinkingConfig | undefined {
-  if (
-    normalizeModelName(model) !== "gemini-2.5-flash" ||
-    config?.thinkingBudget !== 0
-  ) {
+  if (model !== "gemini-2.5-flash" || config?.thinkingBudget !== 0) {
     return config;
   }
   const rest = { ...config };

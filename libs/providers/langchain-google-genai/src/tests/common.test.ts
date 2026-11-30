@@ -502,7 +502,6 @@ describe("Gemini 2.5 reroute handling", () => {
   test.each([
     ["gemini-2.5-flash", true],
     ["gemini-2.5-pro", true],
-    ["models/gemini-2.5-pro", true],
     ["gemini-2.5-flash-lite", false],
     ["gemini-2.5-flash-image", false],
     ["gemini-2.0-flash", false],
