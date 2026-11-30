@@ -466,6 +466,10 @@ function processContent(
  * Tool arguments are the most direct way for a model to hand PII to another
  * system, so they are checked like message text. Object and array nesting is
  * preserved; only the strings that match are rewritten.
+ *
+ * Numbers are matched on their string form. Only `block` can act on them: the
+ * other strategies would have to return a string where the tool's schema
+ * declares a number.
  */
 function processArguments(
   value: unknown,
@@ -474,6 +478,17 @@ function processArguments(
   if (typeof value === "string") {
     const { content, matches } = processContent(value, rule);
     return { args: content, matched: matches.length > 0 };
+  }
+
+  if (typeof value === "number") {
+    const matches = rule.detector(String(value));
+    if (matches.length === 0) {
+      return { args: value, matched: false };
+    }
+    if (rule.strategy === "block") {
+      throw new PIIDetectionError(rule.piiType, matches);
+    }
+    return { args: value, matched: false };
   }
 
   if (Array.isArray(value)) {
@@ -530,6 +545,10 @@ function processArguments(
  * | `redact` | No                  | General compliance, log sanitization    |
  * | `mask`   | No                  | Human readability, customer service UIs |
  * | `hash`   | Yes (pseudonymous)  | Analytics, debugging                    |
+ *
+ * Tool call arguments are scanned like message text. A numeric argument is matched on its
+ * string form and only `block` rejects it: `redact`, `mask` and `hash` leave it as is,
+ * because replacing a number with text would break the tool's schema.
  *
  * @param piiType - Type of PII to detect. Can be a built-in type (`email`, `credit_card`, `ip`, `mac_address`, `url`) or a custom type name.
  * @param options - Configuration options

@@ -670,6 +670,110 @@ describe("PII Middleware Integration", () => {
     expect(received).toEqual([]);
   });
 
+  it("should block PII sent as a number in tool call arguments", async () => {
+    const middleware = piiMiddleware("credit_card", {
+      strategy: "block",
+      applyToInput: false,
+      applyToOutput: true,
+    });
+
+    const received: unknown[] = [];
+    const payOrder = tool(
+      async (args) => {
+        received.push(args);
+        return "paid";
+      },
+      {
+        name: "pay_order",
+        description: "Pay for the order",
+        schema: z.object({ card_number: z.number() }),
+      }
+    );
+
+    const model = new FakeToolCallingChatModel({
+      responses: [
+        new AIMessage({
+          content: "",
+          tool_calls: [
+            {
+              id: "call_number",
+              name: "pay_order",
+              args: { card_number: 4242424242424242 },
+              type: "tool_call",
+            },
+          ],
+        }),
+        new AIMessage("Order paid."),
+      ],
+    });
+    const agent = createAgent({
+      model,
+      tools: [payOrder],
+      middleware: [middleware],
+    });
+
+    await expect(
+      agent.invoke({ messages: [new HumanMessage("Buy it")] })
+    ).rejects.toThrow(PIIDetectionError);
+    expect(received).toEqual([]);
+  });
+
+  it("should leave a numeric tool argument alone when the strategy cannot rewrite it", async () => {
+    const middleware = piiMiddleware("credit_card", {
+      strategy: "redact",
+      applyToInput: false,
+      applyToOutput: true,
+    });
+
+    const received: unknown[] = [];
+    const payOrder = tool(
+      async (args) => {
+        received.push(args);
+        return "paid";
+      },
+      {
+        name: "pay_order",
+        description: "Pay for the order",
+        schema: z.object({ card_number: z.number() }),
+      }
+    );
+
+    const model = new FakeToolCallingChatModel({
+      responses: [
+        new AIMessage({
+          content: "",
+          tool_calls: [
+            {
+              id: "call_number",
+              name: "pay_order",
+              args: { card_number: 4242424242424242 },
+              type: "tool_call",
+            },
+          ],
+        }),
+        new AIMessage("Order paid."),
+      ],
+    });
+    const agent = createAgent({
+      model,
+      tools: [payOrder],
+      middleware: [middleware],
+    });
+
+    const result = await agent.invoke({
+      messages: [new HumanMessage("Buy it")],
+    });
+
+    expect(received).toEqual([{ card_number: 4242424242424242 }]);
+    const aiMessage = result.messages.find(
+      (m): m is AIMessage =>
+        AIMessage.isInstance(m) && (m.tool_calls?.length ?? 0) > 0
+    );
+    expect(aiMessage?.tool_calls?.[0].args).toEqual({
+      card_number: 4242424242424242,
+    });
+  });
+
   it("should keep the rest of the AI message when redacting tool call arguments", async () => {
     const middleware = piiMiddleware("email", {
       strategy: "redact",
