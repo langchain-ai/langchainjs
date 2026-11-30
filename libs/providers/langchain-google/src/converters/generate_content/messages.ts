@@ -982,7 +982,7 @@ export const convertMessagesToGeminiContents: Converter<
   return contents;
 };
 
-export const SKIP_THOUGHT_SIGNATURE_VALIDATOR =
+const SKIP_THOUGHT_SIGNATURE_VALIDATOR =
   "skip_thought_signature_validator";
 
 /**

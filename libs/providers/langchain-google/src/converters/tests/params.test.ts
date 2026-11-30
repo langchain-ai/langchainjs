@@ -8,7 +8,6 @@ import {
   convertReasoningEffortToReasoningTokens,
   convertReasoningTokensToReasoningEffort,
   convertParamsToPlatformType,
-  isReroutedGemini25Model,
   requiresThoughtSignatures,
 } from "../shared/params.js";
 
@@ -288,31 +287,6 @@ describe("convertParamsToPlatformType", () => {
   });
 });
 
-describe("isReroutedGemini25Model", () => {
-  test.each([
-    ["gemini-2.5-flash", true],
-    ["gemini-2.5-pro", true],
-    ["models/gemini-2.5-pro", true],
-    ["GEMINI-2.5-FLASH", true],
-    ["gemini-2.5-flash-lite", false],
-    ["gemini-2.5-flash-image", false],
-    ["gemini-2.5-flash-preview-tts", false],
-    ["gemini-3.5-flash-lite", false],
-    ["", false],
-  ])("%s -> %s", (model, expected) => {
-    expect(isReroutedGemini25Model(model)).toBe(expected);
-  });
-
-  test("handles undefined", () => {
-    expect(isReroutedGemini25Model(undefined)).toBe(false);
-  });
-
-  test("is false on Vertex", () => {
-    expect(isReroutedGemini25Model("gemini-2.5-flash", "gcp")).toBe(false);
-    expect(isReroutedGemini25Model("gemini-2.5-flash", "gai")).toBe(true);
-  });
-});
-
 describe("requiresThoughtSignatures", () => {
   test.each([
     ["gemini-3.5-flash-lite", true],
@@ -320,12 +294,22 @@ describe("requiresThoughtSignatures", () => {
     ["gemini-4-carbon", true],
     ["gemini-2.5-flash", true],
     ["gemini-2.5-pro", true],
+    ["models/gemini-2.5-pro", true],
+    ["GEMINI-2.5-FLASH", true],
     ["gemini-2.5-flash-lite", false],
+    ["gemini-2.5-flash-image", false],
+    ["gemini-2.5-flash-preview-tts", false],
     ["gemini-2.0-flash", false],
     ["gemini-pro-latest", false],
     ["gemma-3-27b-it", false],
+    ["", false],
+    [undefined, false],
   ])("%s -> %s", (model, expected) => {
     expect(requiresThoughtSignatures(model)).toBe(expected);
+  });
+
+  test("covers rerouted models on the Gemini API", () => {
+    expect(requiresThoughtSignatures("gemini-2.5-flash", "gai")).toBe(true);
   });
 });
 

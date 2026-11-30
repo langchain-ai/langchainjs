@@ -67,7 +67,7 @@ const iife = (fn: () => string) => fn();
 // (2.5-pro -> 3.8-flash, 2.5-flash -> 3.5-flash-lite).
 const REROUTED_GEMINI_25_MODELS = ["gemini-2.5-flash", "gemini-2.5-pro"];
 
-export function isReroutedGemini25Model(model?: string): boolean {
+function isReroutedGemini25Model(model?: string): boolean {
   return model !== undefined && REROUTED_GEMINI_25_MODELS.includes(model);
 }
 

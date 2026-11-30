@@ -2,7 +2,6 @@ import { describe, test, expect } from "vitest";
 import {
   convertResponseContentToChatGenerationChunk,
   convertMessageContentToParts,
-  isReroutedGemini25Model,
   mapGenerateContentResultToChatResult,
   omitRejectedThinkingBudget,
 } from "../utils/common.js";
@@ -499,17 +498,6 @@ describe("finish reason metadata", () => {
 });
 
 describe("Gemini 2.5 reroute handling", () => {
-  test.each([
-    ["gemini-2.5-flash", true],
-    ["gemini-2.5-pro", true],
-    ["gemini-2.5-flash-lite", false],
-    ["gemini-2.5-flash-image", false],
-    ["gemini-2.0-flash", false],
-    [undefined, false],
-  ])("isReroutedGemini25Model(%s) -> %s", (model, expected) => {
-    expect(isReroutedGemini25Model(model)).toBe(expected);
-  });
-
   const toolCallMessage = () =>
     new AIMessage({
       content: "",
@@ -529,7 +517,7 @@ describe("Gemini 2.5 reroute handling", () => {
     }
   );
 
-  test.each(["gemini-2.5-flash-lite", "gemini-2.0-flash"])(
+  test.each(["gemini-2.5-flash-lite", "gemini-2.5-flash-image", "gemini-2.0-flash"])(
     "leaves unsigned tool calls unchanged for %s",
     (model) => {
       const parts = convertMessageContentToParts(

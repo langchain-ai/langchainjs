@@ -195,7 +195,7 @@ export function normalizeModelName(model?: string): string {
  * Returns true for Gemini 2.5 models that Google serves with a Gemini 3.x model.
  * Only the Gemini API reroutes them; Vertex AI ("gcp") does not.
  */
-export function isReroutedGemini25Model(
+function isReroutedGemini25Model(
   model?: string,
   platform?: GooglePlatformType
 ): boolean {

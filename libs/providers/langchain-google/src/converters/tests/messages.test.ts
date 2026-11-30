@@ -5,7 +5,6 @@ import {
   addMissingThoughtSignatures,
   convertGeminiPartsToToolCalls,
   convertMessagesToGeminiContents,
-  SKIP_THOUGHT_SIGNATURE_VALIDATOR,
 } from "../generate_content/messages.js";
 
 describe("convertGeminiPartsToToolCalls", () => {
@@ -1533,7 +1532,7 @@ describe("addMissingThoughtSignatures", () => {
     const [first, second] = functionCallParts(
       addMissingThoughtSignatures(unsignedTurn(), model)
     );
-    expect(first.thoughtSignature).toBe(SKIP_THOUGHT_SIGNATURE_VALIDATOR);
+    expect(first.thoughtSignature).toBe("skip_thought_signature_validator");
     expect(second.thoughtSignature).toBeUndefined();
   });
 
@@ -1556,7 +1555,7 @@ describe("addMissingThoughtSignatures", () => {
     const [vertex3] = functionCallParts(
       addMissingThoughtSignatures(unsignedTurn(), "gemini-3.8-flash", "gcp")
     );
-    expect(vertex3.thoughtSignature).toBe(SKIP_THOUGHT_SIGNATURE_VALIDATOR);
+    expect(vertex3.thoughtSignature).toBe("skip_thought_signature_validator");
   });
 
   test("does not mutate the original part", () => {
@@ -1565,7 +1564,7 @@ describe("addMissingThoughtSignatures", () => {
     addMissingThoughtSignatures(contents, "gemini-2.5-flash");
     expect(original.thoughtSignature).toBeUndefined();
     expect(functionCallParts(contents)[0].thoughtSignature).toBe(
-      SKIP_THOUGHT_SIGNATURE_VALIDATOR
+      "skip_thought_signature_validator"
     );
   });
 
@@ -1591,6 +1590,6 @@ describe("addMissingThoughtSignatures", () => {
     );
     const parts = functionCallParts(contents);
     expect(parts[0].thoughtSignature).toBeUndefined();
-    expect(parts[2].thoughtSignature).toBe(SKIP_THOUGHT_SIGNATURE_VALIDATOR);
+    expect(parts[2].thoughtSignature).toBe("skip_thought_signature_validator");
   });
 });
