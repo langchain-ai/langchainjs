@@ -2995,11 +2995,11 @@ test.each(["claude-fable-5-2", "claude-mythos-5-2"])(
 );
 
 describe("Opus 5.5 and Sonnet 5.5", () => {
-  test("ChatAnthropic defaults to claude-sonnet-5-5", () => {
+  test("ChatAnthropic defaults to claude-sonnet-4-6", () => {
     const llm = new ChatAnthropic({ apiKey: "testing" });
-    expect(llm.model).toBe("claude-sonnet-5-5");
+    expect(llm.model).toBe("claude-sonnet-4-6");
     const params = llm.invocationParams({});
-    expect(params.model).toBe("claude-sonnet-5-5");
+    expect(params.model).toBe("claude-sonnet-4-6");
     expect(params.thinking).toBeUndefined();
     expect(params.temperature).toBeUndefined();
   });

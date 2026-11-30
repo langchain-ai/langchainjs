@@ -1046,9 +1046,9 @@ export class ChatAnthropicMessages<
 
   maxTokens: number;
 
-  modelName = "claude-sonnet-5-5";
+  modelName = "claude-sonnet-4-6";
 
-  model = "claude-sonnet-5-5";
+  model = "claude-sonnet-4-6";
 
   invocationKwargs?: Kwargs;
 
