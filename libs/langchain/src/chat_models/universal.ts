@@ -322,7 +322,7 @@ interface ConfigurableModelFields extends BaseChatModelParams {
   // oxlint-disable-next-line @typescript-eslint/no-explicit-any
   defaultConfig?: Record<string, any>;
   /**
-   * @default "any"
+   * @default []
    */
   configurableFields?: string[] | "any";
   /**
@@ -362,9 +362,9 @@ export class ConfigurableModel<
   _defaultConfig?: Record<string, any> = {};
 
   /**
-   * @default "any"
+   * @default []
    */
-  _configurableFields: string[] | "any" = "any";
+  _configurableFields: string[] | "any" = [];
 
   /**
    * @default ""
@@ -391,14 +391,7 @@ export class ConfigurableModel<
     super(fields);
     this._defaultConfig = fields.defaultConfig ?? {};
 
-    if (fields.configurableFields === "any") {
-      this._configurableFields = "any";
-    } else {
-      this._configurableFields = fields.configurableFields ?? [
-        "model",
-        "modelProvider",
-      ];
-    }
+    this._configurableFields = fields.configurableFields ?? [];
 
     if (fields.configPrefix) {
       this._configPrefix = fields.configPrefix.endsWith("_")
@@ -643,20 +636,12 @@ export class ConfigurableModel<
     });
   }
 
-  /**
-   * @deprecated Use {@link BaseChatModel.streamEvents} without a `version`
-   * option for content-block streaming instead.
-   */
   streamEvents(
     input: RunInput,
     options: Partial<CallOptions> & { version: "v2" },
     streamOptions?: Omit<EventStreamCallbackHandlerInput, "autoClose">
   ): IterableReadableStream<StreamEvent>;
 
-  /**
-   * @deprecated Use {@link BaseChatModel.streamEvents} without a `version`
-   * option for content-block streaming instead.
-   */
   streamEvents(
     input: RunInput,
     options: Partial<CallOptions> & {
@@ -667,8 +652,7 @@ export class ConfigurableModel<
   ): IterableReadableStream<Uint8Array>;
 
   /**
-   * @deprecated Use {@link BaseChatModel.streamEvents} without a `version`
-   * option for content-block streaming instead.
+   * @deprecated Use version "v2" or `.stream()` instead.
    */
   streamEvents(
     input: RunInput,
@@ -677,8 +661,7 @@ export class ConfigurableModel<
   ): IterableReadableStream<StreamEvent>;
 
   /**
-   * @deprecated Use {@link BaseChatModel.streamEvents} without a `version`
-   * option for content-block streaming instead.
+   * @deprecated Use version "v2" or `.stream()` instead.
    */
   streamEvents(
     input: RunInput,
@@ -689,6 +672,10 @@ export class ConfigurableModel<
     streamOptions?: Omit<EventStreamCallbackHandlerInput, "autoClose">
   ): IterableReadableStream<Uint8Array>;
 
+  /**
+   * @deprecated Use `.stream()` or `streamEvents(input, { version: "v2" })`
+   * instead.
+   */
   streamEvents(
     input: RunInput,
     options?: Partial<CallOptions>
