@@ -517,18 +517,19 @@ describe("Gemini 2.5 reroute handling", () => {
     }
   );
 
-  test.each(["gemini-2.5-flash-lite", "gemini-2.5-flash-image", "gemini-2.0-flash"])(
-    "leaves unsigned tool calls unchanged for %s",
-    (model) => {
-      const parts = convertMessageContentToParts(
-        toolCallMessage(),
-        false,
-        [],
-        model
-      );
-      expect(parts[0]).not.toHaveProperty("thoughtSignature");
-    }
-  );
+  test.each([
+    "gemini-2.5-flash-lite",
+    "gemini-2.5-flash-image",
+    "gemini-2.0-flash",
+  ])("leaves unsigned tool calls unchanged for %s", (model) => {
+    const parts = convertMessageContentToParts(
+      toolCallMessage(),
+      false,
+      [],
+      model
+    );
+    expect(parts[0]).not.toHaveProperty("thoughtSignature");
+  });
 
   test("drops thinkingBudget 0 for gemini-2.5-flash", () => {
     expect(

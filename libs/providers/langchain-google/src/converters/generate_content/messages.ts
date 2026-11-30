@@ -982,8 +982,7 @@ export const convertMessagesToGeminiContents: Converter<
   return contents;
 };
 
-const SKIP_THOUGHT_SIGNATURE_VALIDATOR =
-  "skip_thought_signature_validator";
+const SKIP_THOUGHT_SIGNATURE_VALIDATOR = "skip_thought_signature_validator";
 
 /**
  * Adds Google's placeholder signature to unsigned function calls in the current
