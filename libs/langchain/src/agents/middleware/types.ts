@@ -21,6 +21,7 @@ import type {
 } from "@langchain/core/messages";
 import type { ToolCall } from "@langchain/core/messages/tool";
 import type { Command, StreamTransformer } from "@langchain/langgraph";
+import type { TracePolicy } from "@langchain/core/tracers/tracer_langchain";
 import type { ClientTool, ServerTool } from "@langchain/core/tools";
 
 import type { JumpToTarget } from "../constants.js";
@@ -466,8 +467,30 @@ export interface AgentMiddleware<
    * Stream transformer factories registered by the middleware.
    * These are merged with `createAgent({ streamTransformers })` when the agent
    * is compiled.
+   *
+   * @deprecated Only used by `streamEvents(..., { version: "v3" })`, which is
+   * deprecated. Use `stream()` or `streamEvents(input, { version: "v2" })`.
    */
   streamTransformers?: TStreamTransformers;
+
+  /**
+   * Shapes what `LangChainTracer` sends to LangSmith for this middleware's
+   * lifecycle hook runs. Execution, streaming, and other callbacks still see
+   * the raw values.
+   *
+   * @example
+   * ```ts
+   * import { createMiddleware } from "langchain";
+   * import { omitPayload } from "@langchain/core/tracers/tracer_langchain";
+   *
+   * const middleware = createMiddleware({
+   *   name: "PrivateMiddleware",
+   *   tracePolicy: { processInputs: omitPayload },
+   *   beforeModel: () => undefined,
+   * });
+   * ```
+   */
+  tracePolicy?: TracePolicy;
 
   /**
    * Wraps tool execution with custom logic. This allows you to:
