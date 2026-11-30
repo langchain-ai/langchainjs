@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { AIMessage, HumanMessage, ToolMessage } from "@langchain/core/messages";
 import type { Gemini } from "../../chat_models/types.js";
 import {
+  convertGeminiGenerateContentResponseToUsageMetadata,
   convertGeminiPartsToToolCalls,
   convertMessagesToGeminiContents,
 } from "../generate_content/messages.js";
@@ -1499,5 +1500,36 @@ describe("executableCode and codeExecutionResult round-trip", () => {
       codeExecutionResult: { outcome: "OUTCOME_OK", output: "2\n" },
     });
     expect(parts[2]).not.toHaveProperty("type");
+  });
+});
+
+describe("convertGeminiGenerateContentResponseToUsageMetadata", () => {
+  test("keeps cache_read within the prompt", () => {
+    const usage = convertGeminiGenerateContentResponseToUsageMetadata({
+      usageMetadata: {
+        promptTokenCount: 53936,
+        cachedContentTokenCount: 24093,
+        candidatesTokenCount: 218,
+        thoughtsTokenCount: 1373,
+        totalTokenCount: 55527,
+      },
+    });
+    expect(usage.input_tokens).toBe(53936);
+    expect(usage.input_token_details?.cache_read).toBe(24093);
+  });
+
+  test("drops cache_read that exceeds the prompt", () => {
+    const usage = convertGeminiGenerateContentResponseToUsageMetadata({
+      usageMetadata: {
+        promptTokenCount: 58700,
+        cachedContentTokenCount: 2916352,
+        candidatesTokenCount: 14,
+        thoughtsTokenCount: 3762,
+        totalTokenCount: 62476,
+      },
+    });
+    expect(usage.input_tokens).toBe(58700);
+    expect(usage.total_tokens).toBe(62476);
+    expect(usage.input_token_details?.cache_read).toBe(0);
   });
 });

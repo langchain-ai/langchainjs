@@ -2,6 +2,7 @@ import { describe, test, expect } from "vitest";
 import {
   convertResponseContentToChatGenerationChunk,
   convertMessageContentToParts,
+  convertUsageMetadata,
   mapGenerateContentResultToChatResult,
 } from "../utils/common.js";
 import { EmptyContentError } from "../utils/errors.js";
@@ -493,5 +494,34 @@ describe("finish reason metadata", () => {
       finish_reason: "MAX_TOKENS",
       normalized_finish_reason: "length",
     });
+  });
+});
+
+describe("convertUsageMetadata", () => {
+  test("keeps cache_read within the prompt", () => {
+    const usage = convertUsageMetadata(
+      {
+        promptTokenCount: 53936,
+        cachedContentTokenCount: 24093,
+        candidatesTokenCount: 1591,
+        totalTokenCount: 55527,
+      },
+      "gemini-2.5-flash"
+    );
+    expect(usage.input_token_details?.cache_read).toBe(24093);
+  });
+
+  test("drops cache_read that exceeds the prompt", () => {
+    const usage = convertUsageMetadata(
+      {
+        promptTokenCount: 58700,
+        cachedContentTokenCount: 2916352,
+        candidatesTokenCount: 3776,
+        totalTokenCount: 62476,
+      },
+      "gemini-2.5-flash"
+    );
+    expect(usage.input_tokens).toBe(58700);
+    expect(usage.input_token_details?.cache_read).toBeUndefined();
   });
 });

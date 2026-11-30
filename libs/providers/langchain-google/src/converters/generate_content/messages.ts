@@ -1430,7 +1430,9 @@ export const convertGeminiGenerateContentResponseToUsageMetadata: Converter<
 
   const input_token_details: InputTokenDetails = {};
   addModalityCounts(usageMetadata?.promptTokensDetails, input_token_details);
-  input_token_details.cache_read = usageMetadata?.cachedContentTokenCount ?? 0;
+  const cachedTokenCount = usageMetadata?.cachedContentTokenCount ?? 0;
+  input_token_details.cache_read =
+    cachedTokenCount > inputTokenCount ? 0 : cachedTokenCount;
 
   const output_token_details: OutputTokenDetails = {};
   addModalityCounts(

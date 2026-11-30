@@ -999,7 +999,10 @@ export function convertUsageMetadata(
     output_tokens: usageMetadata?.candidatesTokenCount ?? 0,
     total_tokens: usageMetadata?.totalTokenCount ?? 0,
   };
-  if (usageMetadata?.cachedContentTokenCount) {
+  if (
+    usageMetadata?.cachedContentTokenCount &&
+    usageMetadata.cachedContentTokenCount <= output.input_tokens
+  ) {
     output.input_token_details ??= {};
     output.input_token_details.cache_read =
       usageMetadata.cachedContentTokenCount;
