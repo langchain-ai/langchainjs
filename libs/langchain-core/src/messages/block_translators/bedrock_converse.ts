@@ -233,9 +233,13 @@ function convertToV1FromChatBedrockConverseMessage(
 ): Array<ContentBlock.Standard> {
   // see `/libs/providers/langchain-aws/src/utils/message_outputs.ts:convertConverseMessageToLangChainMessage`
   function* iterateContent(): Iterable<ContentBlock.Standard> {
+    // An empty string carries no text; turning it into an empty text block
+    // produces a spurious block for tool-call-only responses.
     const content =
       typeof message.content === "string"
-        ? [{ type: "text", text: message.content }]
+        ? message.content === ""
+          ? []
+          : [{ type: "text", text: message.content }]
         : message.content;
     for (const block of content) {
       if (_isContentBlock(block, "reasoning") && _isString(block.reasoning)) {
