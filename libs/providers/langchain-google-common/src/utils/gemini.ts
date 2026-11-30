@@ -68,7 +68,6 @@ import {
   GoogleAIModelRequestParams,
   GoogleAIToolType,
   GeminiSearchToolAttributes,
-  GooglePlatformType,
 } from "../types.js";
 import {
   mapGeminiFinishReason,
@@ -356,78 +355,6 @@ export function normalizeSpeechConfig(
   }
 
   return ret;
-}
-
-// From 2026-12-01 Google serves these with Gemini 3.x models
-// (2.5-pro -> 3.8-flash, 2.5-flash -> 3.5-flash-lite).
-const REROUTED_GEMINI_25_MODELS = ["gemini-2.5-flash", "gemini-2.5-pro"];
-
-export const SKIP_THOUGHT_SIGNATURE_VALIDATOR =
-  "skip_thought_signature_validator";
-
-function normalizeGeminiModelName(model?: string): string {
-  return model?.toLowerCase().split("/").pop() ?? "";
-}
-
-// Only the Gemini API reroutes these; Vertex AI ("gcp") does not.
-export function isReroutedGemini25Model(
-  model?: string,
-  platform?: GooglePlatformType
-): boolean {
-  return (
-    platform !== "gcp" &&
-    REROUTED_GEMINI_25_MODELS.includes(normalizeGeminiModelName(model))
-  );
-}
-
-export function requiresThoughtSignatures(
-  model?: string,
-  platform?: GooglePlatformType
-): boolean {
-  const name = normalizeGeminiModelName(model);
-  const version = /^gemini-(\d+(?:\.\d+)?)/.exec(name)?.[1];
-  return (
-    (version !== undefined && Number(version) >= 3) ||
-    isReroutedGemini25Model(name, platform)
-  );
-}
-
-/**
- * Adds Google's placeholder signature to unsigned function calls in the current
- * turn, for models that reject them (e.g. history from older models or built by
- * hand). Only the first call per model turn is patched, matching the Python port.
- */
-export function addMissingThoughtSignatures(
-  contents: GeminiContent[],
-  model?: string,
-  platform?: GooglePlatformType
-): GeminiContent[] {
-  if (!requiresThoughtSignatures(model, platform)) {
-    return contents;
-  }
-  let turnStart = 0;
-  for (let i = contents.length - 1; i >= 0; i -= 1) {
-    const content = contents[i];
-    if (
-      content.role === "user" &&
-      content.parts.some((part) => "text" in part || "inlineData" in part)
-    ) {
-      turnStart = i + 1;
-      break;
-    }
-  }
-  for (const content of contents.slice(turnStart)) {
-    if (content.role !== "model") {
-      continue;
-    }
-    const firstCall = content.parts.find(
-      (part): part is GeminiPartFunctionCall => "functionCall" in part
-    );
-    if (firstCall && !firstCall.thoughtSignature) {
-      firstCall.thoughtSignature = SKIP_THOUGHT_SIGNATURE_VALIDATOR;
-    }
-  }
-  return contents;
 }
 
 export function getGeminiAPI(config?: GeminiAPIConfig): GoogleAIAPI {
@@ -1839,14 +1766,14 @@ export function getGeminiAPI(config?: GeminiAPIConfig): GoogleAIAPI {
 
   async function formatBaseMessageContents(
     input: BaseMessage[],
-    parameters: GoogleAIModelParams
+    _parameters: GoogleAIModelParams
   ): Promise<GeminiContent[]> {
     const inputPromises: Promise<GeminiContent[]>[] = input.map((msg, i) =>
       baseMessageToContent!(msg, input[i - 1])
     );
     const inputs = await Promise.all(inputPromises);
 
-    const contents = inputs.reduce((acc, cur) => {
+    return inputs.reduce((acc, cur) => {
       // Filter out the system content
       if (cur.every((content) => content.role === "system")) {
         return acc;
@@ -1868,11 +1795,6 @@ export function getGeminiAPI(config?: GeminiAPIConfig): GoogleAIAPI {
 
       return acc;
     }, [] as GeminiContent[]);
-    return addMissingThoughtSignatures(
-      contents,
-      parameters.modelName ?? parameters.model,
-      config?.platform
-    );
   }
 
   async function formatContents(
@@ -1930,17 +1852,7 @@ export function getGeminiAPI(config?: GeminiAPIConfig): GoogleAIAPI {
     ) {
       ret.thinkingConfig = {};
 
-      // On the Gemini API, gemini-2.5-flash is served by gemini-3.5-flash-lite,
-      // which rejects thinkingBudget 0 but already defaults to minimal thinking.
-      const omitZeroBudget =
-        parameters.maxReasoningTokens === 0 &&
-        config?.platform !== "gcp" &&
-        normalizeGeminiModelName(parameters.modelName ?? parameters.model) ===
-          "gemini-2.5-flash";
-      if (
-        typeof parameters.maxReasoningTokens !== "undefined" &&
-        !omitZeroBudget
-      ) {
+      if (typeof parameters.maxReasoningTokens !== "undefined") {
         const includeThoughts = parameters.maxReasoningTokens !== 0;
         ret.thinkingConfig.thinkingBudget = parameters.maxReasoningTokens;
         ret.thinkingConfig.includeThoughts = includeThoughts;
@@ -1960,10 +1872,6 @@ export function getGeminiAPI(config?: GeminiAPIConfig): GoogleAIAPI {
       // Direct thinkingLevel takes precedence over reasoningLevel
       if (typeof parameters.thinkingLevel !== "undefined") {
         ret.thinkingConfig.thinkingLevel = parameters.thinkingLevel;
-      }
-
-      if (Object.keys(ret.thinkingConfig).length === 0) {
-        delete ret.thinkingConfig;
       }
     }
 
