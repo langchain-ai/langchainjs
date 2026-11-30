@@ -718,7 +718,7 @@ describe("PII Middleware Integration", () => {
     expect(received).toEqual([]);
   });
 
-  it("should leave a numeric tool argument alone when the strategy cannot rewrite it", async () => {
+  it("should reject a numeric tool argument when the strategy cannot rewrite it", async () => {
     const middleware = piiMiddleware("credit_card", {
       strategy: "redact",
       applyToInput: false,
@@ -760,18 +760,10 @@ describe("PII Middleware Integration", () => {
       middleware: [middleware],
     });
 
-    const result = await agent.invoke({
-      messages: [new HumanMessage("Buy it")],
-    });
-
-    expect(received).toEqual([{ card_number: 4242424242424242 }]);
-    const aiMessage = result.messages.find(
-      (m): m is AIMessage =>
-        AIMessage.isInstance(m) && (m.tool_calls?.length ?? 0) > 0
-    );
-    expect(aiMessage?.tool_calls?.[0].args).toEqual({
-      card_number: 4242424242424242,
-    });
+    await expect(
+      agent.invoke({ messages: [new HumanMessage("Buy it")] })
+    ).rejects.toThrow(PIIDetectionError);
+    expect(received).toEqual([]);
   });
 
   it("should keep the rest of the AI message when redacting tool call arguments", async () => {

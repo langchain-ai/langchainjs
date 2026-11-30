@@ -485,10 +485,10 @@ function processArguments(
     if (matches.length === 0) {
       return { args: value, matched: false };
     }
-    if (rule.strategy === "block") {
-      throw new PIIDetectionError(rule.piiType, matches);
-    }
-    return { args: value, matched: false };
+    // A number cannot be rewritten in place: redact, mask and hash would all
+    // have to turn it into a string and break the tool's schema. Fail closed
+    // for every strategy rather than pass a detected value through unhandled.
+    throw new PIIDetectionError(rule.piiType, matches);
   }
 
   if (Array.isArray(value)) {
@@ -547,8 +547,8 @@ function processArguments(
  * | `hash`   | Yes (pseudonymous)  | Analytics, debugging                    |
  *
  * Tool call arguments are scanned like message text. A numeric argument is matched on its
- * string form and only `block` rejects it: `redact`, `mask` and `hash` leave it as is,
- * because replacing a number with text would break the tool's schema.
+ * string form; because a number cannot be rewritten in place, any match rejects the call for
+ * every strategy, `redact`, `mask` and `hash` included, instead of silently passing it through.
  *
  * @param piiType - Type of PII to detect. Can be a built-in type (`email`, `credit_card`, `ip`, `mac_address`, `url`) or a custom type name.
  * @param options - Configuration options
