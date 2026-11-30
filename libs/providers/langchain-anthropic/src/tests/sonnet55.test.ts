@@ -171,7 +171,10 @@ describe("Sonnet 5.5", () => {
   test("preserves mid-conversation system and tool changes", () => {
     const changes = [
       { type: "text", text: "New instructions" },
-      { type: "tools", tools: [tool] },
+      {
+        type: "tool_addition",
+        tool: { type: "tool_definition", definition: tool },
+      },
     ];
     const payload = _convertMessagesToAnthropicPayload([
       new SystemMessage("Initial"),
