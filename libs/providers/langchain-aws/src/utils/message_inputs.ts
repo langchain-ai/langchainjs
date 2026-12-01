@@ -589,7 +589,7 @@ function convertAIMessageToConverseMessage(msg: AIMessage): Bedrock.Message {
     content: [],
   };
 
-  if (typeof msg.content === "string" && msg.content !== "") {
+  if (typeof msg.content === "string" && msg.content.trim() !== "") {
     assistantMsg.content?.push({
       text: msg.content,
     });
