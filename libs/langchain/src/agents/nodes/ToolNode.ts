@@ -13,8 +13,7 @@ import {
   isCommand,
   Command,
   Send,
-  isGraphDrained,
-  isGraphInterrupt,
+  isGraphBubbleUp,
   type LangGraphRunnableConfig,
   StateDefinitionInit,
 } from "@langchain/langgraph";
@@ -235,12 +234,13 @@ export class ToolNode<
     isMiddlewareError: boolean
   ): ToolMessage {
     /**
-     * {@link NodeInterrupt} errors are a breakpoint to bring a human into the loop,
-     * and a drain stops the run to resume it later. Neither is recoverable
-     * by the agent, so neither is fed back: re-throw them even when
-     * `handleToolErrors = true`.
+     * Graph control flow is not a tool failure: {@link NodeInterrupt} errors are
+     * a breakpoint to bring a human into the loop, a drain stops the run to
+     * resume it later, and a `ParentCommand` hands control to the parent graph.
+     * None of them is recoverable by the agent, so none is fed back: re-throw
+     * every `GraphBubbleUp` even when `handleToolErrors = true`.
      */
-    if (isGraphInterrupt(error) || isGraphDrained(error)) {
+    if (isGraphBubbleUp(error)) {
       throw error;
     }
 
