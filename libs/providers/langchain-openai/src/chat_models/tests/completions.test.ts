@@ -263,6 +263,7 @@ describe("ChatOpenAICompletions streaming scalar response_metadata", () => {
       },
       expected: {
         finish_reason: "stop",
+        normalized_finish_reason: "stop",
         model_name: "model-v1",
         system_fingerprint: "fp_first",
         service_tier: "default",
@@ -278,6 +279,7 @@ describe("ChatOpenAICompletions streaming scalar response_metadata", () => {
       },
       expected: {
         finish_reason: "length",
+        normalized_finish_reason: "length",
         model_name: "model-v2",
         system_fingerprint: "fp_last",
         service_tier: "scale",
@@ -293,6 +295,7 @@ describe("ChatOpenAICompletions streaming scalar response_metadata", () => {
       },
       expected: {
         finish_reason: "stop",
+        normalized_finish_reason: "stop",
         model_name: "model-v1",
         system_fingerprint: "fp_first",
         service_tier: "default",

@@ -79,6 +79,7 @@ function addToolImageHint(
 
 const SCALAR_RESPONSE_METADATA_KEYS = [
   "finish_reason",
+  "normalized_finish_reason",
   "model_name",
   "system_fingerprint",
   "service_tier",
