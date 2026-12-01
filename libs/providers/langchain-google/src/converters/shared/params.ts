@@ -19,7 +19,7 @@ import type {
  *   - "none" / "minimal": lowest allowed (minTokens)
  *   - "low": 1k tokens
  *   - "medium": 8k tokens
- *   - "high": maximum allowed for the model (maxTokens)
+ *   - "high" / "xhigh": maximum allowed for the model (maxTokens)
  * - See reference:
  *   https://ai.google.dev/gemini-api/docs/thinking#thinking-levels
  *   https://ai.google.dev/gemini-api/docs/openai#thinking
@@ -27,8 +27,8 @@ import type {
  * @param {string | undefined} modelName
  *   The Gemini model name (e.g., "gemini-2.5-flash"). Used to determine token range constraints.
  * @param {string | undefined} effort
- *   The reasoning effort level: one of "none", "minimal", "low", "medium", "high"
- *   (case-insensitive). If undefined, the function returns undefined.
+ *   The reasoning effort level: one of "none", "minimal", "low", "medium", "high",
+ *   "xhigh" (case-insensitive). If undefined, the function returns undefined.
  * @returns {number | undefined}
  *   The corresponding token count for the given effort and model. Returns undefined if
  *   the effort is not recognized or not provided.
@@ -67,6 +67,8 @@ export function convertReasoningEffortToReasoningTokens(
       return 8 * 1024;
     case "high":
       // Defined as 24k or 32k (model-dependent) by https://ai.google.dev/gemini-api/docs/openai#thinking
+      return maxTokens;
+    case "xhigh":
       return maxTokens;
     default:
       return undefined;
@@ -176,6 +178,45 @@ export function getModelFamily(model: string): string {
  */
 export function getModelVersion(model: string): string {
   return model.split("-")[1];
+}
+
+// From 2026-12-01 Google serves these with Gemini 3.x models
+// (2.5-pro -> 3.8-flash, 2.5-flash -> 3.5-flash-lite).
+const REROUTED_GEMINI_25_MODELS = ["gemini-2.5-flash", "gemini-2.5-pro"];
+
+/**
+ * Lowercases a model name and strips any resource path (e.g. "models/").
+ */
+export function normalizeModelName(model?: string): string {
+  return model?.toLowerCase().split("/").pop() ?? "";
+}
+
+/**
+ * Returns true for Gemini 2.5 models that Google serves with a Gemini 3.x model.
+ * Only the Gemini API reroutes them; Vertex AI ("gcp") does not.
+ */
+function isReroutedGemini25Model(
+  model?: string,
+  platform?: GooglePlatformType
+): boolean {
+  return (
+    platform !== "gcp" &&
+    REROUTED_GEMINI_25_MODELS.includes(normalizeModelName(model))
+  );
+}
+
+/**
+ * Returns true if the model rejects function calls without a thought signature.
+ */
+export function requiresThoughtSignatures(
+  model?: string,
+  platform?: GooglePlatformType
+): boolean {
+  const name = normalizeModelName(model);
+  return (
+    (getModelFamily(name) === "gemini" && Number(getModelVersion(name)) >= 3) ||
+    isReroutedGemini25Model(name, platform)
+  );
 }
 
 /**
