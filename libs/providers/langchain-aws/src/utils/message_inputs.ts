@@ -299,7 +299,7 @@ const standardContentBlockConverter: StandardContentBlockConverter<{
       });
       if (parsedData) {
         const parsedMimeType = parseMimeType(parsedData.mime_type);
-        format = parsedMimeType.type as Bedrock.ImageFormat;
+        format = parsedMimeType.subtype as Bedrock.ImageFormat;
         return {
           image: {
             format,

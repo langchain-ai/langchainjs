@@ -197,6 +197,25 @@ describe("Bedrock retry safeguards", () => {
 });
 
 describe("convertToConverseMessages", () => {
+  test("converts standard PNG data URLs with the correct Bedrock image format", () => {
+    const result = convertToConverseMessages([
+      new HumanMessage({
+        content: [
+          {
+            type: "image",
+            source_type: "url",
+            url: "data:image/png;base64,aGVsbG8=",
+          },
+        ],
+      }),
+    ]);
+
+    expect(result.converseMessages[0]?.content[0]).toMatchObject({
+      image: {
+        format: "png",
+      },
+    });
+  });
   const testCases: {
     name: string;
     input: BaseMessage[];
