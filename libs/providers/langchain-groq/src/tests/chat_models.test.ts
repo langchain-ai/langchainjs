@@ -5,6 +5,7 @@ import {
   ChatMessage,
 } from "@langchain/core/messages";
 import { OutputParserException } from "@langchain/core/output_parsers";
+import { asAsyncIterable } from "@langchain/core/testing";
 import { ChatGroq, messageToGroqRole } from "../chat_models.js";
 
 test("Serialization", () => {
@@ -250,5 +251,35 @@ describe("withStructuredOutput - StandardSchema", () => {
     expect(result).toHaveProperty("parsed");
     // oxlint-disable-next-line @typescript-eslint/no-explicit-any
     expect((result as any).parsed).toEqual({ name: "cobalt" });
+  });
+});
+
+describe("parsed reasoning", () => {
+  const model = new ChatGroq({ apiKey: "foo", model: "qwen/qwen3-32b" });
+  const message = { role: "assistant", content: "Hi", reasoning: "think" };
+  const base = { id: "c1", created: 0, model: "qwen/qwen3-32b" };
+
+  test("stream copies delta.reasoning to additional_kwargs", async () => {
+    const chunk = {
+      ...base,
+      object: "chat.completion.chunk",
+      choices: [{ index: 0, delta: message, finish_reason: null }],
+    };
+    vi.spyOn(model, "completionWithRetry").mockResolvedValue(
+      asAsyncIterable([chunk]) as never
+    );
+    const chunks = [];
+    for await (const c of await model.stream("Hello")) chunks.push(c);
+    expect(chunks[0].additional_kwargs.reasoning).toBe("think");
+  });
+
+  test("invoke copies message.reasoning to additional_kwargs", async () => {
+    vi.spyOn(model, "completionWithRetry").mockResolvedValue({
+      ...base,
+      object: "chat.completion",
+      choices: [{ index: 0, message, finish_reason: "stop" }],
+    } as never);
+    const result = await model.invoke("Hello");
+    expect(result.additional_kwargs.reasoning).toBe("think");
   });
 });

@@ -426,9 +426,15 @@ function groqResponseToChatMessage(
           invalidToolCalls.push(makeInvalidToolCall(rawToolCall, e.message));
         }
       }
+      const additional_kwargs: Record<string, unknown> = {
+        tool_calls: rawToolCalls,
+      };
+      if (message.reasoning) {
+        additional_kwargs.reasoning = message.reasoning;
+      }
       return new AIMessage({
         content: message.content || "",
-        additional_kwargs: { tool_calls: rawToolCalls },
+        additional_kwargs,
         tool_calls: toolCalls,
         invalid_tool_calls: invalidToolCalls,
         usage_metadata: usageMetadata,
@@ -466,6 +472,9 @@ function _convertDeltaToMessageChunk(
       ...delta.audio,
       index: rawResponse.choices[0].index,
     };
+  }
+  if (delta.reasoning) {
+    additional_kwargs.reasoning = delta.reasoning;
   }
 
   let usage: UsageMetadata | undefined;
