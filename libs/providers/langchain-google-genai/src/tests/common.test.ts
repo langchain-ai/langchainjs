@@ -553,10 +553,6 @@ describe("Gemini 2.5 reroute handling", () => {
   });
 });
 
-    });
-  });
-});
-
 // https://github.com/langchain-ai/langchainjs/issues/12330
 describe("convertUsageMetadata over-200k tracking", () => {
   test("reports only the tokens above 200k for gemini-3-pro-preview", () => {
