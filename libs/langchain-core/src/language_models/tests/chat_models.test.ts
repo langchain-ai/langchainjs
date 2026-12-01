@@ -3,6 +3,7 @@ import { z } from "zod/v3";
 import { z as z4 } from "zod/v4";
 import { zodToJsonSchema } from "../../utils/zod-to-json-schema/index.js";
 import { FakeChatModel, FakeListChatModel } from "../../utils/testing/index.js";
+import { InMemoryCache } from "../../caches/index.js";
 import { HumanMessage } from "../../messages/human.js";
 import { getBufferString } from "../../messages/utils.js";
 import { AIMessage, AIMessageChunk } from "../../messages/ai.js";
@@ -721,4 +722,59 @@ test("Test ChatModel .invoke() with a streaming-preferring callback builds llmOu
     completionTokens: 12,
     totalTokens: 22,
   });
+});
+
+test("Test ChatModel generate() preserves prompt order on partial cache hits", async () => {
+  // [miss, hit]
+  const missHitModel = new FakeListChatModel({
+    responses: ["cached-B", "fresh-A"],
+    cache: new InMemoryCache(),
+  });
+  await missHitModel.invoke([new HumanMessage("B")]);
+  const missHitResult = await missHitModel.generate([
+    [new HumanMessage("A")],
+    [new HumanMessage("B")],
+  ]);
+  expect(missHitResult.generations).toHaveLength(2);
+  expect(missHitResult.generations.map((g) => g?.[0]?.text)).toEqual([
+    "fresh-A",
+    "cached-B",
+  ]);
+
+  // [hit, miss, hit]
+  const hitMissHitModel = new FakeListChatModel({
+    responses: ["cached-A", "cached-C", "fresh-B"],
+    cache: new InMemoryCache(),
+  });
+  await hitMissHitModel.invoke([new HumanMessage("A")]);
+  await hitMissHitModel.invoke([new HumanMessage("C")]);
+  const hitMissHitResult = await hitMissHitModel.generate([
+    [new HumanMessage("A")],
+    [new HumanMessage("B")],
+    [new HumanMessage("C")],
+  ]);
+  expect(hitMissHitResult.generations).toHaveLength(3);
+  expect(hitMissHitResult.generations.map((g) => g?.[0]?.text)).toEqual([
+    "cached-A",
+    "fresh-B",
+    "cached-C",
+  ]);
+
+  // [miss, hit, miss]
+  const missHitMissModel = new FakeListChatModel({
+    responses: ["cached-B", "fresh-A", "fresh-C"],
+    cache: new InMemoryCache(),
+  });
+  await missHitMissModel.invoke([new HumanMessage("B")]);
+  const missHitMissResult = await missHitMissModel.generate([
+    [new HumanMessage("A")],
+    [new HumanMessage("B")],
+    [new HumanMessage("C")],
+  ]);
+  expect(missHitMissResult.generations).toHaveLength(3);
+  expect(missHitMissResult.generations.map((g) => g?.[0]?.text)).toEqual([
+    "fresh-A",
+    "cached-B",
+    "fresh-C",
+  ]);
 });
