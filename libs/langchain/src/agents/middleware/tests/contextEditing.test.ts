@@ -639,6 +639,63 @@ describe("contextEditingMiddleware", () => {
       await expect(agent.invoke({ messages })).resolves.toBeDefined();
     });
 
+    it("should count the history once when the keep policy is message-based", async () => {
+      const countedLengths: number[] = [];
+
+      class CountingTokenModel extends FakeToolCallingChatModel {
+        async getNumTokensFromMessages(messages: BaseMessage[]) {
+          countedLengths.push(messages.length);
+          return {
+            totalCount: messages.length * 10,
+            countPerMessage: messages.map(() => 10),
+          };
+        }
+      }
+
+      const model = new CountingTokenModel({
+        responses: [new AIMessage("Response")],
+      });
+
+      const middleware = contextEditingMiddleware({
+        edits: [
+          new ClearToolUsesEdit({
+            trigger: { tokens: 100 },
+            keep: { messages: 3 },
+          }),
+        ],
+        tokenCountMethod: "model",
+      });
+
+      const agent = createAgent({
+        model,
+        middleware: [middleware],
+      });
+
+      const messages: BaseMessage[] = [
+        new HumanMessage("Look up these records."),
+      ];
+      for (let i = 0; i < 10; i += 1) {
+        messages.push(
+          new AIMessage({
+            content: "",
+            tool_calls: [{ id: `call-${i}`, name: "lookup", args: { i } }],
+          }),
+          new ToolMessage({
+            tool_call_id: `call-${i}`,
+            content: `record ${i}`,
+          })
+        );
+      }
+
+      const result = await agent.invoke({ messages });
+
+      // With `clearAtLeast` unset, only the trigger needs a token count: the
+      // message-based keep policy decides which results to clear.
+      expect(countedLengths).toEqual([21]);
+      expect(filterClearedMessages(result.messages)).toHaveLength(7);
+      expect(filterUnclearedMessages(result.messages)).toHaveLength(3);
+    });
+
     it("should handle messages with empty content", async () => {
       const model = new FakeToolCallingChatModel({
         responses: [new AIMessage("Response")],

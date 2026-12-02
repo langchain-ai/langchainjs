@@ -455,10 +455,15 @@ export class ClearToolUsesEdit implements ContextEdit {
       }
 
       /**
-       * Recalculate tokens
+       * Recalculate tokens only when `clearAtLeast` consumes the result. With
+       * a message-based keep policy the cleared set is already fixed, so a
+       * recount per cleared result would re-tokenize the whole history for
+       * nothing.
        */
-      const newTokenCount = await countTokens(messages);
-      clearedTokens = Math.max(0, currentTokens - newTokenCount);
+      if (this.clearAtLeast > 0) {
+        const newTokenCount = await countTokens(messages);
+        clearedTokens = Math.max(0, currentTokens - newTokenCount);
+      }
     }
 
     /**
