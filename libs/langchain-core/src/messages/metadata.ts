@@ -1,4 +1,4 @@
-import { _mergeDicts } from "./base.js";
+import { _mergeDictsOwned, type _MergeOwnership } from "./base.js";
 import type { MessageOutputVersion } from "./message.js";
 
 export type ResponseMetadata = {
@@ -12,7 +12,22 @@ export function mergeResponseMetadata(
   a?: ResponseMetadata,
   b?: ResponseMetadata
 ): ResponseMetadata {
-  const output: ResponseMetadata = _mergeDicts(a, b) ?? {};
+  return _mergeResponseMetadataOwned(a, b, undefined);
+}
+
+/**
+ * {@link mergeResponseMetadata} with {@link _MergeOwnership}. Without `owned`,
+ * it copies as `mergeResponseMetadata` does.
+ *
+ * @internal
+ */
+export function _mergeResponseMetadataOwned(
+  a: ResponseMetadata | undefined,
+  b: ResponseMetadata | undefined,
+  owned: _MergeOwnership | undefined
+): ResponseMetadata {
+  const output: ResponseMetadata =
+    _mergeDictsOwned(a, b, undefined, owned) ?? {};
   return output;
 }
 

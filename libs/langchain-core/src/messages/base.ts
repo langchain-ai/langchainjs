@@ -111,6 +111,31 @@ export function mergeContent(
   firstContent: MessageContent,
   secondContent: MessageContent
 ): MessageContent {
+  return _mergeContentOwned(firstContent, secondContent, undefined);
+}
+
+/**
+ * Objects that a merge created itself, collected by a caller that merges the
+ * chunks of one stream into an aggregate that nobody else holds. A later merge
+ * with the same set updates these objects in place instead of copying them
+ * again, so each merged object is copied once, not once per chunk. A merge
+ * never changes an object that it did not create, such as its inputs.
+ *
+ * @internal
+ */
+export type _MergeOwnership = WeakSet<object>;
+
+/**
+ * {@link mergeContent} with {@link _MergeOwnership}. Without `owned`, it
+ * copies as `mergeContent` does.
+ *
+ * @internal
+ */
+export function _mergeContentOwned(
+  firstContent: MessageContent,
+  secondContent: MessageContent,
+  owned: _MergeOwnership | undefined
+): MessageContent {
   // If first content is a string
   if (typeof firstContent === "string") {
     if (firstContent === "") {
@@ -138,7 +163,12 @@ export function mergeContent(
     // If both are arrays
   } else if (Array.isArray(secondContent)) {
     const left = contentBlocksFromNonStringFirst(firstContent);
-    return _mergeLists(left, secondContent) ?? [...left, ...secondContent];
+    return (
+      _mergeListsOwned(left, secondContent, undefined, owned) ?? [
+        ...left,
+        ...secondContent,
+      ]
+    );
   } else {
     if (secondContent === "") {
       return firstContent;
@@ -485,6 +515,24 @@ export function _mergeDicts(
   options?: MergeDictsOptions
   // oxlint-disable-next-line @typescript-eslint/no-explicit-any
 ): Record<string, any> | undefined {
+  return _mergeDictsOwned(left, right, options, undefined);
+}
+
+/**
+ * {@link _mergeDicts} with {@link _MergeOwnership}. Without `owned`, it
+ * copies as `_mergeDicts` does.
+ *
+ * @internal
+ */
+export function _mergeDictsOwned(
+  // oxlint-disable-next-line @typescript-eslint/no-explicit-any
+  left: Record<string, any> | undefined,
+  // oxlint-disable-next-line @typescript-eslint/no-explicit-any
+  right: Record<string, any> | undefined,
+  options: MergeDictsOptions | undefined,
+  owned: _MergeOwnership | undefined
+  // oxlint-disable-next-line @typescript-eslint/no-explicit-any
+): Record<string, any> | undefined {
   /**
    * The keys to ignore during merging.
    */
@@ -495,7 +543,8 @@ export function _mergeDicts(
   if (left == null || right == null) {
     return left ?? right;
   }
-  const merged = { ...left };
+  const merged = owned?.has(left) ? left : { ...left };
+  owned?.add(merged);
   for (const [key, value] of Object.entries(right)) {
     if (merged[key] == null) {
       merged[key] = value;
@@ -532,9 +581,9 @@ export function _mergeDicts(
       }
       merged[key] = merged[key] + value;
     } else if (typeof merged[key] === "object" && !Array.isArray(merged[key])) {
-      merged[key] = _mergeDicts(merged[key], value, options);
+      merged[key] = _mergeDictsOwned(merged[key], value, options, owned);
     } else if (Array.isArray(merged[key])) {
-      merged[key] = _mergeLists(merged[key], value, options);
+      merged[key] = _mergeListsOwned(merged[key], value, options, owned);
     } else if (merged[key] === value) {
       continue;
     } else {
@@ -636,19 +685,36 @@ export function _mergeLists<Content extends ContentBlock>(
   right?: Content[],
   options?: MergeDictsOptions
 ): Content[] | undefined {
+  return _mergeListsOwned(left, right, options, undefined);
+}
+
+/**
+ * {@link _mergeLists} with {@link _MergeOwnership}. Without `owned`, it
+ * copies as `_mergeLists` does.
+ *
+ * @internal
+ */
+export function _mergeListsOwned<Content extends ContentBlock>(
+  left: Content[] | undefined,
+  right: Content[] | undefined,
+  options: MergeDictsOptions | undefined,
+  owned: _MergeOwnership | undefined
+): Content[] | undefined {
   if (left == null && right == null) {
     return undefined;
   } else if (left == null || right == null) {
     return left || right;
   } else {
-    const merged = [...left];
+    const merged = owned?.has(left) ? left : [...left];
+    owned?.add(merged);
     for (const item of right) {
       const toMerge = _findMergeTarget(merged, item);
       if (toMerge !== -1) {
-        merged[toMerge] = _mergeDicts(
+        merged[toMerge] = _mergeDictsOwned(
           merged[toMerge],
           item,
-          options
+          options,
+          owned
         ) as Content;
       } else if (
         typeof item === "object" &&

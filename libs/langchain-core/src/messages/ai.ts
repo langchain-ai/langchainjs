@@ -1,9 +1,10 @@
 import {
   BaseMessage,
   BaseMessageChunk,
-  mergeContent,
-  _mergeDicts,
-  _mergeLists,
+  _mergeContentOwned,
+  _mergeDictsOwned,
+  _mergeListsOwned,
+  type _MergeOwnership,
   BaseMessageFields,
 } from "./base.js";
 import { getTranslator } from "./block_translators/index.js";
@@ -14,13 +15,20 @@ import {
   $InferToolCalls,
   MessageStructure,
 } from "./message.js";
-import { mergeResponseMetadata, mergeUsageMetadata } from "./metadata.js";
+import { _mergeResponseMetadataOwned, mergeUsageMetadata } from "./metadata.js";
 import {
   InvalidToolCall,
   ToolCallChunk,
   defaultToolCallParser,
 } from "./tool.js";
 import { collapseToolCallChunks, Constructor } from "./utils.js";
+
+/**
+ * Fields that `AIMessageChunk._concatOwned` built for an aggregate that nobody
+ * else holds. Their tool call chunks are the aggregate's own, so the
+ * constructor need not snapshot them.
+ */
+const fieldsWithOwnedToolCallChunks = new WeakSet<object>();
 
 function coerceToContentBlocks(value: unknown): ContentBlock.Standard[] {
   if (typeof value === "string") {
@@ -358,7 +366,9 @@ export class AIMessageChunk<
       fields.tool_call_chunks.length > 0
     ) {
       this._defineLazyToolCallGetters(
-        fields.tool_call_chunks.map((chunk) => ({ ...chunk }))
+        fieldsWithOwnedToolCallChunks.has(fields)
+          ? fields.tool_call_chunks
+          : fields.tool_call_chunks.map((chunk) => ({ ...chunk }))
       );
     } else {
       this.tool_calls = initParams.tool_calls ?? this.tool_calls;
@@ -475,15 +485,33 @@ export class AIMessageChunk<
   }
 
   concat(chunk: AIMessageChunk<TStructure>) {
+    return this._concatOwned(chunk, undefined);
+  }
+
+  /**
+   * {@link concat}, for a caller that merges the chunks of one stream into an
+   * aggregate that nobody else holds. Objects in `owned` are updated in place
+   * instead of copied (see {@link _MergeOwnership}). Without `owned`, it is
+   * `concat`.
+   *
+   * @internal
+   */
+  _concatOwned(
+    chunk: AIMessageChunk<TStructure>,
+    owned: _MergeOwnership | undefined
+  ): this {
     const combinedFields: AIMessageChunkFields = {
-      content: mergeContent(this.content, chunk.content),
-      additional_kwargs: _mergeDicts(
+      content: _mergeContentOwned(this.content, chunk.content, owned),
+      additional_kwargs: _mergeDictsOwned(
         this.additional_kwargs,
-        chunk.additional_kwargs
+        chunk.additional_kwargs,
+        undefined,
+        owned
       ),
-      response_metadata: mergeResponseMetadata(
+      response_metadata: _mergeResponseMetadataOwned(
         this.response_metadata,
-        chunk.response_metadata
+        chunk.response_metadata,
+        owned
       ),
       tool_call_chunks: [],
       tool_calls: [],
@@ -493,9 +521,11 @@ export class AIMessageChunk<
       this.tool_call_chunks !== undefined ||
       chunk.tool_call_chunks !== undefined
     ) {
-      const rawToolCalls = _mergeLists(
+      const rawToolCalls = _mergeListsOwned(
         this.tool_call_chunks as ContentBlock.Tools.ToolCallChunk[],
-        chunk.tool_call_chunks as ContentBlock.Tools.ToolCallChunk[]
+        chunk.tool_call_chunks as ContentBlock.Tools.ToolCallChunk[],
+        undefined,
+        owned
       );
       if (rawToolCalls !== undefined && rawToolCalls.length > 0) {
         combinedFields.tool_call_chunks = rawToolCalls as ToolCallChunk[];
@@ -507,9 +537,11 @@ export class AIMessageChunk<
         combinedFields.tool_call_chunks.length === 0) &&
       (this.tool_calls !== undefined || chunk.tool_calls !== undefined)
     ) {
-      const rawToolCalls = _mergeLists(
+      const rawToolCalls = _mergeListsOwned(
         this.tool_calls as ContentBlock.Tools.ToolCall[],
-        chunk.tool_calls as ContentBlock.Tools.ToolCall[]
+        chunk.tool_calls as ContentBlock.Tools.ToolCall[],
+        undefined,
+        owned
       );
       if (rawToolCalls !== undefined && rawToolCalls.length > 0) {
         combinedFields.tool_calls =
@@ -524,6 +556,9 @@ export class AIMessageChunk<
         this.usage_metadata,
         chunk.usage_metadata
       );
+    }
+    if (owned !== undefined) {
+      fieldsWithOwnedToolCallChunks.add(combinedFields);
     }
     const Cls = this.constructor as Constructor<this>;
     return new Cls(combinedFields);

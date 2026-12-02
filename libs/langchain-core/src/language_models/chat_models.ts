@@ -9,6 +9,7 @@ import {
   isBaseMessage,
   isAIMessage,
   MessageOutputVersion,
+  type _MergeOwnership,
 } from "../messages/index.js";
 import {
   convertToOpenAIImageBlock,
@@ -48,7 +49,6 @@ import {
   RunnableLambda,
   RunnableToolLike,
 } from "../runnables/base.js";
-import { concat } from "../utils/stream.js";
 import {
   getSchemaDescription,
   InteropZodType,
@@ -194,6 +194,51 @@ function _formatForTracing(messages: BaseMessage[]): BaseMessage[] {
     messagesToTrace.push(messageToTrace);
   }
   return messagesToTrace;
+}
+
+/**
+ * Concatenates the chunks of one streamed generation, in order, into the
+ * result that folding them with `concat` gives.
+ *
+ * A fold copies everything merged so far on each chunk, so a response with
+ * many tool calls takes time that grows with the square of their number. The
+ * aggregates between chunks are private here, so they are merged with
+ * ownership: each merged object is copied once, then updated in place. The
+ * latest chunk is held back and merged with a plain `concat` when the result
+ * is read, so the result is built exactly as `concat` builds it, and no later
+ * merge changes it.
+ */
+class StreamedGenerationAggregate {
+  #owned: _MergeOwnership = new WeakSet();
+
+  #aggregate: ChatGenerationChunk | undefined;
+
+  #latest: ChatGenerationChunk | undefined;
+
+  push(chunk: ChatGenerationChunk): void {
+    const latest = this.#latest;
+    this.#latest = chunk;
+    if (latest === undefined) return;
+    if (this.#aggregate === undefined) {
+      this.#aggregate = latest;
+    } else if (
+      this.#aggregate.concat === ChatGenerationChunk.prototype.concat
+    ) {
+      this.#aggregate = this.#aggregate._concatOwned(latest, this.#owned);
+    } else {
+      this.#aggregate = this.#aggregate.concat(latest);
+    }
+  }
+
+  /** The concatenation of the chunks pushed so far. */
+  result(): ChatGenerationChunk | undefined {
+    if (this.#aggregate === undefined || this.#latest === undefined) {
+      return this.#aggregate ?? this.#latest;
+    }
+    // The result shares objects with the aggregate: later merges must copy.
+    this.#owned = new WeakSet();
+    return this.#aggregate.concat(this.#latest);
+  }
 }
 
 export type LangSmithParams = {
@@ -536,7 +581,7 @@ export abstract class BaseChatModel<
         undefined,
         runnableConfig.runName
       );
-      let generationChunk: ChatGenerationChunk | undefined;
+      const streamedGeneration = new StreamedGenerationAggregate();
       try {
         for await (const chunk of this._streamResponseChunks(
           messages,
@@ -559,11 +604,7 @@ export abstract class BaseChatModel<
           } else {
             yield chunk.message as OutputMessageType;
           }
-          if (!generationChunk) {
-            generationChunk = chunk;
-          } else {
-            generationChunk = generationChunk.concat(chunk);
-          }
+          streamedGeneration.push(chunk);
         }
         // Throw error if stream ended due to abort (provider returned early)
         callOptions.signal?.throwIfAborted();
@@ -575,6 +616,7 @@ export abstract class BaseChatModel<
         );
         throw err;
       }
+      const generationChunk = streamedGeneration.result();
       // Built from the fully-accumulated chunk, not any single chunk's delta.
       let llmOutput: LLMResult["llmOutput"];
       if (
@@ -773,11 +815,11 @@ export abstract class BaseChatModel<
           parsedOptions,
           runManagers?.[0]
         );
-        let aggregated: ChatGenerationChunk | undefined;
+        const streamedGeneration = new StreamedGenerationAggregate();
         for await (const chunk of stream) {
           // Check for abort signal - throw ModelAbortError with partial output
           if (parsedOptions.signal?.aborted) {
-            const partialMessage = aggregated?.message as
+            const partialMessage = streamedGeneration.result()?.message as
               | AIMessageChunk
               | undefined;
             throw new ModelAbortError(
@@ -789,12 +831,9 @@ export abstract class BaseChatModel<
             const runId = runManagers?.at(0)?.runId;
             if (runId != null) chunk.message._updateId(`run-${runId}`);
           }
-          if (aggregated === undefined) {
-            aggregated = chunk;
-          } else {
-            aggregated = concat(aggregated, chunk);
-          }
+          streamedGeneration.push(chunk);
         }
+        const aggregated = streamedGeneration.result();
         // Check if stream ended due to abort (provider returned early)
         if (parsedOptions.signal?.aborted) {
           const partialMessage = aggregated?.message as

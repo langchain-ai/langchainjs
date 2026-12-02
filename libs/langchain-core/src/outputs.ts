@@ -1,4 +1,9 @@
-import { type BaseMessage, type BaseMessageChunk } from "./messages/base.js";
+import { AIMessageChunk } from "./messages/ai.js";
+import {
+  type BaseMessage,
+  type BaseMessageChunk,
+  type _MergeOwnership,
+} from "./messages/base.js";
 
 export const RUN_KEY = "__run";
 
@@ -89,13 +94,33 @@ export class ChatGenerationChunk
   }
 
   concat(chunk: ChatGenerationChunk) {
+    return this._concatOwned(chunk, undefined);
+  }
+
+  /**
+   * {@link concat}, for a caller that merges the chunks of one stream into an
+   * aggregate that nobody else holds: an AI message chunk is merged with
+   * `owned` (see {@link _MergeOwnership}). Without `owned`, it is `concat`.
+   *
+   * @internal
+   */
+  _concatOwned(
+    chunk: ChatGenerationChunk,
+    owned: _MergeOwnership | undefined
+  ): ChatGenerationChunk {
     return new ChatGenerationChunk({
       text: this.text + chunk.text,
       generationInfo: {
         ...this.generationInfo,
         ...chunk.generationInfo,
       },
-      message: this.message.concat(chunk.message),
+      message:
+        owned !== undefined &&
+        AIMessageChunk.isInstance(this.message) &&
+        AIMessageChunk.isInstance(chunk.message) &&
+        this.message.concat === AIMessageChunk.prototype.concat
+          ? this.message._concatOwned(chunk.message, owned)
+          : this.message.concat(chunk.message),
     });
   }
 }
