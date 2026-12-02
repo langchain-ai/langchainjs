@@ -329,7 +329,7 @@ export class AIMessageChunk<
       initParams = {
         ...fields,
         tool_calls: fields.tool_calls ?? [],
-        invalid_tool_calls: [],
+        invalid_tool_calls: fields.invalid_tool_calls ?? [],
         tool_call_chunks: [],
         usage_metadata:
           fields.usage_metadata !== undefined
