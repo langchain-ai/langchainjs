@@ -1,5 +1,25 @@
 # @langchain/google-genai
 
+## 2.3.8
+
+### Patch Changes
+
+- [#12354](https://github.com/langchain-ai/langchainjs/pull/12354) [`d1eb8dd`](https://github.com/langchain-ai/langchainjs/commit/d1eb8dd3d868442bccc66b247eb1e5a0c6d7fcb8) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - fix(google-genai): handle the Gemini 2.5 reroute to Gemini 3.x models by adding placeholder thought signatures for `gemini-2.5-flash` / `gemini-2.5-pro` and omitting `thinkingBudget: 0` for `gemini-2.5-flash`
+
+## 2.3.7
+
+### Patch Changes
+
+- [#12252](https://github.com/langchain-ai/langchainjs/pull/12252) [`bbf8a1a`](https://github.com/langchain-ai/langchainjs/commit/bbf8a1af2c668223fd7ac570f0f5b3a4318e3095) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - Set `finish_reason` and `normalized_finish_reason` in `response_metadata` on `invoke` and streamed results, and emit them on `message-finish`. `SAFETY`, `PROHIBITED_CONTENT` and `BLOCKLIST` normalize to `refusal`, `MALFORMED_FUNCTION_CALL` and `MALFORMED_RESPONSE` to `error`, and unmapped values to `other`.
+
+## 2.3.6
+
+No changes in this release.
+
+## 2.3.5
+
+No changes in this release.
+
 ## 2.3.4
 
 ### Patch Changes

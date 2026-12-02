@@ -1,6 +1,6 @@
 {
   "name": "@langchain/google-webauth",
-  "version": "2.3.4",
+  "version": "2.3.8",
   "description": "Web-based authentication support for Google services",
   "author": "LangChain",
   "license": "MIT",
@@ -32,11 +32,11 @@
   "devDependencies": {
     "@jest/globals": "^30.5.2",
     "@langchain/core": "workspace:^",
-    "@swc/core": "^1.16.2",
+    "@swc/core": "^1.16.21",
     "@swc/jest": "^0.2.29",
     "@langchain/tsconfig": "workspace:*",
     "@tsconfig/recommended": "^1.0.3",
-    "dotenv": "^17.4.2",
+    "dotenv": "^18.0.9",
     "dpdm": "^4.3.0",
     "jest": "^30.5.2",
     "jest-environment-node": "^30.5.2",

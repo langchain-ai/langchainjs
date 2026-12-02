@@ -29,6 +29,7 @@ import {
 
 import { isLangChainTool } from "@langchain/core/utils/function_calling";
 import { AnthropicToolsOutputParser } from "./output_parsers.js";
+import { findRefusal } from "./utils/refusal.js";
 import {
   ANTHROPIC_TOOL_BETAS,
   AnthropicToolExtrasSchema,
@@ -40,6 +41,7 @@ import {
   _getToolChangeKind,
 } from "./utils/message_inputs.js";
 import {
+  hasAlwaysOnThinking,
   getSamplingParams,
   getTaskBudgetBetas,
   validateInvocationParamCompatibility,
@@ -279,7 +281,6 @@ function isBuiltinTool(tool: unknown): tool is AnthropicBuiltInToolUnion {
     typeof tool === "object" &&
     tool !== null &&
     "type" in tool &&
-    ("name" in tool || "mcp_server_name" in tool) &&
     typeof tool.type === "string" &&
     builtInToolPrefixes.some(
       (prefix) => typeof tool.type === "string" && tool.type.startsWith(prefix)
@@ -533,8 +534,7 @@ import { convertAnthropicStream } from "./utils/stream_events.js";
  * import { ChatAnthropic } from '@langchain/anthropic';
  *
  * const llm = new ChatAnthropic({
- *   model: "claude-sonnet-4-5-20250929",
- *   temperature: 0,
+ *   model: "claude-sonnet-5-5",
  *   maxTokens: undefined,
  *   maxRetries: 2,
  *   // apiKey: "...",
@@ -563,7 +563,7 @@ import { convertAnthropicStream } from "./utils/stream_events.js";
  *   "content": "Here's the translation to French:\n\nJ'adore la programmation.",
  *   "response_metadata": {
  *     "id": "msg_01QDpd78JUHpRP6bRRNyzbW3",
- *     "model": "claude-sonnet-4-5-20250929",
+ *     "model": "claude-sonnet-5-5",
  *     "stop_reason": "end_turn",
  *     "stop_sequence": null,
  *     "usage": {
@@ -601,7 +601,7 @@ import { convertAnthropicStream } from "./utils/stream_events.js";
  *     "id": "msg_01N8MwoYxiKo9w4chE4gXUs4",
  *     "type": "message",
  *     "role": "assistant",
- *     "model": "claude-sonnet-4-5-20250929"
+ *     "model": "claude-sonnet-5-5"
  *   },
  *   "usage_metadata": {
  *     "input_tokens": 25,
@@ -670,7 +670,7 @@ import { convertAnthropicStream } from "./utils/stream_events.js";
  *     "id": "msg_01SBTb5zSGXfjUc7yQ8EKEEA",
  *     "type": "message",
  *     "role": "assistant",
- *     "model": "claude-sonnet-4-5-20250929",
+ *     "model": "claude-sonnet-5-5",
  *     "stop_reason": "end_turn",
  *     "stop_sequence": null
  *   },
@@ -757,7 +757,7 @@ import { convertAnthropicStream } from "./utils/stream_events.js";
  * import { ChatAnthropic } from "@langchain/anthropic";
  *
  * const model = new ChatAnthropic({
- *   model: "claude-sonnet-4-5-20250929",
+ *   model: "claude-sonnet-5-5",
  * });
  *
  * const tools = [
@@ -995,7 +995,7 @@ import { convertAnthropicStream } from "./utils/stream_events.js";
  * ```txt
  * {
  *   id: 'msg_01STxeQxJmp4sCSpioD6vK3L',
- *   model: 'claude-sonnet-4-5-20250929',
+ *   model: 'claude-sonnet-5-5',
  *   stop_reason: 'end_turn',
  *   stop_sequence: null,
  *   usage: { input_tokens: 25, output_tokens: 19 },
@@ -1046,9 +1046,9 @@ export class ChatAnthropicMessages<
 
   maxTokens: number;
 
-  modelName = "claude-sonnet-4-5-20250929";
+  modelName = "claude-sonnet-4-6";
 
-  model = "claude-sonnet-4-5-20250929";
+  model = "claude-sonnet-4-6";
 
   invocationKwargs?: Kwargs;
 
@@ -1459,6 +1459,7 @@ export class ChatAnthropicMessages<
       !_toolsInParams(payload) &&
       !_documentsInParams(payload) &&
       !_thinkingInParams(payload) &&
+      !hasAlwaysOnThinking(this.model) &&
       !_compactionInParams(payload);
 
     const stream = await this.createStreamWithRetry(payload, {
@@ -1467,15 +1468,20 @@ export class ChatAnthropicMessages<
       maxRetries: options.maxRetries,
     });
 
+    let startUsage: object | undefined;
     for await (const data of stream) {
       if (options.signal?.aborted) {
         stream.controller.abort();
         return;
       }
+      if (data.type === "message_start") {
+        startUsage = data.message.usage;
+      }
       const shouldStreamUsage = this.streamUsage ?? options.streamUsage;
       const result = _makeMessageChunkFromAnthropicEvent(data, {
         streamUsage: shouldStreamUsage,
         coerceContentToString,
+        startUsage,
       });
       if (!result) continue;
 
@@ -1879,7 +1885,8 @@ export class ChatAnthropicMessages<
 
       if (
         this.thinking?.type === "enabled" ||
-        this.thinking?.type === "adaptive"
+        this.thinking?.type === "adaptive" ||
+        hasAlwaysOnThinking(this.model)
       ) {
         const thinkingAdmonition =
           "Anthropic structured output relies on forced tool calling, " +
@@ -1901,7 +1908,10 @@ export class ChatAnthropicMessages<
         } as Partial<CallOptions>);
 
         const raiseIfNoToolCalls = (message: AIMessageChunk) => {
-          if (!message.tool_calls || message.tool_calls.length === 0) {
+          if (
+            (!message.tool_calls || message.tool_calls.length === 0) &&
+            !findRefusal(message)
+          ) {
             throw new Error(thinkingAdmonition);
           }
           return message;
