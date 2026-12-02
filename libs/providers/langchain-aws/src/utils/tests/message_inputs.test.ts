@@ -1,15 +1,37 @@
 import { describe, expect, test } from "vitest";
-import { AIMessage } from "@langchain/core/messages";
+import { AIMessage, HumanMessage } from "@langchain/core/messages";
 import { convertToConverseMessages } from "../message_inputs.js";
 
 describe("convertToConverseMessages", () => {
-  test("skips whitespace-only string content on assistant messages", () => {
+  test("drops whitespace-only assistant turns without tool blocks", () => {
+    const { converseMessages } = convertToConverseMessages([
+      new HumanMessage("Hello"),
+      new AIMessage({ content: " \t\n " }),
+      new HumanMessage("Follow up"),
+    ]);
+
+    expect(converseMessages).toEqual([
+      {
+        role: "user",
+        content: [{ text: "Hello" }],
+      },
+      {
+        role: "user",
+        content: [{ text: "Follow up" }],
+      },
+    ]);
+  });
+
+  test("preserves tool-only assistant messages with empty or whitespace content", () => {
     const { converseMessages } = convertToConverseMessages([
       new AIMessage({
-        content: "\n\n",
+        content: [],
         tool_calls: [{ id: "call_1", name: "get_weather", args: {} }],
       }),
-      new AIMessage({ content: "   \t\n " }),
+      new AIMessage({
+        content: "\n\n",
+        tool_calls: [{ id: "call_2", name: "get_time", args: {} }],
+      }),
     ]);
 
     expect(converseMessages).toEqual([
@@ -27,7 +49,15 @@ describe("convertToConverseMessages", () => {
       },
       {
         role: "assistant",
-        content: [],
+        content: [
+          {
+            toolUse: {
+              toolUseId: "call_2",
+              name: "get_time",
+              input: {},
+            },
+          },
+        ],
       },
     ]);
   });
