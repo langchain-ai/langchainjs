@@ -426,7 +426,11 @@ export class AIMessageChunk<
       "output_version" in this.response_metadata &&
       this.response_metadata.output_version === "v1"
     ) {
-      return this.content as Array<ContentBlock.Standard>;
+      // Serialized payloads can still carry string `content` under v1, so the
+      // getter cannot assume it already is a block array.
+      return typeof this.content === "string"
+        ? coerceToContentBlocks(this.content)
+        : (this.content as Array<ContentBlock.Standard>);
     }
 
     if (
