@@ -3,6 +3,7 @@ import type { ChatOpenAI } from "@langchain/openai";
 import type { ChatAnthropic } from "@langchain/anthropic";
 
 import { FakeListChatModel } from "@langchain/core/utils/testing";
+import { z } from "zod/v4";
 
 import { initChatModel } from "../universal.js";
 
@@ -135,7 +136,7 @@ class RecordingChatModel extends FakeListChatModel {
   fields: Record<string, unknown>;
 
   constructor(fields: Record<string, unknown>) {
-    super({ responses: ["from override"] });
+    super({ responses: ['{"answer":"from override"}'] });
     this.fields = fields;
   }
 }
@@ -195,16 +196,60 @@ describe("initChatModel providers", () => {
     await expect(
       initChatModel("toString:my-model", { providers })
     ).rejects.toThrow("Unable to infer model provider");
+    await expect(
+      initChatModel("my-model", { modelProvider: "toString", providers })
+    ).rejects.toThrow("Unsupported { modelProvider: toString }");
   });
 
-  it("keeps the classes after bindTools and withConfig", async () => {
+  it("lists custom providers in the unsupported provider error", async () => {
+    await expect(
+      initChatModel("my-model", {
+        modelProvider: "unknown",
+        providers: { acme: RecordingChatModel },
+      })
+    ).rejects.toThrow(/Supported model providers are: .*, acme$/);
+  });
+
+  it("copies the providers it is given", async () => {
+    const mutable: Record<string, typeof RecordingChatModel> = {
+      ...providers,
+    };
+    const model = await initChatModel("gemini-2.5-flash", {
+      providers: mutable,
+    });
+    delete mutable["google-vertexai"];
+
+    const result = await model.withConfig({ tags: ["test"] }).invoke("hi");
+
+    expect(result.content).toBe('{"answer":"from override"}');
+  });
+
+  it("doesn't let a runtime value replace the classes", async () => {
+    class OtherChatModel extends RecordingChatModel {}
+    const model = await initChatModel("gemini-2.5-flash", {
+      configurableFields: "any",
+      providers,
+    });
+    const chat = await model._getModelInstance({
+      configurable: { providers: { "google-vertexai": OtherChatModel } },
+    });
+
+    expect(chat).toBeInstanceOf(RecordingChatModel);
+    expect(chat).not.toBeInstanceOf(OtherChatModel);
+  });
+
+  it("keeps the classes after bindTools, withStructuredOutput and withConfig", async () => {
     const model = await initChatModel("gemini-2.5-flash", { providers });
 
     const withTools = await model.bindTools([]).invoke("hi");
+    const withStructuredOutput = await model
+      .withStructuredOutput(z.object({ answer: z.string() }))
+      .invoke("hi");
     const withConfig = await model.withConfig({ tags: ["test"] }).invoke("hi");
 
-    expect(withTools.content).toBe("from override");
-    expect(withConfig.content).toBe("from override");
+    expect(withStructuredOutput).toEqual({ answer: "from override" });
+    expect(withTools.content).toBe('{"answer":"from override"}');
+    expect(withConfig.content).toBe('{"answer":"from override"}');
   });
 
   it("uses the classes for a model chosen at runtime", async () => {

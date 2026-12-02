@@ -268,21 +268,30 @@ async function _initChatModelHelper(
   const override = Object.hasOwn(providers, modelProviderCopy)
     ? providers[modelProviderCopy]
     : undefined;
-  const config = MODEL_PROVIDER_CONFIG[
-    modelProviderCopy as keyof typeof MODEL_PROVIDER_CONFIG
-  ] as ModelProviderConfig;
-  if (!override && !config) {
-    const supported = SUPPORTED_PROVIDERS.join(", ");
-    throw new Error(
-      `Unsupported { modelProvider: ${modelProviderCopy} }.\n\nSupported model providers are: ${supported}`
+  const config = Object.hasOwn(MODEL_PROVIDER_CONFIG, modelProviderCopy)
+    ? (MODEL_PROVIDER_CONFIG[
+        modelProviderCopy as keyof typeof MODEL_PROVIDER_CONFIG
+      ] as ModelProviderConfig)
+    : undefined;
+  const { modelProvider: _unused, ...passedParams } = params;
+  let ProviderClass: ChatModelClass;
+  if (override) {
+    ProviderClass = override;
+  } else {
+    if (!config) {
+      const supported = [
+        ...new Set([...SUPPORTED_PROVIDERS, ...Object.keys(providers)]),
+      ].join(", ");
+      throw new Error(
+        `Unsupported { modelProvider: ${modelProviderCopy} }.\n\nSupported model providers are: ${supported}`
+      );
+    }
+    // Pass modelProviderCopy to use direct lookup and avoid className collision
+    ProviderClass = await getChatModelByClassName(
+      config.className,
+      modelProviderCopy
     );
   }
-
-  const { modelProvider: _unused, ...passedParams } = params;
-  // Pass modelProviderCopy to use direct lookup and avoid className collision
-  const ProviderClass =
-    override ??
-    (await getChatModelByClassName(config.className, modelProviderCopy));
   return new ProviderClass({
     model,
     ...passedParams,
@@ -425,7 +434,7 @@ export class ConfigurableModel<
 
     this._profile = fields.profile ?? undefined;
 
-    this._providers = fields.providers ?? {};
+    this._providers = { ...fields.providers };
 
     this.metadata = {
       ...this.metadata,
