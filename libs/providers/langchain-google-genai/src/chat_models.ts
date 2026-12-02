@@ -50,6 +50,7 @@ import {
   convertResponseContentToChatGenerationChunk,
   convertUsageMetadata,
   mapGenerateContentResultToChatResult,
+  omitRejectedThinkingBudget,
 } from "./utils/common.js";
 import { GoogleGenerativeAIToolsOutputParser } from "./output_parsers.js";
 import {
@@ -740,7 +741,10 @@ export class ChatGoogleGenerativeAI
     this.streaming = fields.streaming ?? this.streaming;
     this.json = fields.json;
 
-    this.thinkingConfig = fields.thinkingConfig ?? this.thinkingConfig;
+    this.thinkingConfig = omitRejectedThinkingBudget(
+      this.model,
+      fields.thinkingConfig ?? this.thinkingConfig
+    );
 
     this.client = new GenerativeAI(this.apiKey).getGenerativeModel(
       {
