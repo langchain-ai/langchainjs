@@ -24,3 +24,21 @@ describe.each([
     expect(() => interpolateFString(template, variables)).toThrow();
   });
 });
+
+describe.each([
+  ["{constructor}", "constructor"],
+  ["{__proto__}", "__proto__"],
+  ["{toString}", "toString"],
+])("F-string variable inherited from the prototype", (template, name) => {
+  test(`Interpolation throws: ${template}`, () => {
+    expect(() => interpolateFString(template, {})).toThrow(
+      `(f-string) Missing value for input ${name}`
+    );
+  });
+});
+
+test("Interpolation still reads an own value that shadows a prototype property", () => {
+  expect(interpolateFString("{constructor}", { constructor: "mine" })).toBe(
+    "mine"
+  );
+});
