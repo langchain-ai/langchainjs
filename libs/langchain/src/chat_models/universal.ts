@@ -1129,11 +1129,10 @@ export async function initChatModel<
     providers?: ChatModelProviders;
   }
 ): Promise<ConfigurableModel<RunInput, CallOptions>> {
-  // oxlint-disable-next-line prefer-const
-  let {
+  const {
     configurableFields,
     configPrefix,
-    modelProvider,
+    modelProvider: modelProviderField,
     profile,
     providers,
     ...params
@@ -1141,6 +1140,7 @@ export async function initChatModel<
     configPrefix: "",
     ...(fields ?? {}),
   };
+  let modelProvider = modelProviderField;
   if (modelProvider === undefined && model?.includes(":")) {
     const [provider, ...remainingParts] = model.split(":");
     const modelComponents =
