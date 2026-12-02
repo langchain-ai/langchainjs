@@ -181,6 +181,17 @@ type ModelProviderConfig = {
   hasCircularDependency?: boolean;
 };
 
+/** A chat model class that `initChatModel` constructs with `{ model, ...params }`. */
+export type ChatModelClass = new (
+  // oxlint-disable-next-line @typescript-eslint/no-explicit-any
+  fields: any
+) => BaseChatModel;
+
+/** Chat model classes keyed by model provider, used in place of the built-in ones. */
+export type ChatModelProviders = Partial<
+  Record<ChatModelProvider | (string & {}), ChatModelClass>
+>;
+
 /**
  * Helper function to get a chat model class by its class name or model provider.
  * @param className The class name (e.g., "ChatOpenAI", "ChatAnthropic")
@@ -244,7 +255,8 @@ async function _initChatModelHelper(
   model: string,
   modelProvider?: string,
   // oxlint-disable-next-line @typescript-eslint/no-explicit-any
-  params: Record<string, any> = {}
+  params: Record<string, any> = {},
+  providers: ChatModelProviders = {}
 ): Promise<BaseChatModel> {
   const modelProviderCopy = modelProvider || _inferModelProvider(model);
   if (!modelProviderCopy) {
@@ -253,10 +265,13 @@ async function _initChatModelHelper(
     );
   }
 
+  const override = Object.hasOwn(providers, modelProviderCopy)
+    ? providers[modelProviderCopy]
+    : undefined;
   const config = MODEL_PROVIDER_CONFIG[
     modelProviderCopy as keyof typeof MODEL_PROVIDER_CONFIG
   ] as ModelProviderConfig;
-  if (!config) {
+  if (!override && !config) {
     const supported = SUPPORTED_PROVIDERS.join(", ");
     throw new Error(
       `Unsupported { modelProvider: ${modelProviderCopy} }.\n\nSupported model providers are: ${supported}`
@@ -265,10 +280,9 @@ async function _initChatModelHelper(
 
   const { modelProvider: _unused, ...passedParams } = params;
   // Pass modelProviderCopy to use direct lookup and avoid className collision
-  const ProviderClass = await getChatModelByClassName(
-    config.className,
-    modelProviderCopy
-  );
+  const ProviderClass =
+    override ??
+    (await getChatModelByClassName(config.className, modelProviderCopy));
   return new ProviderClass({
     model,
     ...passedParams,
@@ -340,6 +354,8 @@ interface ConfigurableModelFields extends BaseChatModelParams {
    * the profile will be inferred from the inner model instance.
    */
   profile?: ModelProfile;
+  /** Chat model classes keyed by model provider, used in place of the built-in ones. */
+  providers?: ChatModelProviders;
 }
 
 /**
@@ -387,6 +403,9 @@ export class ConfigurableModel<
   /** @internal */
   private _profile?: ModelProfile;
 
+  /** @internal */
+  private _providers: ChatModelProviders;
+
   constructor(fields: ConfigurableModelFields) {
     super(fields);
     this._defaultConfig = fields.defaultConfig ?? {};
@@ -405,6 +424,8 @@ export class ConfigurableModel<
       fields.queuedMethodOperations ?? this._queuedMethodOperations;
 
     this._profile = fields.profile ?? undefined;
+
+    this._providers = fields.providers ?? {};
 
     this.metadata = {
       ...this.metadata,
@@ -429,7 +450,8 @@ export class ConfigurableModel<
     let initializedModel = await _initChatModelHelper(
       params.model,
       params.modelProvider,
-      params
+      params,
+      this._providers
     );
 
     // Apply queued method operations in sequence
@@ -470,6 +492,7 @@ export class ConfigurableModel<
       configurableFields: this._configurableFields,
       configPrefix: this._configPrefix,
       queuedMethodOperations: newQueuedOperations,
+      providers: this._providers,
     });
   }
 
@@ -485,6 +508,7 @@ export class ConfigurableModel<
       configurableFields: this._configurableFields,
       configPrefix: this._configPrefix,
       queuedMethodOperations: newQueuedOperations,
+      providers: this._providers,
     }) as unknown as ReturnType<BaseChatModel["withStructuredOutput"]>;
   };
 
@@ -548,6 +572,7 @@ export class ConfigurableModel<
         : this._configurableFields,
       configPrefix: this._configPrefix,
       queuedMethodOperations: this._queuedMethodOperations,
+      providers: this._providers,
     });
 
     return new RunnableBinding<RunInput, AIMessageChunk, CallOptions>({
@@ -793,6 +818,7 @@ export interface InitChatModelFields extends Partial<Record<string, any>> {
   modelProvider?: string;
   configurableFields?: string[] | "any";
   configPrefix?: string;
+  providers?: ChatModelProviders;
 }
 
 export type ConfigurableFields = "any" | string[];
@@ -808,6 +834,7 @@ export async function initChatModel<
     modelProvider?: string;
     configurableFields?: never;
     configPrefix?: string;
+    providers?: ChatModelProviders;
   }
 ): Promise<ConfigurableModel<RunInput, CallOptions>>;
 
@@ -823,6 +850,7 @@ export async function initChatModel<
     configurableFields?: never;
     configPrefix?: string;
     profile?: ModelProfile;
+    providers?: ChatModelProviders;
   }
 ): Promise<ConfigurableModel<RunInput, CallOptions>>;
 
@@ -838,6 +866,7 @@ export async function initChatModel<
     configurableFields?: ConfigurableFields;
     configPrefix?: string;
     profile?: ModelProfile;
+    providers?: ChatModelProviders;
   }
 ): Promise<ConfigurableModel<RunInput, CallOptions>>;
 
@@ -884,6 +913,8 @@ export async function initChatModel<
  * @param {string} [fields.configPrefix] - Prefix for configurable fields at runtime.
  * @param {ModelProfile} [fields.profile] - Overrides the profiling information for the model. If not provided,
  *   the profile will be inferred from the inner model instance.
+ * @param {ChatModelProviders} [fields.providers] - Chat model classes keyed by model provider, used in place of
+ *   the built-in ones. A key that isn't a built-in provider adds a new provider prefix.
  * @param {Record<string, any>} [fields.params] - Additional keyword args to pass to the ChatModel constructor.
  * @returns {Promise<ConfigurableModel<RunInput, CallOptions>>} A class which extends BaseChatModel.
  * @throws {Error} If modelProvider cannot be inferred or isn't supported.
@@ -1044,6 +1075,18 @@ export async function initChatModel<
  *     maxInputTokens: 100000,
  *   },
  * });
+ * ```
+ *
+ * @example Use a different class for a model provider
+ * ```typescript
+ * import { initChatModel } from "langchain/chat_models/universal";
+ * import { ChatGoogle } from "@langchain/google/node";
+ *
+ * const model = await initChatModel("google-vertexai:gemini-2.5-flash", {
+ *   providers: { "google-vertexai": ChatGoogle },
+ *   platformType: "gcp",
+ * });
+ * ```
  *
  * @description
  * This function initializes a ChatModel based on the provided model name and provider.
@@ -1078,21 +1121,31 @@ export async function initChatModel<
     configurableFields?: string[] | "any";
     configPrefix?: string;
     profile?: ModelProfile;
+    providers?: ChatModelProviders;
   }
 ): Promise<ConfigurableModel<RunInput, CallOptions>> {
   // oxlint-disable-next-line prefer-const
-  let { configurableFields, configPrefix, modelProvider, profile, ...params } =
-    {
-      configPrefix: "",
-      ...(fields ?? {}),
-    };
+  let {
+    configurableFields,
+    configPrefix,
+    modelProvider,
+    profile,
+    providers,
+    ...params
+  } = {
+    configPrefix: "",
+    ...(fields ?? {}),
+  };
   if (modelProvider === undefined && model?.includes(":")) {
     const [provider, ...remainingParts] = model.split(":");
     const modelComponents =
       remainingParts.length === 0
         ? [provider]
         : [provider, remainingParts.join(":")];
-    if (SUPPORTED_PROVIDERS.includes(modelComponents[0] as ChatModelProvider)) {
+    if (
+      SUPPORTED_PROVIDERS.includes(modelComponents[0] as ChatModelProvider) ||
+      (providers && Object.hasOwn(providers, modelComponents[0]))
+    ) {
       // oxlint-disable-next-line no-param-reassign
       [modelProvider, model] = modelComponents;
     }
@@ -1126,6 +1179,7 @@ export async function initChatModel<
       },
       configPrefix,
       profile,
+      providers,
     });
   } else {
     if (model) {
@@ -1139,6 +1193,7 @@ export async function initChatModel<
       configPrefix,
       configurableFields: configurableFieldsCopy,
       profile,
+      providers,
     });
   }
 

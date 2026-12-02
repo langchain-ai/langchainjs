@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatOpenAI } from "@langchain/openai";
 import type { ChatAnthropic } from "@langchain/anthropic";
 
+import { FakeListChatModel } from "@langchain/core/utils/testing";
+
 import { initChatModel } from "../universal.js";
 
 const LANGSMITH_ENVIRONMENT_VARIABLES = [
@@ -126,5 +128,98 @@ describe("initChatModel LangSmith provider", () => {
       "https://apac.gateway.example.com/v1"
     );
     expect(chat.apiKey).toBe("explicit-key");
+  });
+});
+
+class RecordingChatModel extends FakeListChatModel {
+  fields: Record<string, unknown>;
+
+  constructor(fields: Record<string, unknown>) {
+    super({ responses: ["from override"] });
+    this.fields = fields;
+  }
+}
+
+describe("initChatModel providers", () => {
+  const providers = { "google-vertexai": RecordingChatModel };
+
+  it("uses the class given for a provider prefix", async () => {
+    const model = await initChatModel("google-vertexai:gemini-2.5-flash", {
+      providers,
+      location: "us-central1",
+    });
+    const chat = await model._getModelInstance();
+
+    expect(chat).toBeInstanceOf(RecordingChatModel);
+    expect((chat as RecordingChatModel).fields).toEqual({
+      model: "gemini-2.5-flash",
+      location: "us-central1",
+    });
+  });
+
+  it("uses the class for an inferred provider", async () => {
+    const model = await initChatModel("gemini-2.5-flash", { providers });
+
+    expect(await model._getModelInstance()).toBeInstanceOf(RecordingChatModel);
+  });
+
+  it("uses the class for an explicit modelProvider", async () => {
+    const model = await initChatModel("gemini-2.5-flash", {
+      modelProvider: "google-vertexai",
+      providers,
+    });
+
+    expect(await model._getModelInstance()).toBeInstanceOf(RecordingChatModel);
+  });
+
+  it("accepts a provider that isn't built in", async () => {
+    const model = await initChatModel("acme:my-model", {
+      providers: { acme: RecordingChatModel },
+    });
+    const chat = (await model._getModelInstance()) as RecordingChatModel;
+
+    expect(chat).toBeInstanceOf(RecordingChatModel);
+    expect(chat.fields.model).toBe("my-model");
+  });
+
+  it("keeps the built-in class for other providers", async () => {
+    const model = await initChatModel("openai:gpt-4o-mini", {
+      providers,
+      apiKey: "test-key",
+    });
+
+    expect((await model._getModelInstance()).getName()).toBe("ChatOpenAI");
+  });
+
+  it("ignores inherited keys", async () => {
+    await expect(
+      initChatModel("toString:my-model", { providers })
+    ).rejects.toThrow("Unable to infer model provider");
+  });
+
+  it("keeps the classes after bindTools and withConfig", async () => {
+    const model = await initChatModel("gemini-2.5-flash", { providers });
+
+    const withTools = await model.bindTools([]).invoke("hi");
+    const withConfig = await model.withConfig({ tags: ["test"] }).invoke("hi");
+
+    expect(withTools.content).toBe("from override");
+    expect(withConfig.content).toBe("from override");
+  });
+
+  it("uses the classes for a model chosen at runtime", async () => {
+    const model = await initChatModel("openai:gpt-4o-mini", {
+      configurableFields: ["model", "modelProvider"],
+      apiKey: "test-key",
+      providers,
+    });
+    const chat = await model._getModelInstance({
+      configurable: {
+        model: "gemini-2.5-flash",
+        modelProvider: "google-vertexai",
+      },
+    });
+
+    expect(chat).toBeInstanceOf(RecordingChatModel);
   });
 });
