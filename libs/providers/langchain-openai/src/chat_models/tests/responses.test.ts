@@ -254,6 +254,84 @@ describe("streaming errors", () => {
   });
 });
 
+describe("failed response streams", () => {
+  const failedStreams = {
+    "response.failed": [
+      { type: "response.created", response: { id: "resp_1" } },
+      {
+        type: "response.output_item.done",
+        output_index: 0,
+        item: { id: "rs_1", type: "reasoning", summary: [] },
+      },
+      {
+        type: "response.failed",
+        response: {
+          id: "resp_1",
+          status: "failed",
+          error: { code: "server_error", message: "The model failed" },
+        },
+      },
+    ],
+    error: [
+      { type: "response.created", response: { id: "resp_1" } },
+      {
+        type: "error",
+        code: "server_error",
+        message: "The model failed",
+        param: null,
+      },
+    ],
+  };
+
+  function mockStream(events: unknown[]) {
+    return {
+      async *[Symbol.asyncIterator]() {
+        yield* events;
+      },
+    };
+  }
+
+  it.each(Object.entries(failedStreams))(
+    "invoke rejects when the stream reports %s",
+    async (_name, events) => {
+      const model = new ChatOpenAIResponses({
+        model: "gpt-4o",
+        streaming: true,
+      });
+      model.completionWithRetry = vi
+        .fn()
+        .mockResolvedValue(
+          mockStream(events)
+        ) as typeof model.completionWithRetry;
+
+      await expect(model.invoke([new HumanMessage("hello")])).rejects.toThrow(
+        "The model failed"
+      );
+    }
+  );
+
+  it.each(Object.entries(failedStreams))(
+    "streamEvents rejects when the stream reports %s",
+    async (_name, events) => {
+      const model = new ChatOpenAIResponses({ model: "gpt-4o" });
+      model.completionWithRetry = vi
+        .fn()
+        .mockResolvedValue(
+          mockStream(events)
+        ) as typeof model.completionWithRetry;
+
+      await expect(async () => {
+        for await (const _ of model._streamChatModelEvents(
+          [new HumanMessage("hello")],
+          {}
+        )) {
+          // Drain the stream.
+        }
+      }).rejects.toThrow("The model failed");
+    }
+  );
+});
+
 describe("tool search support", () => {
   it("tool_search passes through as a built-in tool", () => {
     const model = new ChatOpenAIResponses({ model: "gpt-5.3" });
