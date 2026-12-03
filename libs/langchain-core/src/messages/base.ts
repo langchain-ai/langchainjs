@@ -521,7 +521,14 @@ function mergeDictsImpl(
     return left ?? right;
   }
   const merged = inPlace ? left : { ...left };
-  for (const [key, value] of Object.entries(right)) {
+  // A class instance's children belong to whoever passed it in: copy them
+  // before they become part of an in-place aggregate.
+  const source =
+    inPlace && !isPlainObject(right) ? ownedMergeTarget(right) : right;
+  for (const [key, value] of Object.entries(source)) {
+    // Recurse in place only into the aggregate's own properties, never into an
+    // inherited one such as `__proto__` (that would modify Object.prototype).
+    const nestedInPlace = inPlace && Object.hasOwn(merged, key);
     if (merged[key] == null) {
       merged[key] = value;
     } else if (value == null) {
@@ -558,13 +565,13 @@ function mergeDictsImpl(
       merged[key] = merged[key] + value;
     } else if (typeof merged[key] === "object" && !Array.isArray(merged[key])) {
       merged[key] = mergeDictsImpl(
-        inPlace ? ownedMergeTarget(merged[key]) : merged[key],
+        nestedInPlace ? ownedMergeTarget(merged[key]) : merged[key],
         value,
         options,
-        inPlace
+        nestedInPlace
       );
     } else if (Array.isArray(merged[key])) {
-      merged[key] = mergeListsImpl(merged[key], value, options, inPlace);
+      merged[key] = mergeListsImpl(merged[key], value, options, nestedInPlace);
     } else if (merged[key] === value) {
       continue;
     } else {
@@ -711,6 +718,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return false;
   }
+  if (value === Object.prototype) return false;
   const proto = Object.getPrototypeOf(value);
   return proto === Object.prototype || proto === null;
 }

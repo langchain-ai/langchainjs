@@ -350,6 +350,53 @@ describe("mergeChatGenerationChunks", () => {
     expect(raw.request.self).toBe(raw.request);
   });
 
+  test("does not modify Object.prototype for a __proto__ key", () => {
+    const make = () => [
+      gen({ content: "a" }),
+      gen({
+        content: "b",
+        additional_kwargs: JSON.parse('{"__proto__": {"polluted": "yes"}}'),
+      }),
+      gen({
+        content: "c",
+        additional_kwargs: JSON.parse('{"__proto__": {"again": "yes"}}'),
+      }),
+    ];
+    const merged = mergeChatGenerationChunks(make());
+    const expected = fold(make());
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    expect(({} as Record<string, unknown>).again).toBeUndefined();
+    expect(Object.prototype).not.toHaveProperty("polluted");
+    expect(merged?.message.content).toEqual(expected.message.content);
+  });
+
+  test("does not modify the children of a class instance it merges from", () => {
+    class Box {
+      constructor(
+        public inner: { t: string },
+        public list: Array<{ index: number; text: string }>
+      ) {}
+    }
+    const box = new Box({ t: "a" }, [{ index: 0, text: "x" }]);
+    const before = JSON.stringify(box);
+    const make = (boxValue: Box) => [
+      gen({ content: "", additional_kwargs: { x: {} } }),
+      gen({ content: "", additional_kwargs: { x: boxValue } }),
+      gen({
+        content: "",
+        additional_kwargs: {
+          x: { inner: { t: "b" }, list: [{ index: 1, text: "y" }] },
+        },
+      }),
+    ];
+    const merged = mergeChatGenerationChunks(make(box));
+    expect(JSON.stringify(box)).toBe(before);
+    expect(merged?.message.additional_kwargs).toEqual(
+      fold(make(new Box({ t: "a" }, [{ index: 0, text: "x" }]))).message
+        .additional_kwargs
+    );
+  });
+
   test("keeps failing after a merge throws", () => {
     const aggregator = new ChatGenerationChunkAggregator();
     aggregator.add(gen({ content: "a", additional_kwargs: { extra: "text" } }));
