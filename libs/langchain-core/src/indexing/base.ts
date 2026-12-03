@@ -121,10 +121,30 @@ export class _HashedDocument implements HashedDocumentInterface {
   }
 
   private _hashNestedDictToUUID(data: Record<string, unknown>): string {
-    const serialized_data = JSON.stringify(data, Object.keys(data).sort());
+    // The second argument of `JSON.stringify` is a key whitelist, not an ordering: passing
+    // the top-level keys kept only fields that also appear at the top level, so every
+    // nested value was serialized as `{}` and two documents whose metadata differed only
+    // inside (say) `source` got the same uid. `index()` then saw the second as unchanged
+    // and never wrote it.
+    const serialized_data = stableStringify(data);
     const hash_value = this.keyEncoder(serialized_data);
     return uuidv5(hash_value, UUIDV5_NAMESPACE);
   }
+}
+
+// JSON with the keys of every object sorted, so metadata that holds the same values in a
+// different order serializes the same way. Array order is data and stays as it is.
+function stableStringify(value: unknown): string {
+  return JSON.stringify(value, (_key, entry) => {
+    if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
+      return entry;
+    }
+    return Object.fromEntries(
+      Object.keys(entry)
+        .sort()
+        .map((key) => [key, (entry as Record<string, unknown>)[key]])
+    );
+  });
 }
 
 export type CleanupMode = "full" | "incremental";
