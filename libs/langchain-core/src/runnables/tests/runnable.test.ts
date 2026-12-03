@@ -605,3 +605,23 @@ describe("runId config", () => {
     });
   });
 });
+
+test("Router runnables keep the route of every input when batching with maxConcurrency", async () => {
+  // The `.map` callback index restarted at 0 for each batch, so with `maxConcurrency`
+  // set every input of a batch was sent to the runnable of that batch's first input.
+  const upper = RunnableLambda.from(async (x: string) => x.toUpperCase());
+  const lower = RunnableLambda.from(async (x: string) => x.toLowerCase());
+  const router = new RouterRunnable<string, string, string>({
+    runnables: { upper, lower },
+  });
+  const result = await router.batch(
+    [
+      { key: "upper", input: "One" },
+      { key: "lower", input: "Two" },
+      { key: "upper", input: "Three" },
+      { key: "lower", input: "Four" },
+    ],
+    { maxConcurrency: 1 }
+  );
+  expect(result).toEqual(["ONE", "two", "THREE", "four"]);
+});
