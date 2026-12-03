@@ -526,9 +526,8 @@ function mergeDictsImpl(
   const source =
     inPlace && !isPlainObject(right) ? ownedMergeTarget(right) : right;
   for (const [key, value] of Object.entries(source)) {
-    // Recurse in place only into the aggregate's own properties, never into an
-    // inherited one such as `__proto__` (that would modify Object.prototype).
-    const nestedInPlace = inPlace && Object.hasOwn(merged, key);
+    // A `__proto__` key (e.g. from parsed JSON) would replace the prototype.
+    if (key === "__proto__") continue;
     if (merged[key] == null) {
       merged[key] = value;
     } else if (value == null) {
@@ -563,15 +562,20 @@ function mergeDictsImpl(
         continue;
       }
       merged[key] = merged[key] + value;
-    } else if (typeof merged[key] === "object" && !Array.isArray(merged[key])) {
+    } else if (
+      Object.hasOwn(merged, key) &&
+      typeof merged[key] === "object" &&
+      !Array.isArray(merged[key])
+    ) {
+      // Only own properties are merged into, never inherited ones.
       merged[key] = mergeDictsImpl(
-        nestedInPlace ? ownedMergeTarget(merged[key]) : merged[key],
+        inPlace ? ownedMergeTarget(merged[key]) : merged[key],
         value,
         options,
-        nestedInPlace
+        inPlace
       );
-    } else if (Array.isArray(merged[key])) {
-      merged[key] = mergeListsImpl(merged[key], value, options, nestedInPlace);
+    } else if (Object.hasOwn(merged, key) && Array.isArray(merged[key])) {
+      merged[key] = mergeListsImpl(merged[key], value, options, inPlace);
     } else if (merged[key] === value) {
       continue;
     } else {

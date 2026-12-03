@@ -367,7 +367,11 @@ describe("mergeChatGenerationChunks", () => {
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
     expect(({} as Record<string, unknown>).again).toBeUndefined();
     expect(Object.prototype).not.toHaveProperty("polluted");
-    expect(merged?.message.content).toEqual(expected.message.content);
+    expect(merged?.message.additional_kwargs.polluted).toBeUndefined();
+    expect(Object.getPrototypeOf(merged?.message.additional_kwargs)).toBe(
+      Object.prototype
+    );
+    expect(snapshot(merged)).toEqual(snapshot(expected));
   });
 
   test("does not modify the children of a class instance it merges from", () => {
