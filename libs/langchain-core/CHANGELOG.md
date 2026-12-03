@@ -1,5 +1,23 @@
 # @langchain/core
 
+## 1.5.1
+
+### Patch Changes
+
+- [#12290](https://github.com/langchain-ai/langchainjs/pull/12290) [`8650a5b`](https://github.com/langchain-ai/langchainjs/commit/8650a5b08490eb84b3ef396425dc5c954c8882ac) Thanks [@eliornl](https://github.com/eliornl)! - Deprecate content-block `streamEvents()` on chat models and `streamEvents(..., { version: "v3" })` on agents. `streamEvents` with `version: "v2"` on chat models is no longer marked deprecated.
+
+## 1.5.0
+
+### Minor Changes
+
+- [#12252](https://github.com/langchain-ai/langchainjs/pull/12252) [`bbf8a1a`](https://github.com/langchain-ai/langchainjs/commit/bbf8a1af2c668223fd7ac570f0f5b3a4318e3095) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - Standardize finish reason on `message-finish` events and final `AIMessage`s. Provider integrations set `finish_reason` (raw provider value), `normalized_finish_reason` (`stop | length | tool_call | content_filter | refusal | context_exceeded | error | other`) and, for Anthropic, `finish_state` (`complete | suspended`) in `response_metadata`; events carry them as `finishReason`, `normalizedFinishReason` and `finishState`. Core no longer maps provider values: it passes these fields through and corrects two provider-agnostic cases (a refusal block becomes `refusal`, and `stop` with tool calls becomes `tool_call`). The `FinishReason` type changes from `stop | length | tool_use | content_filter` to the values above (`tool_use` is now `tool_call`). `MessageFinishEvent.reason` is deprecated but still emitted with its old values (`tool_call` maps to `tool_use`, `refusal` to `content_filter`, `context_exceeded` to `length`; left unset for `other` and `error`). `response_metadata.finish_reason` on streamed messages now holds the raw provider value instead of the normalized one.
+
+## 1.4.2
+
+### Patch Changes
+
+- [#12257](https://github.com/langchain-ai/langchainjs/pull/12257) [`f852414`](https://github.com/langchain-ai/langchainjs/commit/f852414703a7fcaf0332508dbca44eccbebe41c5) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - Mark tool messages that `humanInTheLoopMiddleware` creates for `reject` and `respond` decisions with `lc_source: "hitl_interrupt_decision"` and `lc_data: { decision }`, and let `addNotificationMetadata` accept tool messages
+
 ## 1.4.1
 
 ### Patch Changes

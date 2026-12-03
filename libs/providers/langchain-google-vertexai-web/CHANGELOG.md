@@ -1,5 +1,19 @@
 # @langchain/google-vertexai-web
 
+## 2.3.8
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @langchain/google-webauth@2.3.8
+
+## 2.3.7
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @langchain/google-webauth@2.3.7
+
 ## 2.3.6
 
 ### Patch Changes

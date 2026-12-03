@@ -17,6 +17,7 @@ import {
   getModelVersion,
   getModelSpecialty,
   getModelFamily,
+  normalizeModelName,
 } from "../shared/params.js";
 
 // Gemini 3 models that accept thinkingLevel "MINIMAL"; the others reject it with a 400, so they get "LOW".
@@ -36,7 +37,7 @@ function supportsMinimalThinkingLevel(model: string): boolean {
 
 // Models that accept thinkingLevel "XHIGH"; the others reject it.
 // TODO: Move this to model profile
-const XHIGH_THINKING_LEVEL_MODELS = ["gemini-4-hydrogen"];
+const XHIGH_THINKING_LEVEL_MODELS = ["gemini-4-hydrogen", "gemini-4-neon"];
 
 function supportsXHighThinkingLevel(model: string): boolean {
   return XHIGH_THINKING_LEVEL_MODELS.includes(model);
@@ -53,7 +54,8 @@ function supportsXHighThinkingLevel(model: string): boolean {
  */
 export function convertFieldsToThinkingConfig(
   model: string,
-  fields: ChatGoogleFields
+  fields: ChatGoogleFields,
+  platform?: GooglePlatformType
 ): Gemini.ThinkingConfig | undefined {
   // Thinking / reasoning
   let includeThoughts = true;
@@ -79,6 +81,15 @@ export function convertFieldsToThinkingConfig(
     if (thinkingBudget >= 0 && thinkingBudget < 128) {
       thinkingBudget = 128;
     }
+  }
+  // On the Gemini API, gemini-2.5-flash is served by gemini-3.5-flash-lite,
+  // which rejects thinkingBudget 0 but already defaults to minimal thinking.
+  if (
+    thinkingBudget === 0 &&
+    platform !== "gcp" &&
+    normalizeModelName(model) === "gemini-2.5-flash"
+  ) {
+    thinkingBudget = undefined;
   }
 
   const thinkingLevelRaw =

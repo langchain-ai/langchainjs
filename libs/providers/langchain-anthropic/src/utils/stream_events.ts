@@ -8,10 +8,12 @@ import type {
   ChatModelStreamEvent,
   ContentBlockDelta,
   FinishReason,
+  MessageFinishEvent,
 } from "@langchain/core/language_models/event";
 import type { ContentBlock, UsageMetadata } from "@langchain/core/messages";
 import type { AnthropicMessageStreamEvent } from "../types.js";
 import { _mergeStreamUsage, buildUsageMetadata } from "./message_outputs.js";
+import { mapAnthropicStopReason } from "./finish_reason.js";
 
 // ─── Public API ─────────────────────────────────────────────────
 
@@ -39,6 +41,8 @@ export async function* convertAnthropicStream(
   let usageSnapshot: UsageMetadata | undefined;
   let responseMetadata: Record<string, unknown> = {};
   let stopReason: string | null = null;
+  let stopDetails: unknown;
+  let nextIndex = 0;
 
   for await (const data of source) {
     switch (data.type) {
@@ -65,6 +69,9 @@ export async function* convertAnthropicStream(
 
       case "message_delta": {
         stopReason = data.delta.stop_reason;
+        if ("stop_details" in data.delta) {
+          stopDetails = data.delta.stop_details;
+        }
         // Some gateway providers add additional usage values to the final usage object
         if (
           "usage" in data &&
@@ -96,9 +103,24 @@ export async function* convertAnthropicStream(
       }
 
       case "message_stop": {
+        // Native stream messages skip the block translator, so the refusal
+        // block that `invoke` gets from stop_details has to be emitted here.
+        if (stopReason === "refusal") {
+          const content = refusalFromStopDetails(stopDetails);
+          yield {
+            event: "content-block-start" as const,
+            index: nextIndex,
+            content,
+          };
+          yield {
+            event: "content-block-finish" as const,
+            index: nextIndex,
+            content,
+          };
+        }
         yield {
           event: "message-finish" as const,
-          reason: mapStopReason(stopReason),
+          ...mapStopReason(stopReason),
           ...(usageSnapshot ? { usage: usageSnapshot } : {}),
           metadata: { model_provider: "anthropic" },
           responseMetadata,
@@ -110,6 +132,7 @@ export async function* convertAnthropicStream(
       case "content_block_start": {
         const { index, content_block } = data;
         const mapped = mapBlockToContentBlock(content_block, index);
+        nextIndex = Math.max(nextIndex, index + 1);
         blockAccumulators.set(index, { ...mapped });
         yield {
           event: "content-block-start" as const,
@@ -168,20 +191,27 @@ export async function* convertAnthropicStream(
 
 // ─── Internal helpers ───────────────────────────────────────────
 
-function mapStopReason(stopReason: string | null | undefined): FinishReason {
-  switch (stopReason) {
-    case "end_turn":
-    case "stop_sequence":
-      return "stop";
-    case "tool_use":
-      return "tool_use";
-    case "max_tokens":
-      return "length";
-    case "refusal":
-      return "content_filter";
-    default:
-      return "stop";
-  }
+function mapStopReason(
+  stopReason: string | null | undefined
+): Pick<
+  MessageFinishEvent,
+  "finishReason" | "normalizedFinishReason" | "finishState" | "reason"
+> {
+  const info = mapAnthropicStopReason(stopReason);
+  if (!info) return {};
+  return {
+    ...info,
+    reason: toLegacyReason(info.normalizedFinishReason),
+  };
+}
+
+function refusalFromStopDetails(details: unknown): ContentBlock.Refusal {
+  const { explanation, category } = (details ?? {}) as Record<string, unknown>;
+  return {
+    type: "refusal",
+    refusal: typeof explanation === "string" ? explanation : "",
+    ...(typeof category === "string" ? { extras: { category } } : {}),
+  };
 }
 
 function mapBlockToContentBlock(
@@ -377,4 +407,12 @@ function finalizeBlock(
 
   const { index: _index, ...rest } = accumulated;
   return rest as ContentBlock;
+}
+
+// Keeps the deprecated `reason` populated with its old values.
+function toLegacyReason(reason: FinishReason): MessageFinishEvent["reason"] {
+  if (reason === "tool_call") return "tool_use";
+  if (reason === "refusal") return "content_filter";
+  if (reason === "context_exceeded") return "length";
+  return reason === "other" || reason === "error" ? undefined : reason;
 }

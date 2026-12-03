@@ -1,5 +1,38 @@
 # @langchain/google
 
+## 0.2.18
+
+### Patch Changes
+
+- [#11687](https://github.com/langchain-ai/langchainjs/pull/11687) [`37c7092`](https://github.com/langchain-ai/langchainjs/commit/37c70928dabc04df8a5fcb5694374d511ea8eaad) Thanks [@byhow](https://github.com/byhow)! - Ship declaration maps (`.d.ts.map`, `.d.cts.map`) like the other providers. The
+  package's tsconfig now matches its siblings; JavaScript and type declarations
+  are unchanged.
+
+- [#12354](https://github.com/langchain-ai/langchainjs/pull/12354) [`d1eb8dd`](https://github.com/langchain-ai/langchainjs/commit/d1eb8dd3d868442bccc66b247eb1e5a0c6d7fcb8) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - fix(google): handle the Gemini 2.5 reroute to Gemini 3.x models by adding placeholder thought signatures for `gemini-2.5-flash` / `gemini-2.5-pro` and omitting `thinkingBudget: 0` for `gemini-2.5-flash`
+
+## 0.2.17
+
+### Patch Changes
+
+- [#12252](https://github.com/langchain-ai/langchainjs/pull/12252) [`bbf8a1a`](https://github.com/langchain-ai/langchainjs/commit/bbf8a1af2c668223fd7ac570f0f5b3a4318e3095) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - Set `normalized_finish_reason` in `response_metadata` on `invoke` and streamed results for generate content and interactions, and emit it on `message-finish`. `SAFETY`, `PROHIBITED_CONTENT` and `BLOCKLIST` normalize to `refusal`, `MALFORMED_FUNCTION_CALL` and `MALFORMED_RESPONSE` to `error`, and unmapped values to `other`.
+
+## 0.2.16
+
+### Patch Changes
+
+- [#12263](https://github.com/langchain-ai/langchainjs/pull/12263) [`7f1c5e1`](https://github.com/langchain-ai/langchainjs/commit/7f1c5e1ee2fefa331b7fa6f0c8e63cd630a36b28) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - Add `gemini-4-neon` model profile and `xhigh` thinking level support.
+
+- [#12243](https://github.com/langchain-ai/langchainjs/pull/12243) [`c93f9bc`](https://github.com/langchain-ai/langchainjs/commit/c93f9bc61611677507760f8e31ca23f8e3463fa1) Thanks [@afirstenberg](https://github.com/afirstenberg)! - Adds **experimental** support for the Google Gemini Decisions API on AI
+  Studio. (Google Cloud / Vertex support has been added, but final support is
+  pending platform implementation.)
+
+  - Add `GoogleClassifier` and `BaseGoogleClassifier` (implementing `BaseDecisionModel` from `@langchain/core/decisions`) in `@langchain/google` and `@langchain/google/node`
+  - Support `Noul`, `Choice`, and `Score` questions across text, structured JSON, `BaseMessage` conversations, and multimodal `ContentBlock` inputs
+  - Add Decisions API converters for state, questions, responses, and `PromptRefusedError` safety refusals
+
+  Incorporates the most recent changes to the Interactions API as well,
+  including the removal of the Retrieval tools.
+
 ## 0.2.15
 
 ### Patch Changes

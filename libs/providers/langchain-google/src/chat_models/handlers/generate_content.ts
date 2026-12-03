@@ -34,6 +34,11 @@ import {
   RequestError,
 } from "../../utils/errors.js";
 import {
+  mapGeminiFinishReason,
+  toFinishReasonMetadata,
+} from "../../utils/finish_reason.js";
+import {
+  addMissingThoughtSignatures,
   convertAIMessageToText,
   convertGeminiCandidateToAIMessage,
   convertGeminiGenerateContentResponseToUsageMetadata,
@@ -117,7 +122,11 @@ export class GenerateContentApiHandler extends GoogleChatApiHandler<
     const body = {
       ...this.invocationParams(options),
       systemInstruction: convertMessagesToGeminiSystemInstruction(messages),
-      contents: convertMessagesToGeminiContents(messages),
+      contents: addMissingThoughtSignatures(
+        convertMessagesToGeminiContents(messages),
+        this.params.model,
+        this.params.platform
+      ),
     };
 
     const moduleName = this.constructor.name;
@@ -236,7 +245,11 @@ export class GenerateContentApiHandler extends GoogleChatApiHandler<
     const body = {
       ...this.invocationParams(options),
       systemInstruction: convertMessagesToGeminiSystemInstruction(messages),
-      contents: convertMessagesToGeminiContents(messages),
+      contents: addMissingThoughtSignatures(
+        convertMessagesToGeminiContents(messages),
+        this.params.model,
+        this.params.platform
+      ),
     };
 
     const url = await this.buildUrl("streamGenerateContent?alt=sse");
@@ -353,6 +366,12 @@ export class GenerateContentApiHandler extends GoogleChatApiHandler<
                   tool_calls: toolCalls,
                   response_metadata: {
                     model_provider: "google",
+                    ...toFinishReasonMetadata(
+                      mapGeminiFinishReason(
+                        candidate.finishReason,
+                        toolCalls.length > 0
+                      )
+                    ),
                   },
                   additional_kwargs: {
                     ...(message.additional_kwargs.originalTextContentBlock
@@ -441,7 +460,11 @@ export class GenerateContentApiHandler extends GoogleChatApiHandler<
     const body = {
       ...this.invocationParams(options),
       systemInstruction: convertMessagesToGeminiSystemInstruction(messages),
-      contents: convertMessagesToGeminiContents(messages),
+      contents: addMissingThoughtSignatures(
+        convertMessagesToGeminiContents(messages),
+        this.params.model,
+        this.params.platform
+      ),
     };
 
     const url = await this.buildUrl("streamGenerateContent?alt=sse");
@@ -578,7 +601,8 @@ export class GenerateContentApiHandler extends GoogleChatApiHandler<
           : {}),
         thinkingConfig: convertFieldsToThinkingConfig(
           this.params.model,
-          fields
+          fields,
+          this.params.platform
         ),
         speechConfig: convertFieldsToSpeechConfig(fields),
         ...(fields.imageConfig ? { imageConfig: fields.imageConfig } : {}),

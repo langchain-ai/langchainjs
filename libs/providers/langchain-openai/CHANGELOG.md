@@ -1,5 +1,25 @@
 # @langchain/openai
 
+## 1.8.6
+
+### Patch Changes
+
+- [#12182](https://github.com/langchain-ai/langchainjs/pull/12182) [`12d3930`](https://github.com/langchain-ai/langchainjs/commit/12d39305d21b745abdd28ece9931cc628e6edc15) Thanks [@original4422](https://github.com/original4422)! - Fix Responses-native forced-function tool choices throwing when the function name is provided at the top level.
+
+- [#11333](https://github.com/langchain-ai/langchainjs/pull/11333) [`aa51f22`](https://github.com/langchain-ai/langchainjs/commit/aa51f2288592a27fc604a8af245a4ba97fa8f1c6) Thanks [@FlorianSp2000](https://github.com/FlorianSp2000)! - fix(openai): forward string `tool_choice` values on the Responses API
+
+  `"none"`, `"auto"` and `"required"` were dropped when building a Responses
+  request, so `tool_choice: "required"` did not force a tool call and
+  `tool_choice: "none"` did not prevent one — both silently fell back to the
+  provider default. These are valid `ToolChoiceOptions` values and are now sent
+  unchanged; only the named-function shape still needs converting.
+
+## 1.8.5
+
+### Patch Changes
+
+- [#12252](https://github.com/langchain-ai/langchainjs/pull/12252) [`bbf8a1a`](https://github.com/langchain-ai/langchainjs/commit/bbf8a1af2c668223fd7ac570f0f5b3a4318e3095) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - Set `normalized_finish_reason` in `response_metadata` for Chat Completions (a refusal or a forced tool call ending in `stop` maps to `refusal` / `tool_call`), and `finish_reason` (the `status`) plus `normalized_finish_reason` for the Responses API, on `invoke` and streamed results. Responses `message-finish` events carry the same fields.
+
 ## 1.8.4
 
 ### Patch Changes
