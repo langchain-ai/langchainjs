@@ -5,6 +5,10 @@ import {
   type UsageMetadata,
 } from "@langchain/core/messages";
 
+import {
+  MiddlewareError,
+  StructuredOutputParsingError,
+} from "../../../errors.js";
 import { createMiddleware } from "../../../middleware.js";
 
 const DEFAULT_MAX_CONTINUATIONS = 5;
@@ -106,25 +110,71 @@ export function anthropicPauseTurnMiddleware(
   return createMiddleware({
     name: "AnthropicPauseTurnMiddleware",
     wrapModelCall: async (request, handler) => {
-      let response = await handler(request);
+      /**
+       * With `providerStrategy`, a response that has no tool calls and does
+       * not match the schema throws before it reaches this middleware. A
+       * paused response usually looks like that, so recover it from the error
+       * and continue the turn.
+       */
+      const call = async (req: typeof request) => {
+        try {
+          return await handler(req);
+        } catch (error) {
+          const pausedMessage = parsingError(error)?.aiMessage;
+          if (isPaused(pausedMessage)) return pausedMessage;
+          throw error;
+        }
+      };
+
+      let response = await call(request);
       if (!isPaused(response)) return response;
 
       const turn: AIMessage[] = [response];
       for (let i = 0; i < maxContinuations; i += 1) {
-        response = await handler({
+        response = await call({
           ...request,
           messages: [...request.messages, ...turn],
         });
-        if (!AIMessage.isInstance(response)) {
-          // A structured response or Command: the turn ended outside the loop.
-          return response;
+        if (isPaused(response)) {
+          turn.push(response);
+          continue;
         }
-        turn.push(response);
-        if (!isPaused(response)) return mergeTurn(turn);
+        if (AIMessage.isInstance(response)) {
+          return mergeTurn([...turn, response]);
+        }
+        return withTurn(response, turn);
       }
       throw new PauseTurnLimitExceededError(maxContinuations, turn);
     },
   });
+}
+
+/**
+ * Find a structured-output parsing error. Middleware listed after this one
+ * wraps errors in `MiddlewareError`, so it can sit down the `cause` chain.
+ */
+function parsingError(
+  error: unknown
+): StructuredOutputParsingError | undefined {
+  let current = error;
+  while (MiddlewareError.isInstance(current)) current = current.cause;
+  return current instanceof StructuredOutputParsingError ? current : undefined;
+}
+
+/**
+ * Put the paused responses of the turn into a structured result, which carries
+ * the final response as its first message.
+ */
+function withTurn<T>(result: T, turn: AIMessage[]): T {
+  if (typeof result !== "object" || result === null) return result;
+  const { messages } = result as { messages?: unknown[] };
+  if (!Array.isArray(messages) || !AIMessage.isInstance(messages[0])) {
+    return result;
+  }
+  return {
+    ...result,
+    messages: [mergeTurn([...turn, messages[0]]), ...messages.slice(1)],
+  };
 }
 
 /** Return whether the message is an AI message Anthropic paused. */

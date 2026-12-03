@@ -5,7 +5,9 @@ import { tool } from "@langchain/core/tools";
 import { z } from "zod/v3";
 
 import { createAgent } from "../../../../index.js";
+import { StructuredOutputParsingError } from "../../../../errors.js";
 import { createMiddleware } from "../../../../middleware.js";
+import { providerStrategy, toolStrategy } from "../../../../responses.js";
 import type { ModelRequest } from "../../../../nodes/types.js";
 import {
   anthropicPauseTurnMiddleware,
@@ -244,6 +246,88 @@ describe("anthropicPauseTurnMiddleware", () => {
     expect((result.messages[1] as AIMessage).tool_calls?.[0]?.id).toBe(
       "call_1"
     );
+  });
+
+  describe("with structured output", () => {
+    const schema = z.object({ release: z.string() });
+    const passThrough = createMiddleware({
+      name: "PassThrough",
+      wrapModelCall: (request, handler) => handler(request),
+    });
+
+    it("keeps the paused responses under toolStrategy", async () => {
+      const responseFormat = toolStrategy(schema);
+      const first = paused(1);
+      const model = fakeModel()
+        .respond(first)
+        .respondWithTools([
+          { name: responseFormat[0].name, args: { release: "1.2" }, id: "c1" },
+        ]);
+      const agent = createAgent({
+        model,
+        tools: [],
+        responseFormat,
+        middleware: [anthropicPauseTurnMiddleware()],
+      });
+
+      const result = await agent.invoke({ messages: [question()] });
+
+      expect(model.callCount).toBe(2);
+      expect(result.structuredResponse).toEqual({ release: "1.2" });
+      expect(result.messages.map((m) => m.type)).toEqual([
+        "human",
+        "ai",
+        "tool",
+        "ai",
+      ]);
+      const answer = result.messages[1] as AIMessage;
+      expect(answer.content).toEqual(
+        expect.arrayContaining(first.content as unknown[])
+      );
+      expect(answer.tool_calls?.[0]?.id).toBe("c1");
+    });
+
+    it.each([
+      ["directly", []],
+      ["behind later middleware", [passThrough]],
+    ])(
+      "continues a paused turn under providerStrategy (%s)",
+      async (_, later) => {
+        const first = paused(1);
+        const model = fakeModel()
+          .respond(first)
+          .respond(new AIMessage('{"release": "1.2"}'));
+        const agent = createAgent({
+          model,
+          tools: [],
+          responseFormat: providerStrategy(schema),
+          middleware: [anthropicPauseTurnMiddleware(), ...later],
+        });
+
+        const result = await agent.invoke({ messages: [question()] });
+
+        expect(model.callCount).toBe(2);
+        expect(result.structuredResponse).toEqual({ release: "1.2" });
+        const answer = result.messages.at(-1) as AIMessage;
+        expect(answer.content).toEqual([
+          ...(first.content as unknown[]),
+          { type: "text", text: '{"release": "1.2"}' },
+        ]);
+      }
+    );
+
+    it("keeps the parse error when the turn is not paused", async () => {
+      const agent = createAgent({
+        model: fakeModel().respond(new AIMessage("not json")),
+        tools: [],
+        responseFormat: providerStrategy(schema),
+        middleware: [anthropicPauseTurnMiddleware()],
+      });
+
+      await expect(agent.invoke({ messages: [question()] })).rejects.toThrow(
+        StructuredOutputParsingError
+      );
+    });
   });
 
   it.each([0, -1, 1.5])("rejects a bound of %s", (bound) => {
