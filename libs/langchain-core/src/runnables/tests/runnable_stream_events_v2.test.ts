@@ -29,6 +29,7 @@ import { GenerationChunk } from "../../outputs.js";
 import { dispatchCustomEvent } from "../../callbacks/dispatch/web.js";
 import { AsyncLocalStorageProviderSingleton } from "../../singletons/index.js";
 import type { StreamEvent } from "../../tracers/event_stream.js";
+import type { Run } from "../../tracers/base.js";
 
 function reverse(s: string) {
   // Reverse a string.
@@ -2533,4 +2534,27 @@ test("Runnable streamEvents method emits on_tool_error for failing tools", async
   const errorEvent = events.find((e) => e.event === "on_tool_error");
   expect(errorEvent).toBeDefined();
   expect(errorEvent?.data.error).toContain(errorMessage);
+});
+
+test("Runnable streamEvents does not keep finished child runs in memory", async () => {
+  const child = RunnableLambda.from(async (text: string) => text.length);
+  let held = -1;
+  const root = RunnableLambda.from(async (_input: string, config) => {
+    for (let i = 0; i < 3; i += 1) {
+      await child.invoke("x".repeat(10), config);
+    }
+    const { handlers } = config?.callbacks as {
+      handlers: { name: string; runMap?: Map<string, Run> }[];
+    };
+    const tracer = handlers.find((h) => h.name === "event_stream_tracer");
+    held = [...(tracer?.runMap?.values() ?? [])].reduce(
+      (n, run) => n + run.child_runs.length,
+      0
+    );
+    return "done";
+  });
+  for await (const _ of root.streamEvents("start", { version: "v2" })) {
+    // Drain the stream.
+  }
+  expect(held).toBe(0);
 });
