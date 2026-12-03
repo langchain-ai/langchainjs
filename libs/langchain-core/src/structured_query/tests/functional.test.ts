@@ -1,7 +1,12 @@
 import { test, expect, describe } from "vitest";
 import { Document } from "../../documents/document.js";
 import { FunctionalTranslator } from "../functional.js";
-import { Comparators, Visitor } from "../ir.js";
+import {
+  Comparators,
+  Comparison,
+  Operation,
+  Visitor,
+} from "../ir.js";
 
 describe("FunctionalTranslator", () => {
   const translator = new FunctionalTranslator();
@@ -250,5 +255,40 @@ describe("FunctionalTranslator", () => {
       generateComparatorTestsForType("number");
       generateComparatorTestsForType("boolean");
     });
+  });
+});
+
+describe("visitOperation", () => {
+  const translator = new FunctionalTranslator();
+  const scifi2000 = new Document({
+    pageContent: "x",
+    metadata: { genre: "scifi", year: 2000 },
+  });
+  const comedy2000 = new Document({
+    pageContent: "y",
+    metadata: { genre: "comedy", year: 2000 },
+  });
+
+  test("an or filter matches a document that satisfies one of its comparisons", () => {
+    // `reduce(..., true)` seeded `or` with its absorbing value, so every document matched:
+    // a query for comedies released in 1999 returned the entire index.
+    const filter = translator.visitOperation(
+      new Operation("or", [
+        new Comparison("eq", "genre", "comedy"),
+        new Comparison("eq", "year", 1999),
+      ])
+    ) as (document: Document) => boolean;
+    expect(filter(comedy2000)).toBe(true);
+    expect(filter(scifi2000)).toBe(false);
+  });
+
+  test("an and filter still requires every one of its comparisons", () => {
+    const filter = translator.visitOperation(
+      new Operation("and", [
+        new Comparison("eq", "genre", "comedy"),
+        new Comparison("eq", "year", 1999),
+      ])
+    ) as (document: Document) => boolean;
+    expect(filter(comedy2000)).toBe(false);
   });
 });
