@@ -458,7 +458,7 @@ export type HumanInTheLoopMiddlewareConfig = InferInteropZodInput<
    *   can be answered again.
    *
    * If one of several answers sent together is invalid, the resume fails but the
-   * other answered calls still finish and are saved; only the invalid interrupt
+   * other answered calls still finish and are saved; the invalid interrupt
    * stays pending. Resend only the corrected answer.
    *
    * The review happens as the tool call starts, inside the tool-call middleware
