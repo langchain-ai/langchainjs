@@ -111,6 +111,14 @@ export function mergeContent(
   firstContent: MessageContent,
   secondContent: MessageContent
 ): MessageContent {
+  return mergeContentImpl(firstContent, secondContent, false);
+}
+
+function mergeContentImpl(
+  firstContent: MessageContent,
+  secondContent: MessageContent,
+  inPlace: boolean
+): MessageContent {
   // If first content is a string
   if (typeof firstContent === "string") {
     if (firstContent === "") {
@@ -138,7 +146,12 @@ export function mergeContent(
     // If both are arrays
   } else if (Array.isArray(secondContent)) {
     const left = contentBlocksFromNonStringFirst(firstContent);
-    return _mergeLists(left, secondContent) ?? [...left, ...secondContent];
+    return (
+      mergeListsImpl(left, secondContent, undefined, inPlace) ?? [
+        ...left,
+        ...secondContent,
+      ]
+    );
   } else {
     if (secondContent === "") {
       return firstContent;
@@ -485,6 +498,18 @@ export function _mergeDicts(
   options?: MergeDictsOptions
   // oxlint-disable-next-line @typescript-eslint/no-explicit-any
 ): Record<string, any> | undefined {
+  return mergeDictsImpl(left, right, options, false);
+}
+
+function mergeDictsImpl(
+  // oxlint-disable-next-line @typescript-eslint/no-explicit-any
+  left: Record<string, any> | undefined,
+  // oxlint-disable-next-line @typescript-eslint/no-explicit-any
+  right: Record<string, any> | undefined,
+  options: MergeDictsOptions | undefined,
+  inPlace: boolean
+  // oxlint-disable-next-line @typescript-eslint/no-explicit-any
+): Record<string, any> | undefined {
   /**
    * The keys to ignore during merging.
    */
@@ -495,7 +520,7 @@ export function _mergeDicts(
   if (left == null || right == null) {
     return left ?? right;
   }
-  const merged = { ...left };
+  const merged = inPlace ? left : { ...left };
   for (const [key, value] of Object.entries(right)) {
     if (merged[key] == null) {
       merged[key] = value;
@@ -532,9 +557,14 @@ export function _mergeDicts(
       }
       merged[key] = merged[key] + value;
     } else if (typeof merged[key] === "object" && !Array.isArray(merged[key])) {
-      merged[key] = _mergeDicts(merged[key], value, options);
+      merged[key] = mergeDictsImpl(
+        inPlace ? ownedMergeTarget(merged[key]) : merged[key],
+        value,
+        options,
+        inPlace
+      );
     } else if (Array.isArray(merged[key])) {
-      merged[key] = _mergeLists(merged[key], value, options);
+      merged[key] = mergeListsImpl(merged[key], value, options, inPlace);
     } else if (merged[key] === value) {
       continue;
     } else {
@@ -636,19 +666,29 @@ export function _mergeLists<Content extends ContentBlock>(
   right?: Content[],
   options?: MergeDictsOptions
 ): Content[] | undefined {
+  return mergeListsImpl(left, right, options, false);
+}
+
+function mergeListsImpl<Content extends ContentBlock>(
+  left: Content[] | undefined,
+  right: Content[] | undefined,
+  options: MergeDictsOptions | undefined,
+  inPlace: boolean
+): Content[] | undefined {
   if (left == null && right == null) {
     return undefined;
   } else if (left == null || right == null) {
     return left || right;
   } else {
-    const merged = [...left];
+    const merged = inPlace ? left : [...left];
     for (const item of right) {
       const toMerge = _findMergeTarget(merged, item);
       if (toMerge !== -1) {
-        merged[toMerge] = _mergeDicts(
-          merged[toMerge],
+        merged[toMerge] = mergeDictsImpl(
+          inPlace ? ownedMergeTarget(merged[toMerge]) : merged[toMerge],
           item,
-          options
+          options,
+          inPlace
         ) as Content;
       } else if (
         typeof item === "object" &&
@@ -663,6 +703,127 @@ export function _mergeLists<Content extends ContentBlock>(
     }
     return merged;
   }
+}
+
+const MAX_MERGE_CLONE_DEPTH = 100;
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+/**
+ * Deep-copies the arrays and plain objects in `value` for an in-place merge.
+ * Other values, such as class instances, are kept by reference: an in-place
+ * merge copies them before merging into them (see `ownedMergeTarget`).
+ *
+ * Throws a `RangeError` if `value` nests deeper than the merge supports, for
+ * example because it is cyclic.
+ *
+ * @internal
+ */
+export function _cloneForMerge<T>(value: T): T {
+  return cloneValue(value, 0) as T;
+}
+
+function cloneValue(value: unknown, depth: number): unknown {
+  if (typeof value !== "object" || value === null) return value;
+  if (depth > MAX_MERGE_CLONE_DEPTH) {
+    throw new RangeError("Value is nested too deeply to merge in place.");
+  }
+  if (Array.isArray(value)) {
+    const length = value.length;
+    const copy = new Array(length);
+    for (let i = 0; i < length; i += 1) {
+      copy[i] = cloneValue(value[i], depth + 1);
+    }
+    return copy;
+  }
+  if (!isPlainObject(value)) return value;
+  const copy: Record<string, unknown> = { ...value };
+  for (const key in copy) {
+    const item = copy[key];
+    if (typeof item === "object" && item !== null) {
+      copy[key] = cloneValue(item, depth + 1);
+    }
+  }
+  return copy;
+}
+
+// In an in-place merge every array and plain object is the merge's own copy;
+// anything else is copied (as `_mergeDicts` would) before it is merged into.
+// Its children may be cyclic, so this copy tolerates cycles and never throws.
+function ownedMergeTarget(value: unknown): Record<string, unknown> {
+  if (isPlainObject(value)) return value;
+  return cloneGraph({ ...(value as object) }, new Map()) as Record<
+    string,
+    unknown
+  >;
+}
+
+function cloneGraph(value: unknown, seen: Map<object, unknown>): unknown {
+  if (typeof value !== "object" || value === null) return value;
+  const known = seen.get(value);
+  if (known !== undefined) return known;
+  if (Array.isArray(value)) {
+    const copy = new Array(value.length);
+    seen.set(value, copy);
+    for (let i = 0; i < value.length; i += 1) {
+      copy[i] = cloneGraph(value[i], seen);
+    }
+    return copy;
+  }
+  if (!isPlainObject(value)) return value;
+  const copy: Record<string, unknown> = { ...value };
+  seen.set(value, copy);
+  for (const key in copy) copy[key] = cloneGraph(copy[key], seen);
+  return copy;
+}
+
+/**
+ * {@link mergeContent} that updates `target` in place instead of copying it.
+ * Both arguments must come from {@link _cloneForMerge} or earlier in-place
+ * merges, and nothing else may hold them.
+ *
+ * @internal
+ */
+export function _mergeContentInPlace(
+  target: MessageContent,
+  source: MessageContent
+): MessageContent {
+  return mergeContentImpl(target, source, true);
+}
+
+/**
+ * {@link _mergeDicts} that updates `target` in place. Same contract as
+ * {@link _mergeContentInPlace}.
+ *
+ * @internal
+ */
+export function _mergeDictsInPlace(
+  // oxlint-disable-next-line @typescript-eslint/no-explicit-any
+  target: Record<string, any> | undefined,
+  // oxlint-disable-next-line @typescript-eslint/no-explicit-any
+  source: Record<string, any> | undefined
+  // oxlint-disable-next-line @typescript-eslint/no-explicit-any
+): Record<string, any> | undefined {
+  return mergeDictsImpl(target, source, undefined, true);
+}
+
+/**
+ * {@link _mergeLists} that updates `target` in place. Same contract as
+ * {@link _mergeContentInPlace}.
+ *
+ * @internal
+ */
+export function _mergeListsInPlace<Content extends ContentBlock>(
+  target: Content[] | undefined,
+  source: Content[] | undefined
+): Content[] | undefined {
+  return mergeListsImpl(target, source, undefined, true);
 }
 
 // oxlint-disable-next-line @typescript-eslint/no-explicit-any
