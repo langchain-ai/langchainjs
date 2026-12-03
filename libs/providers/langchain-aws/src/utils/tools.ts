@@ -167,7 +167,9 @@ export function supportedToolChoiceValuesForModel(
     model.includes("claude-sonnet-4") ||
     model.includes("claude-haiku-5") ||
     model.includes("claude-opus-5") ||
-    model.includes("claude-sonnet-5")
+    model.includes("claude-sonnet-5") ||
+    model.includes("claude-fable-5") ||
+    model.includes("claude-mythos-5")
   ) {
     return ["auto", "any", "tool"];
   }

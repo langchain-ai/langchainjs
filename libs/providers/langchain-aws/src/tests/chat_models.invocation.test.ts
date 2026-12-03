@@ -667,6 +667,8 @@ describe("ChatBedrockConverse invocationParams", () => {
     test.each([
       "us.anthropic.claude-sonnet-5-5-v1:0",
       "us.anthropic.claude-opus-5-5-v1:0",
+      "us.anthropic.claude-fable-5-1-v1:0",
+      "us.anthropic.claude-mythos-5-1-v1:0",
     ])("downgrades forced tool choice to auto on %s", (modelId) => {
       const model = new ChatBedrockConverse({
         ...baseConstructorArgs,
