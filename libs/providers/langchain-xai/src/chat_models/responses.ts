@@ -130,10 +130,13 @@ export class ChatXAIResponses<
 
     this._addVersion("@langchain/xai", __PKG_VERSION__);
 
-    const apiKey = fields?.apiKey ?? getEnvironmentVariable("XAI_API_KEY");
+    const apiKey =
+      fields?.apiKey ??
+      (getEnvironmentVariable("XAI_API_KEY") ||
+        getEnvironmentVariable("GROK_API_KEY"));
     if (!apiKey) {
       throw new Error(
-        `xAI API key not found. Please set the XAI_API_KEY environment variable or provide the key in the "apiKey" field.`
+        `xAI API key not found. Please set the XAI_API_KEY or GROK_API_KEY environment variable or provide the key in the "apiKey" field.`
       );
     }
 
