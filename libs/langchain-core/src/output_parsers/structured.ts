@@ -194,12 +194,15 @@ export class JsonMarkdownStructuredOutputParser<
       let nullable = false;
       let type: string;
       if (Array.isArray(schema.type)) {
-        const nullIdx = schema.type.findIndex((type) => type === "null");
-        if (nullIdx !== -1) {
+        // Read `null` out of a copy: `toJsonSchema` caches the object it returns for a
+        // schema, so splicing the array here rewrote the schema every other caller sees —
+        // after one call of this method a nullable field came back non-nullable from
+        // `toJsonSchema(schema)`, and from `bindTools` on the same schema.
+        const types: string[] = schema.type;
+        if (types.includes("null")) {
           nullable = true;
-          schema.type.splice(nullIdx, 1);
         }
-        type = schema.type.join(" | ") as string;
+        type = types.filter((entry) => entry !== "null").join(" | ");
       } else {
         type = schema.type;
       }

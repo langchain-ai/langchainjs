@@ -5,7 +5,11 @@ import { describe, expect, test } from "vitest";
 
 import { AIMessage } from "../../messages/index.js";
 import { OutputParserException } from "../base.js";
-import { StructuredOutputParser } from "../structured.js";
+import {
+  JsonMarkdownStructuredOutputParser,
+  StructuredOutputParser,
+} from "../structured.js";
+import { toJsonSchema } from "../../utils/json_schema.js";
 import { InteropZodObject, InteropZodType } from "../../utils/types/zod.js";
 
 test("StructuredOutputParser.fromNamesAndDescriptions", async () => {
@@ -453,4 +457,17 @@ describe("StructuredOutputParser.fromZodSchema parsing json with backticks", () 
     test("zod v3", testCase(zod3Schema));
     test("zod v4", testCase(zod4Schema));
   });
+});
+
+test("JsonMarkdownStructuredOutputParser does not rewrite the schema it was built from", () => {
+  // `toJsonSchema` caches the object it returns for a schema, and the instruction
+  // builder spliced `null` out of that object's `type` array: after one call the cached
+  // schema said a nullable field was not nullable, for this parser and for every other
+  // caller of `toJsonSchema(schema)` (tool binding included).
+  const schema = z.object({ nickname: z.string().nullable() });
+  const parser = new JsonMarkdownStructuredOutputParser(schema);
+  const first = parser.getFormatInstructions();
+  expect(JSON.stringify(toJsonSchema(schema))).toContain('"null"');
+  const second = parser.getFormatInstructions();
+  expect(second).toEqual(first);
 });
