@@ -4,11 +4,11 @@ import { Serialized } from "@langchain/core/load/serializable";
 import {
   ChatOpenAIResponsesCallOptions,
   ChatOpenAIResponses,
+  ChatResponsesInvocationParams,
 } from "../../chat_models/responses.js";
 import { AzureOpenAIChatInput, OpenAICoreRequestOptions } from "../../types.js";
 import {
   _constructAzureFields,
-  _getAzureClientOptions,
   _serializeAzureChat,
   AZURE_ALIASES,
   AZURE_SECRETS,
@@ -16,6 +16,11 @@ import {
   AzureChatOpenAIFields,
   getAzureChatOpenAIParams,
 } from "./common.js";
+import {
+  AzureOpenAI as AzureOpenAIClient,
+  OpenAI as OpenAIClient,
+} from "openai";
+import { getHeadersWithUserAgent } from "../../utils/azure.js";
 
 export class AzureChatOpenAIResponses<
   CallOptions extends ChatOpenAIResponsesCallOptions =
@@ -97,7 +102,76 @@ export class AzureChatOpenAIResponses<
   override _getClientOptions(
     options: OpenAICoreRequestOptions | undefined
   ): OpenAICoreRequestOptions {
-    return _getAzureClientOptions.call(this, options);
+    if (!this.client) {
+      let baseURL = this.clientConfig.baseURL;
+
+      if (!baseURL) {
+        if (this.azureOpenAIEndpoint) {
+          // Strip trailing slash if present, then append /openai/v1
+          const cleanEndpoint = this.azureOpenAIEndpoint.replace(/\/+$/, "");
+          baseURL = `${cleanEndpoint}/openai/v1`;
+        } else if (this.azureOpenAIApiInstanceName) {
+          baseURL = `https://${this.azureOpenAIApiInstanceName}.openai.azure.com/openai/v1`;
+        } else if (this.azureOpenAIBasePath) {
+          // If user passed a full basePath, strip /deployments/... if present
+          const cleanBase = this.azureOpenAIBasePath.replace(/\/+$/, "");
+          baseURL = cleanBase.includes("/openai/deployments")
+            ? `${cleanBase.split("/openai/deployments")[0]}/openai/v1`
+            : `${cleanBase}/openai/v1`;
+        }
+      }
+
+      const {
+        apiKey: _apiKey,
+        baseURL: _configBaseURL,
+        ...clientConfigRest
+      } = this.clientConfig;
+
+      this.client = new AzureOpenAIClient({
+        ...(clientConfigRest as Record<string, unknown>),
+        baseURL,
+        apiVersion: this.azureOpenAIApiVersion,
+        azureADTokenProvider: this.azureADTokenProvider,
+        apiKey:
+          this.azureOpenAIApiKey ??
+          (typeof this.apiKey === "string" ? this.apiKey : undefined),
+        timeout: this.timeout,
+        maxRetries: 0,
+        defaultHeaders: getHeadersWithUserAgent(
+          this.clientConfig.defaultHeaders,
+          true,
+          "2.0.0"
+        ),
+      }) as unknown as OpenAIClient;
+    }
+
+    const requestOptions = {
+      ...this.clientConfig,
+      ...options,
+    } as OpenAICoreRequestOptions;
+
+    if (this.azureOpenAIApiKey) {
+      requestOptions.headers = {
+        "api-key": this.azureOpenAIApiKey,
+        ...requestOptions.headers,
+      };
+      requestOptions.query = {
+        "api-version": this.azureOpenAIApiVersion,
+        ...requestOptions.query,
+      };
+    }
+
+    return requestOptions;
+  }
+
+  override invocationParams(
+    options?: this["ParsedCallOptions"]
+  ): ChatResponsesInvocationParams {
+    const params = super.invocationParams(options);
+    if (this.azureOpenAIApiDeploymentName) {
+      params.model = this.azureOpenAIApiDeploymentName;
+    }
+    return params;
   }
 
   override toJSON(): Serialized {

@@ -119,3 +119,32 @@ test("AzureChatOpenAI profile makes no claim about mid-conversation tools", () =
   const completions = new AzureChatOpenAICompletions("gpt-5.5", fields);
   expect(completions.profile.midConversationTools).toBe(false);
 });
+
+test("AzureChatOpenAIResponses configures /openai/v1 endpoint and deployment model", () => {
+  const fields = {
+    azureOpenAIEndpoint: "https://foobar.openai.azure.com/",
+    azureOpenAIApiVersion: "2024-08-01-preview",
+    azureOpenAIApiKey: "foo",
+    azureOpenAIApiDeploymentName: "gpt-5-mini-dep",
+  };
+  const responses = new AzureChatOpenAIResponses("gpt-5-mini-dep", fields);
+  responses._getClientOptions(undefined);
+  expect(responses.client.baseURL).toBe(
+    "https://foobar.openai.azure.com/openai/v1"
+  );
+  const params = responses.invocationParams();
+  expect(params.model).toBe("gpt-5-mini-dep");
+});
+
+test("AzureChatOpenAI with useResponsesApi routes invocationParams to deployment name", () => {
+  const fields = {
+    azureOpenAIEndpoint: "https://foobar.openai.azure.com/",
+    azureOpenAIApiVersion: "2024-08-01-preview",
+    azureOpenAIApiKey: "foo",
+    azureOpenAIApiDeploymentName: "my-azure-deployment",
+    useResponsesApi: true,
+  };
+  const chatModel = new AzureChatOpenAI("my-azure-deployment", fields);
+  const params = chatModel.invocationParams();
+  expect(params.model).toBe("my-azure-deployment");
+});
