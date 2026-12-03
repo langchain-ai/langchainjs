@@ -145,7 +145,7 @@
     "@supabase/supabase-js": "^2.118.0",
     "@tensorflow/tfjs-backend-cpu": "^4.22.0",
     "@langchain/tsconfig": "workspace:*",
-    "@tsconfig/recommended": "^1.0.2",
+    "@tsconfig/recommended": "^1.0.14",
     "@types/js-yaml": "^4",
     "@types/jsdom": "^30.0.0",
     "@types/pg": "^8.23.1",

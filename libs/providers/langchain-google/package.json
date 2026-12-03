@@ -42,7 +42,7 @@
   "devDependencies": {
     "@langchain/core": "workspace:^",
     "@langchain/standard-tests": "workspace:*",
-    "@tsconfig/recommended": "^1.0.10",
+    "@tsconfig/recommended": "^1.0.14",
     "@types/node": "^26.6.11",
     "dpdm": "^4.3.0",
     "sparktype": "^0.1.3",

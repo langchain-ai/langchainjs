@@ -37,7 +37,7 @@
     "@changesets/cli": "^3.0.3",
     "@langchain/build": "workspace:*",
     "@langchain/tsconfig": "workspace:*",
-    "@tsconfig/recommended": "^1.0.2",
+    "@tsconfig/recommended": "^1.0.14",
     "@types/jest": "^30.0.0",
     "@types/semver": "^7",
     "commander": "^15.0.0",
