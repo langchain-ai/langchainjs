@@ -1,12 +1,7 @@
 import { test, expect, describe } from "vitest";
 import { Document } from "../../documents/document.js";
 import { FunctionalTranslator } from "../functional.js";
-import {
-  Comparators,
-  Comparison,
-  Operation,
-  Visitor,
-} from "../ir.js";
+import { Comparators, Comparison, Operation, Visitor } from "../ir.js";
 
 describe("FunctionalTranslator", () => {
   const translator = new FunctionalTranslator();
