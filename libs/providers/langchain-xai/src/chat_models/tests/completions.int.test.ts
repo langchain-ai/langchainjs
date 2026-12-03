@@ -21,6 +21,7 @@ const TEST_MODEL = process.env.XAI_TEST_MODEL ?? "grok-3-fast";
 
 test("invoke", async () => {
   const chat = new ChatXAI({
+    useResponsesApi: false,
     maxRetries: 0,
   });
   const message = new HumanMessage("What color is the sky?");
@@ -31,6 +32,7 @@ test("invoke", async () => {
 
 test("invoke with stop sequence", async () => {
   const chat = new ChatXAI({
+    useResponsesApi: false,
     maxRetries: 0,
   });
   const message = new HumanMessage("Count to ten.");
@@ -42,6 +44,7 @@ test("invoke with stop sequence", async () => {
 
 test("stream should respect passed headers", async () => {
   const chat = new ChatXAI({
+    useResponsesApi: false,
     maxRetries: 0,
   });
   const message = new HumanMessage("Count to ten.");
@@ -53,7 +56,7 @@ test("stream should respect passed headers", async () => {
 });
 
 test("generate", async () => {
-  const chat = new ChatXAI();
+  const chat = new ChatXAI({ useResponsesApi: false });
   const message = new HumanMessage("Hello!");
   const res = await chat.generate([[message]]);
   // console.log(JSON.stringify(res, null, 2));
@@ -61,7 +64,7 @@ test("generate", async () => {
 });
 
 test("streaming", async () => {
-  const chat = new ChatXAI();
+  const chat = new ChatXAI({ useResponsesApi: false });
   const message = new HumanMessage("What color is the sky?");
   const stream = await chat.stream([message]);
   let iters = 0;
@@ -76,6 +79,7 @@ test("streaming", async () => {
 
 test("invoke with bound tools", async () => {
   const chat = new ChatXAI({
+    useResponsesApi: false,
     maxRetries: 0,
     model: TEST_MODEL,
   });
@@ -114,6 +118,7 @@ test("invoke with bound tools", async () => {
 
 test("stream with bound tools, yielding a single chunk", async () => {
   const chat = new ChatXAI({
+    useResponsesApi: false,
     maxRetries: 0,
   });
   const message = new HumanMessage("What is the current weather in Hawaii?");
@@ -149,6 +154,7 @@ test("stream with bound tools, yielding a single chunk", async () => {
 
 test("Few shotting with tool calls", async () => {
   const chat = new ChatXAI({
+    useResponsesApi: false,
     model: TEST_MODEL,
     temperature: 0,
   })
@@ -200,6 +206,7 @@ test("Few shotting with tool calls", async () => {
 
 test("xAI can stream tool calls", async () => {
   const model = new ChatXAI({
+    useResponsesApi: false,
     model: TEST_MODEL,
     temperature: 0,
   });
@@ -240,6 +247,7 @@ test("xAI can stream tool calls", async () => {
 describe("Server Tool Calling (Live Search)", () => {
   test("invoke with live_search built-in tool", async () => {
     const chat = new ChatXAI({
+      useResponsesApi: false,
       maxRetries: 0,
       model: TEST_MODEL,
     });
@@ -263,6 +271,7 @@ describe("Server Tool Calling (Live Search)", () => {
 
   test("invoke with searchParameters in constructor", async () => {
     const chat = new ChatXAI({
+      useResponsesApi: false,
       maxRetries: 0,
       model: TEST_MODEL,
       searchParameters: {
@@ -280,6 +289,7 @@ describe("Server Tool Calling (Live Search)", () => {
 
   test("invoke with searchParameters in call options", async () => {
     const chat = new ChatXAI({
+      useResponsesApi: false,
       maxRetries: 0,
       model: TEST_MODEL,
     });
@@ -300,6 +310,7 @@ describe("Server Tool Calling (Live Search)", () => {
 
   test("invoke with searchParameters sources in call options", async () => {
     const chat = new ChatXAI({
+      useResponsesApi: false,
       maxRetries: 0,
       model: TEST_MODEL,
     });
@@ -329,6 +340,7 @@ describe("Server Tool Calling (Live Search)", () => {
 
   test("stream with live_search tool", async () => {
     const chat = new ChatXAI({
+      useResponsesApi: false,
       maxRetries: 0,
       model: TEST_MODEL,
     });
@@ -353,6 +365,7 @@ describe("Server Tool Calling (Live Search)", () => {
 
   test("combine live_search with function tools", async () => {
     const chat = new ChatXAI({
+      useResponsesApi: false,
       maxRetries: 0,
       model: TEST_MODEL,
     });

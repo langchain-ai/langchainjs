@@ -10,6 +10,7 @@ const TEST_MODEL = process.env.XAI_TEST_MODEL ?? "grok-3-fast";
 
 test("withStructuredOutput nullable fields with jsonSchema method", async () => {
   const model = new ChatXAI({
+    useResponsesApi: false,
     temperature: 0,
     model: TEST_MODEL,
   });
@@ -52,6 +53,7 @@ test("withStructuredOutput nullable fields with jsonSchema method", async () => 
 
 test("withStructuredOutput zod schema function calling", async () => {
   const model = new ChatXAI({
+    useResponsesApi: false,
     temperature: 0,
     model: TEST_MODEL,
   });
@@ -82,6 +84,7 @@ test("withStructuredOutput zod schema function calling", async () => {
 
 test("withStructuredOutput zod schema JSON mode", async () => {
   const model = new ChatXAI({
+    useResponsesApi: false,
     temperature: 0,
     model: TEST_MODEL,
   });
@@ -121,6 +124,7 @@ Respond with a JSON object containing three keys:
 
 test("withStructuredOutput JSON schema function calling", async () => {
   const model = new ChatXAI({
+    useResponsesApi: false,
     temperature: 0,
     model: TEST_MODEL,
   });
@@ -151,6 +155,7 @@ test("withStructuredOutput JSON schema function calling", async () => {
 
 test("withStructuredOutput OpenAI function definition function calling", async () => {
   const model = new ChatXAI({
+    useResponsesApi: false,
     temperature: 0,
     model: TEST_MODEL,
   });
@@ -179,6 +184,7 @@ test("withStructuredOutput OpenAI function definition function calling", async (
 
 test("withStructuredOutput JSON schema JSON mode", async () => {
   const model = new ChatXAI({
+    useResponsesApi: false,
     temperature: 0,
     model: TEST_MODEL,
   });
@@ -218,6 +224,7 @@ Respond with a JSON object containing three keys:
 
 test("withStructuredOutput JSON schema", async () => {
   const model = new ChatXAI({
+    useResponsesApi: false,
     temperature: 0,
     model: TEST_MODEL,
   });
@@ -259,6 +266,7 @@ Respond with a JSON object containing three keys:
 
 test("withStructuredOutput includeRaw true", async () => {
   const model = new ChatXAI({
+    useResponsesApi: false,
     temperature: 0,
     model: TEST_MODEL,
   });
