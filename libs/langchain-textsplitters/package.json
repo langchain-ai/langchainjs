@@ -29,7 +29,7 @@
   "devDependencies": {
     "@langchain/core": "workspace:^",
     "@langchain/tsconfig": "workspace:*",
-    "@tsconfig/recommended": "^1.0.3",
+    "@tsconfig/recommended": "^1.0.14",
     "@vitest/coverage-v8": "^5.0.5",
     "dotenv": "^18.0.9",
     "dpdm": "^4.3.0",

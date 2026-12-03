@@ -51,7 +51,7 @@
     "@langchain/langgraph-sdk": "^1.17.0",
     "@langchain/openai": "workspace:*",
     "@langchain/tsconfig": "workspace:*",
-    "@tsconfig/recommended": "^1.0.2",
+    "@tsconfig/recommended": "^1.0.14",
     "@types/js-yaml": "^4",
     "@types/jsdom": "^30.0.0",
     "@types/ws": "^8",

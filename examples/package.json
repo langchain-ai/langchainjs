@@ -99,7 +99,7 @@
     "zod-to-json-schema": "^3.25.2",
     "@getzep/zep-cloud": "^4.0.1",
     "@getzep/zep-js": "^2.0.2",
-    "@tsconfig/recommended": "^1.0.13",
+    "@tsconfig/recommended": "^1.0.14",
     "@types/js-yaml": "^4",
     "@types/jsdom": "^30.0.0",
     "@types/uuid": "^11",
@@ -124,7 +124,7 @@
     "zod": "^4.6.6"
   },
   "devDependencies": {
-    "@tsconfig/recommended": "^1.0.13",
+    "@tsconfig/recommended": "^1.0.14",
     "@types/js-yaml": "^4",
     "@types/uuid": "^11",
     "reflect-metadata": "^0.2.2",

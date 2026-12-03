@@ -98,8 +98,8 @@ importers:
         specifier: workspace:*
         version: link:internal/tsconfig
       '@tsconfig/recommended':
-        specifier: ^1.0.2
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
       '@types/jest':
         specifier: ^30.0.0
         version: 30.0.0
@@ -272,8 +272,8 @@ importers:
         specifier: ^4.22.0
         version: 4.22.0(@tensorflow/tfjs-core@4.22.0(encoding@0.1.13))
       '@tsconfig/recommended':
-        specifier: ^1.0.13
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
       '@types/js-yaml':
         specifier: ^4
         version: 4.0.9
@@ -475,8 +475,8 @@ importers:
         specifier: workspace:*
         version: link:../tsconfig
       '@tsconfig/recommended':
-        specifier: ^1.0.10
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
     optionalDependencies:
       '@esbuild/win32-x64':
         specifier: '*'
@@ -562,8 +562,8 @@ importers:
         specifier: workspace:*
         version: link:../tsconfig
       '@tsconfig/recommended':
-        specifier: ^1.0.3
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
       dpdm:
         specifier: ^4.3.0
         version: 4.3.0
@@ -668,8 +668,8 @@ importers:
         specifier: workspace:*
         version: link:../../internal/tsconfig
       '@tsconfig/recommended':
-        specifier: ^1.0.2
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
       '@types/js-yaml':
         specifier: ^4
         version: 4.0.9
@@ -873,8 +873,8 @@ importers:
         specifier: ^4.22.0
         version: 4.22.0(@tensorflow/tfjs-core@4.22.0(encoding@0.1.13))
       '@tsconfig/recommended':
-        specifier: ^1.0.2
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
       '@types/js-yaml':
         specifier: ^4
         version: 4.0.9
@@ -1150,8 +1150,8 @@ importers:
         specifier: workspace:*
         version: link:../../internal/tsconfig
       '@tsconfig/recommended':
-        specifier: ^1.0.3
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
       '@vitest/coverage-v8':
         specifier: ^5.0.5
         version: 5.0.5(vitest@5.0.5)
@@ -1193,8 +1193,8 @@ importers:
         specifier: workspace:*
         version: link:../../../internal/tsconfig
       '@tsconfig/recommended':
-        specifier: ^1.0.10
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
       '@vitest/coverage-v8':
         specifier: ^5.0.5
         version: 5.0.5(vitest@5.0.5)
@@ -1245,8 +1245,8 @@ importers:
         specifier: ^4.19.0
         version: 4.19.0
       '@tsconfig/recommended':
-        specifier: ^1.0.3
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
       '@types/node':
         specifier: ^26.6.11
         version: 26.6.11
@@ -1284,8 +1284,8 @@ importers:
         specifier: workspace:*
         version: link:../../../internal/tsconfig
       '@tsconfig/recommended':
-        specifier: ^1.0.3
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
       '@types/node':
         specifier: ^26.6.11
         version: 26.6.11
@@ -1324,8 +1324,8 @@ importers:
         specifier: workspace:*
         version: link:../../../internal/tsconfig
       '@tsconfig/recommended':
-        specifier: ^1.0.3
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
       '@vitest/coverage-v8':
         specifier: ^5.0.5
         version: 5.0.5(vitest@5.0.5)
@@ -1339,8 +1339,8 @@ importers:
         specifier: ^9.39.5
         version: 9.39.5(jiti@2.7.0)
       prettier:
-        specifier: ^3.9.10
-        version: 3.9.10
+        specifier: ^3.10.1
+        version: 3.10.1
       typescript:
         specifier: ~7.0.2
         version: 7.0.2
@@ -1367,8 +1367,8 @@ importers:
         specifier: workspace:*
         version: link:../../../internal/tsconfig
       '@tsconfig/recommended':
-        specifier: ^1.0.3
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
       '@vitest/coverage-v8':
         specifier: ^5.0.5
         version: 5.0.5(vitest@5.0.5)
@@ -1398,8 +1398,8 @@ importers:
         specifier: workspace:*
         version: link:../../../internal/tsconfig
       '@tsconfig/recommended':
-        specifier: ^1.0.3
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
       '@vitest/coverage-v8':
         specifier: ^5.0.5
         version: 5.0.5(vitest@5.0.5)
@@ -1413,8 +1413,8 @@ importers:
         specifier: ^9.39.5
         version: 9.39.5(jiti@2.7.0)
       prettier:
-        specifier: ^3.9.10
-        version: 3.9.10
+        specifier: ^3.10.1
+        version: 3.10.1
       typescript:
         specifier: ~7.0.2
         version: 7.0.2
@@ -1438,8 +1438,8 @@ importers:
         specifier: workspace:*
         version: link:../../../internal/tsconfig
       '@tsconfig/recommended':
-        specifier: ^1.0.3
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
       '@vitest/coverage-v8':
         specifier: ^5.0.5
         version: 5.0.5(vitest@5.0.5)
@@ -1475,8 +1475,8 @@ importers:
         specifier: workspace:*
         version: link:../../../internal/standard-tests
       '@tsconfig/recommended':
-        specifier: ^1.0.10
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
       '@types/node':
         specifier: ^26.6.11
         version: 26.6.11
@@ -1508,8 +1508,8 @@ importers:
         specifier: workspace:*
         version: link:../../../internal/tsconfig
       '@tsconfig/recommended':
-        specifier: ^1.0.3
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
       dotenv:
         specifier: ^18.0.9
         version: 18.0.9
@@ -1539,8 +1539,8 @@ importers:
         specifier: workspace:*
         version: link:../../../internal/tsconfig
       '@tsconfig/recommended':
-        specifier: ^1.0.3
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
       dotenv:
         specifier: ^18.0.9
         version: 18.0.9
@@ -1573,8 +1573,8 @@ importers:
         specifier: workspace:*
         version: link:../../../internal/tsconfig
       '@tsconfig/recommended':
-        specifier: ^1.0.3
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
       dotenv:
         specifier: ^18.0.9
         version: 18.0.9
@@ -1610,8 +1610,8 @@ importers:
         specifier: workspace:*
         version: link:../../../internal/tsconfig
       '@tsconfig/recommended':
-        specifier: ^1.0.3
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
       dotenv:
         specifier: ^18.0.9
         version: 18.0.9
@@ -1644,8 +1644,8 @@ importers:
         specifier: workspace:*
         version: link:../../../internal/tsconfig
       '@tsconfig/recommended':
-        specifier: ^1.0.3
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
       dotenv:
         specifier: ^18.0.9
         version: 18.0.9
@@ -1687,8 +1687,8 @@ importers:
         specifier: ^0.2.29
         version: 0.2.39(@swc/core@1.16.21(@swc/helpers@0.5.21))
       '@tsconfig/recommended':
-        specifier: ^1.0.3
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
       dotenv:
         specifier: ^18.0.9
         version: 18.0.9
@@ -1727,8 +1727,8 @@ importers:
         specifier: workspace:*
         version: link:../../../internal/tsconfig
       '@tsconfig/recommended':
-        specifier: ^1.0.3
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
       '@vitest/coverage-v8':
         specifier: ^5.0.5
         version: 5.0.5(vitest@5.0.5)
@@ -1770,8 +1770,8 @@ importers:
         specifier: workspace:*
         version: link:../../../internal/tsconfig
       '@tsconfig/recommended':
-        specifier: ^1.0.10
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
       '@types/node':
         specifier: ^26.6.11
         version: 26.6.11
@@ -1810,8 +1810,8 @@ importers:
         specifier: workspace:*
         version: link:../../../internal/tsconfig
       '@tsconfig/recommended':
-        specifier: ^1.0.3
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
       '@vitest/coverage-v8':
         specifier: ^5.0.5
         version: 5.0.5(vitest@5.0.5)
@@ -1847,8 +1847,8 @@ importers:
         specifier: workspace:*
         version: link:../../../internal/tsconfig
       '@tsconfig/recommended':
-        specifier: ^1.0.3
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
       '@vitest/coverage-v8':
         specifier: ^5.0.5
         version: 5.0.5(vitest@5.0.5)
@@ -1890,8 +1890,8 @@ importers:
         specifier: workspace:*
         version: link:../../../internal/tsconfig
       '@tsconfig/recommended':
-        specifier: ^1.0.10
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
       '@types/node':
         specifier: ^26.6.11
         version: 26.6.11
@@ -1933,8 +1933,8 @@ importers:
         specifier: workspace:*
         version: link:../../../internal/tsconfig
       '@tsconfig/recommended':
-        specifier: ^1.0.3
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
       '@vitest/coverage-v8':
         specifier: ^5.0.5
         version: 5.0.5(vitest@5.0.5)
@@ -1982,8 +1982,8 @@ importers:
         specifier: workspace:*
         version: link:../../../internal/tsconfig
       '@tsconfig/recommended':
-        specifier: ^1.0.10
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
       '@types/node':
         specifier: ^26.6.11
         version: 26.6.11
@@ -2028,8 +2028,8 @@ importers:
         specifier: workspace:*
         version: link:../../../internal/standard-tests
       '@tsconfig/recommended':
-        specifier: ^1.0.10
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
       dpdm:
         specifier: ^4.3.0
         version: 4.3.0
@@ -2065,8 +2065,8 @@ importers:
         specifier: workspace:*
         version: link:../../../internal/tsconfig
       '@tsconfig/recommended':
-        specifier: ^1.0.3
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
       '@vitest/coverage-v8':
         specifier: ^5.0.5
         version: 5.0.5(vitest@5.0.5)
@@ -2099,8 +2099,8 @@ importers:
         specifier: workspace:*
         version: link:../../../internal/tsconfig
       '@tsconfig/recommended':
-        specifier: ^1.0.3
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
       '@types/pg':
         specifier: ^8
         version: 8.23.1
@@ -2117,8 +2117,8 @@ importers:
         specifier: ^9.39.5
         version: 9.39.5(jiti@2.7.0)
       prettier:
-        specifier: ^3.9.10
-        version: 3.9.10
+        specifier: ^3.10.1
+        version: 3.10.1
       typescript:
         specifier: ~7.0.2
         version: 7.0.2
@@ -2148,8 +2148,8 @@ importers:
         specifier: ^9.1.0
         version: 9.1.0
       '@tsconfig/recommended':
-        specifier: ^1.0.3
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
       '@types/flat':
         specifier: ^6.0.1
         version: 6.0.1
@@ -2169,8 +2169,8 @@ importers:
         specifier: workspace:^
         version: link:../../langchain
       prettier:
-        specifier: ^3.9.10
-        version: 3.9.10
+        specifier: ^3.10.1
+        version: 3.10.1
       typescript:
         specifier: ~7.0.2
         version: 7.0.2
@@ -2194,8 +2194,8 @@ importers:
         specifier: workspace:*
         version: link:../../../internal/tsconfig
       '@tsconfig/recommended':
-        specifier: ^1.0.3
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
       '@vitest/coverage-v8':
         specifier: ^5.0.5
         version: 5.0.5(vitest@5.0.5)
@@ -2209,8 +2209,8 @@ importers:
         specifier: ^9.39.5
         version: 9.39.5(jiti@2.7.0)
       prettier:
-        specifier: ^3.9.10
-        version: 3.9.10
+        specifier: ^3.10.1
+        version: 3.10.1
       typescript:
         specifier: ~7.0.2
         version: 7.0.2
@@ -2234,8 +2234,8 @@ importers:
         specifier: workspace:*
         version: link:../../../internal/tsconfig
       '@tsconfig/recommended':
-        specifier: ^1.0.3
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
       '@vitest/coverage-v8':
         specifier: ^5.0.5
         version: 5.0.5(vitest@5.0.5)
@@ -2265,8 +2265,8 @@ importers:
         specifier: workspace:*
         version: link:../../../internal/tsconfig
       '@tsconfig/recommended':
-        specifier: ^1.0.3
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
       '@types/node':
         specifier: ^26.6.11
         version: 26.6.11
@@ -2283,8 +2283,8 @@ importers:
         specifier: ^9.39.5
         version: 9.39.5(jiti@2.7.0)
       prettier:
-        specifier: ^3.9.10
-        version: 3.9.10
+        specifier: ^3.10.1
+        version: 3.10.1
       typescript:
         specifier: ~7.0.2
         version: 7.0.2
@@ -2308,8 +2308,8 @@ importers:
         specifier: workspace:*
         version: link:../../../internal/tsconfig
       '@tsconfig/recommended':
-        specifier: ^1.0.3
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
       '@vitest/coverage-v8':
         specifier: ^5.0.5
         version: 5.0.5(vitest@5.0.5)
@@ -2345,8 +2345,8 @@ importers:
         specifier: workspace:*
         version: link:../../../internal/tsconfig
       '@tsconfig/recommended':
-        specifier: ^1.0.3
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
       dotenv:
         specifier: ^18.0.9
         version: 18.0.9
@@ -2376,8 +2376,8 @@ importers:
         specifier: workspace:*
         version: link:../../../internal/tsconfig
       '@tsconfig/recommended':
-        specifier: ^1.0.3
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
       '@vitest/coverage-v8':
         specifier: ^5.0.5
         version: 5.0.5(vitest@5.0.5)
@@ -2394,8 +2394,8 @@ importers:
         specifier: workspace:^
         version: link:../../langchain
       prettier:
-        specifier: ^3.9.10
-        version: 3.9.10
+        specifier: ^3.10.1
+        version: 3.10.1
       typescript:
         specifier: ~7.0.2
         version: 7.0.2
@@ -2419,8 +2419,8 @@ importers:
         specifier: workspace:*
         version: link:../../../internal/tsconfig
       '@tsconfig/recommended':
-        specifier: ^1.0.3
-        version: 1.0.13
+        specifier: ^1.0.14
+        version: 1.0.14
       '@vitest/coverage-v8':
         specifier: ^5.0.5
         version: 5.0.5(vitest@5.0.5)
@@ -5757,8 +5757,8 @@ packages:
   '@tsconfig/node16@1.0.4':
     resolution: {integrity: sha512-vxhUy4J8lyeyinH7Azl1pdd43GJhZH/tP2weN8TntQblOY+A0XbT8DJk1/oCPuOOyg/Ja757rG0CgHcWC8OfMA==}
 
-  '@tsconfig/recommended@1.0.13':
-    resolution: {integrity: sha512-sySRuBfMKyKO/j2ZAhR8kSembhjuPEV4Ra3AHtmWLq51+iGaudr45crPSzNC5b7/Ctrh9dfUpBuTlYrH6rM58Q==}
+  '@tsconfig/recommended@1.0.14':
+    resolution: {integrity: sha512-iYgWhyVNgsxXiflM97anZ6sVmKTmcMSCL9x7RutV7owLOb8b+hmLPtmd6wqeKvvkaWa4Zx4eOWfn56Fc2KMHrA==}
 
   '@turbo/darwin-64@2.11.10':
     resolution: {integrity: sha512-By4idRap5+nLnMuRzLB4qkOPRlvNdyY1ne4VJYDyUoUB11H94k7uif9mbe3JT8JSNXs1D68uMcBj6hJ/jMQRvA==}
@@ -10004,6 +10004,11 @@ packages:
   prelude-ls@1.2.1:
     resolution: {integrity: sha512-vkcDPrRZo1QZLbn5RLGPpg/WmIQ65qoWWhcGKf/b5eplkkarX0m9z8ppCat4mlOqUsWpyNuYgO3VRyrYHSzX5g==}
     engines: {node: '>= 0.8.0'}
+
+  prettier@3.10.1:
+    resolution: {integrity: sha512-70vp3ZUYoPlFbF9uiTdXHUUCGEIp7d4+6p+8DYbkm2jP7x/3i/paXVF6dopSI3zd/CEitrZN1rc4i85xWmmXlg==}
+    engines: {node: '>=14'}
+    hasBin: true
 
   prettier@3.9.10:
     resolution: {integrity: sha512-skGHTH1Yb9QvaTC4hWnRTzEYtCpApF0UMBPz+t/0ZPzP8ihefo/btKd+QA7pUE0fEwA1SbS/NmhyEcstdXOIdA==}
@@ -15183,7 +15188,7 @@ snapshots:
   '@tsconfig/node16@1.0.4':
     optional: true
 
-  '@tsconfig/recommended@1.0.13': {}
+  '@tsconfig/recommended@1.0.14': {}
 
   '@turbo/darwin-64@2.11.10':
     optional: true
@@ -19792,6 +19797,8 @@ snapshots:
       tunnel-agent: 0.6.0
 
   prelude-ls@1.2.1: {}
+
+  prettier@3.10.1: {}
 
   prettier@3.9.10: {}
 
