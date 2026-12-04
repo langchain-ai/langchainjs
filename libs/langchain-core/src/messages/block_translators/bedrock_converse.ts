@@ -237,6 +237,10 @@ function convertToV1FromChatBedrockConverseMessage(
       typeof message.content === "string"
         ? [{ type: "text", text: message.content }]
         : message.content;
+    // Same id and name is the same call, matching `AIMessage.contentBlocks`.
+    const seenToolCalls: Array<{ id?: string; name: string }> = [];
+    const hasSeenToolCall = (id: string | undefined, name: string): boolean =>
+      seenToolCalls.some((call) => call.id === id && call.name === name);
     for (const block of content) {
       if (_isContentBlock(block, "reasoning") && _isString(block.reasoning)) {
         yield { ...block, type: "reasoning", reasoning: block.reasoning };
@@ -337,19 +341,45 @@ function convertToV1FromChatBedrockConverseMessage(
         };
         continue;
       } else if (_isContentBlock(block, "text") && _isString(block.text)) {
-        yield { type: "text", text: block.text };
+        // An empty string is not text. Tool-only responses use `content: ""`,
+        // which would otherwise become a spurious empty text block.
+        if (block.text.length > 0) {
+          yield { type: "text", text: block.text };
+        }
         continue;
       } else if (_isContentBlock(block, "tool_result")) {
         yield { type: "non_standard", value: block };
         continue;
+      } else if (_isContentBlock(block, "tool_call") && _isString(block.name)) {
+        const id = _isString(block.id) ? block.id : undefined;
+        seenToolCalls.push({ id, name: block.name });
+        yield {
+          type: "tool_call",
+          id,
+          name: block.name,
+          args: block.args,
+        };
+        continue;
       } else if (_isContentBlock(block, "tool_call")) {
-        // no-op - filtered to tools
         continue;
       } else if (_isContentBlock(block, "video") && _isObject(block.video)) {
         yield convertConverseVideoBlock(block);
         continue;
       }
       yield { type: "non_standard", value: block };
+    }
+    // `@langchain/aws` stores Converse `toolUse` parts on `tool_calls`, not in
+    // `content`. Emit each one unless that call was already yielded above.
+    for (const toolCall of message.tool_calls ?? []) {
+      if (hasSeenToolCall(toolCall.id, toolCall.name)) {
+        continue;
+      }
+      yield {
+        type: "tool_call",
+        id: toolCall.id,
+        name: toolCall.name,
+        args: toolCall.args,
+      };
     }
   }
   return Array.from(iterateContent());
