@@ -76,7 +76,7 @@ const freshSearch = new TavilySearch({
 await freshSearch.invoke({ query: "iPhone 17 Pro price" });
 ```
 
-Tools keep their existing `{ error: string }` result on request failures, including the HTTP status and available API detail. Check for `error` before consuming results. Requests use `X-Client-Name: langchain-js` and `X-Client-Source: tavily-js` for attribution.
+Tools keep their existing `{ error: string }` result on request failures, including the HTTP status and available API detail. Check for `error` before consuming results. Requests use `X-Client-Name: langchain-js` and `X-Client-Source: api` for attribution.
 
 ### TavilyExtract
 

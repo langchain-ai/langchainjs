@@ -6,7 +6,7 @@ const TAVILY_BASE_URL = "https://api.tavily.com";
 /** Attribution headers sent with every Tavily request. */
 const TAVILY_CLIENT_HEADERS = {
   "X-Client-Name": "langchain-js",
-  "X-Client-Source": "tavily-js",
+  "X-Client-Source": "api",
 };
 
 /**
