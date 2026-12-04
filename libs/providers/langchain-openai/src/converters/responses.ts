@@ -1057,10 +1057,45 @@ function resolveImageItem(
   return undefined;
 }
 
+function resolveFileItem(
+  block: ContentBlock.Multimodal.File | ContentBlock.Multimodal.Video
+): OpenAIClient.Responses.ResponseInputFile | undefined {
+  if (block.fileId) {
+    const filename = getFilenameFromMetadata(block);
+    return {
+      type: "input_file",
+      file_id: block.fileId,
+      ...(filename ? { filename } : {}),
+    };
+  }
+  if (block.url) {
+    const filename = getFilenameFromMetadata(block);
+    return {
+      ...(filename ? { filename } : {}),
+      type: "input_file",
+      file_url: block.url,
+    };
+  }
+  if (block.data) {
+    const filename = getRequiredFilenameFromMetadata(block);
+    const encoded =
+      typeof block.data === "string"
+        ? block.data
+        : Buffer.from(block.data).toString("base64");
+    const mimeType = block.mimeType ?? "application/octet-stream";
+    return {
+      type: "input_file",
+      file_data: `data:${mimeType};base64,${encoded}`,
+      filename,
+    };
+  }
+  return undefined;
+}
+
 type ToolOutputItem =
   OpenAIClient.Responses.ResponseFunctionCallOutputItemList[number];
 
-/** Converts tool content with images into a native `function_call_output` list. */
+/** Converts tool content with images or files into a native `function_call_output` list. */
 function convertToolContentToResponsesOutput(
   message: ToolMessage
 ): OpenAIClient.Responses.ResponseFunctionCallOutputItemList | undefined {
@@ -1068,7 +1103,9 @@ function convertToolContentToResponsesOutput(
     return undefined;
   }
   const blocks = message.contentBlocks;
-  if (!blocks.some((block) => block.type === "image")) {
+  if (
+    !blocks.some((block) => block.type === "image" || block.type === "file")
+  ) {
     return undefined;
   }
   return blocks.map((block): ToolOutputItem => {
@@ -1078,6 +1115,10 @@ function convertToolContentToResponsesOutput(
     if (block.type === "image") {
       const image = resolveImageItem(block);
       if (image) return image;
+    }
+    if (block.type === "file") {
+      const file = resolveFileItem(block);
+      if (file) return file;
     }
     return { type: "input_text", text: JSON.stringify(block) };
   });
@@ -1228,41 +1269,6 @@ export const convertStandardContentMessageToResponsesInput: Converter<
       } catch {
         return "{}";
       }
-    };
-
-    const resolveFileItem = (
-      block: ContentBlock.Multimodal.File | ContentBlock.Multimodal.Video
-    ): OpenAIClient.Responses.ResponseInputFile | undefined => {
-      if (block.fileId) {
-        const filename = getFilenameFromMetadata(block);
-        return {
-          type: "input_file",
-          file_id: block.fileId,
-          ...(filename ? { filename } : {}),
-        };
-      }
-      if (block.url) {
-        const filename = getFilenameFromMetadata(block);
-        return {
-          ...(filename ? { filename } : {}),
-          type: "input_file",
-          file_url: block.url,
-        };
-      }
-      if (block.data) {
-        const filename = getRequiredFilenameFromMetadata(block);
-        const encoded =
-          typeof block.data === "string"
-            ? block.data
-            : Buffer.from(block.data).toString("base64");
-        const mimeType = block.mimeType ?? "application/octet-stream";
-        return {
-          type: "input_file",
-          file_data: `data:${mimeType};base64,${encoded}`,
-          filename,
-        };
-      }
-      return undefined;
     };
 
     const convertReasoningBlock = (
