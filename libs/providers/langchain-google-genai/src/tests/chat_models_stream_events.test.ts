@@ -1,6 +1,11 @@
 import { describe, expect, test, vi, afterEach } from "vitest";
 import type { GenerateContentRequest } from "@google/generative-ai";
-import { HumanMessage, SystemMessage } from "@langchain/core/messages";
+import {
+  type AIMessageChunk,
+  HumanMessage,
+  SystemMessage,
+} from "@langchain/core/messages";
+import { concat } from "@langchain/core/utils/stream";
 import { ChatGoogleGenerativeAI } from "../chat_models.js";
 
 type TestGoogleGenAIClient = {
@@ -80,6 +85,22 @@ function geminiUsageStream() {
       },
       candidates: [{ content: { parts: [{ text: "Hi" }] } }],
     };
+  })();
+}
+
+function geminiCachedUsageStream() {
+  return (async function* () {
+    for (const candidatesTokenCount of [5, 10, 15]) {
+      yield {
+        usageMetadata: {
+          promptTokenCount: 100,
+          cachedContentTokenCount: 60,
+          candidatesTokenCount,
+          totalTokenCount: 100 + candidatesTokenCount,
+        },
+        candidates: [{ content: { parts: [{ text: "Hi" }] } }],
+      };
+    }
   })();
 }
 
@@ -188,5 +209,24 @@ describe("ChatGoogleGenerativeAI.streamEvents", () => {
       { role: "user", parts: [{ text: "Hello" }] },
     ]);
     expect(getTestClient(model).systemInstruction).toBeUndefined();
+  });
+});
+
+describe("ChatGoogleGenerativeAI.stream usage", () => {
+  test("counts cumulative cache_read once across chunks", async () => {
+    const stream = await mockGoogleGenAI(geminiCachedUsageStream()).stream(
+      "Hello"
+    );
+    let final: AIMessageChunk | undefined;
+    for await (const chunk of stream) {
+      final = final ? concat(final, chunk) : chunk;
+    }
+
+    expect(final?.usage_metadata).toMatchObject({
+      input_tokens: 100,
+      output_tokens: 15,
+      total_tokens: 115,
+      input_token_details: { cache_read: 60 },
+    });
   });
 });

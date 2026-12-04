@@ -1024,22 +1024,19 @@ export function convertUsageMetadata(
     output_tokens: usageMetadata?.candidatesTokenCount ?? 0,
     total_tokens: usageMetadata?.totalTokenCount ?? 0,
   };
-  if (
-    usageMetadata?.cachedContentTokenCount &&
-    usageMetadata.cachedContentTokenCount <= output.input_tokens
-  ) {
+  const cachedContentTokenCount =
+    (usageMetadata?.cachedContentTokenCount ?? 0) <= output.input_tokens
+      ? usageMetadata?.cachedContentTokenCount
+      : undefined;
+  if (cachedContentTokenCount) {
     output.input_token_details ??= {};
-    output.input_token_details.cache_read =
-      usageMetadata.cachedContentTokenCount;
+    output.input_token_details.cache_read = cachedContentTokenCount;
   }
   // gemini-3-pro-preview has bracket based tracking of tokens per request
   // FIXME(hntrl): move this usageMetadata calculation elsewhere
   if (model === "gemini-3-pro-preview") {
     const over200k = Math.max(0, usageMetadata?.promptTokenCount ?? 0 - 200000);
-    const cachedOver200k = Math.max(
-      0,
-      usageMetadata?.cachedContentTokenCount ?? 0 - 200000
-    );
+    const cachedOver200k = Math.max(0, cachedContentTokenCount ?? 0 - 200000);
     if (over200k) {
       output.input_token_details = {
         ...output.input_token_details,

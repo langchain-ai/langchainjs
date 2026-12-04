@@ -19,6 +19,7 @@ import { convertGoogleGenAIStream } from "./utils/stream_events.js";
 import {
   AIMessageChunk,
   BaseMessage,
+  InputTokenDetails,
   UsageMetadata,
 } from "@langchain/core/messages";
 import { ChatGenerationChunk, ChatResult } from "@langchain/core/outputs";
@@ -1028,6 +1029,7 @@ export class ChatGoogleGenerativeAI
     let prevPromptTokenCount = 0;
     let prevCandidatesTokenCount = 0;
     let prevTotalTokenCount = 0;
+    const prevInputTokenDetails: Record<string, number> = {};
     let index = 0;
     for await (const response of stream) {
       if (options.signal?.aborted) {
@@ -1068,6 +1070,22 @@ export class ChatGoogleGenerativeAI
           newTotalTokenCount - prevTotalTokenCount
         );
         prevTotalTokenCount = newTotalTokenCount;
+
+        if (usageMetadata.input_token_details) {
+          const inputTokenDetails: Record<string, number> = {};
+          for (const [key, value] of Object.entries(
+            usageMetadata.input_token_details
+          )) {
+            if (typeof value !== "number") {
+              continue;
+            }
+            const prev = prevInputTokenDetails[key] ?? 0;
+            inputTokenDetails[key] = Math.max(0, value - prev);
+            prevInputTokenDetails[key] = Math.max(prev, value);
+          }
+          usageMetadata.input_token_details =
+            inputTokenDetails as InputTokenDetails;
+        }
       }
 
       const chunk = convertResponseContentToChatGenerationChunk(response, {
