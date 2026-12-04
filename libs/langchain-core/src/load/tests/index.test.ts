@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { load } from "../index.js";
+import { Serializable } from "../serializable.js";
 import { HumanMessage, AIMessage } from "../../messages/index.js";
 
 const SENTINEL_ENV_VAR = "TEST_SECRET_INJECTION_VAR";
@@ -681,6 +682,69 @@ describe("`load()`", () => {
       expect(deserialized.additional_kwargs.second).not.toBeInstanceOf(
         AIMessage
       );
+    });
+  });
+
+  describe("optional entrypoints in the import map", () => {
+    class Gated extends Serializable {
+      lc_namespace = ["langchain", "chat_models", "universal"];
+
+      lc_serializable = true;
+    }
+
+    const importMap = { chat_models__universal: { Gated } };
+    const constructorPayload = (id: string[]) =>
+      JSON.stringify({ lc: 1, type: "constructor", id, kwargs: {} });
+
+    it.each([
+      [["langchain", "chat_models", "universal", "Gated"]],
+      [["langchain", "chat_models__universal", "Gated"]],
+      [["langchain", "chat_models", "universal", "extra", "Gated"]],
+    ])("refuses %j unless passed in optionalImportsMap", async (id) => {
+      await expect(
+        load(constructorPayload(id), {
+          importMap,
+          optionalImportEntrypoints: ["langchain/chat_models/universal"],
+        })
+      ).rejects.toThrow(/Missing key/);
+    });
+
+    it("refuses entrypoints listed under another package prefix", async () => {
+      await expect(
+        load(
+          constructorPayload([
+            "langchain",
+            "chat_models",
+            "universal",
+            "Gated",
+          ]),
+          {
+            importMap,
+            optionalImportEntrypoints: [
+              "langchain_classic/chat_models/universal",
+            ],
+          }
+        )
+      ).rejects.toThrow(/Missing key/);
+    });
+
+    it("loads the class when passed in optionalImportsMap", async () => {
+      const loaded = await load(
+        constructorPayload(["langchain", "chat_models", "universal", "Gated"]),
+        {
+          optionalImportsMap: { "langchain/chat_models/universal": { Gated } },
+          optionalImportEntrypoints: ["langchain/chat_models/universal"],
+        }
+      );
+      expect(loaded).toBeInstanceOf(Gated);
+    });
+
+    it("still loads import map entries that are not optional", async () => {
+      const loaded = await load(
+        constructorPayload(["langchain", "chat_models", "universal", "Gated"]),
+        { importMap }
+      );
+      expect(loaded).toBeInstanceOf(Gated);
     });
   });
 });
