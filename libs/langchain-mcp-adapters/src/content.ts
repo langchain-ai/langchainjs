@@ -314,6 +314,11 @@ export function convertCallToolResult({
     });
   }
 
+  // Servers may omit the SHOULD-send text copy; without it the model sees nothing.
+  if (result.content.length === 0 && result.structuredContent !== undefined) {
+    return [JSON.stringify(result.structuredContent), enhancedArtifacts];
+  }
+
   // Preserve the plain-text convenience without dropping resource provenance.
   const firstBlock = convertedContent[0];
 
