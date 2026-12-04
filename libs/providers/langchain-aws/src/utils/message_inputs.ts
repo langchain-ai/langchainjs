@@ -773,19 +773,20 @@ export function convertToConverseMessages(messages: BaseMessage[]): {
       }
     });
 
-  // Combine consecutive user tool result messages into a single message
+  // Converse rejects adjacent turns with the same role. Tool results and
+  // human messages are both user turns, and assistant turns can land next
+  // to each other too, so merge every consecutive pair that shares a role.
+  // Tool results stay ahead of later text because messages are appended in
+  // order. Build a new message instead of mutating the previous turn.
   const combinedConverseMessages = converseMessages.reduce<Bedrock.Message[]>(
     (acc, curr) => {
       const lastMessage = acc[acc.length - 1];
 
-      if (
-        lastMessage &&
-        lastMessage.role === "user" &&
-        lastMessage.content?.some((c) => "toolResult" in c) &&
-        curr.role === "user" &&
-        curr.content?.some((c) => "toolResult" in c)
-      ) {
-        lastMessage.content = lastMessage.content.concat(curr.content);
+      if (lastMessage?.role !== undefined && lastMessage.role === curr.role) {
+        acc[acc.length - 1] = {
+          ...lastMessage,
+          content: [...(lastMessage.content ?? []), ...(curr.content ?? [])],
+        };
       } else {
         acc.push(curr);
       }
