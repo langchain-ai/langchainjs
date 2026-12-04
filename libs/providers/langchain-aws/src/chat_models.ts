@@ -66,6 +66,7 @@ import {
   getReasoningTokensFromAdditionalFields,
 } from "./utils/message_outputs.js";
 import { normalizeBedrockError } from "./utils/errors.js";
+import { getClaudeRequestRules } from "./utils/claude.js";
 import {
   DEFAULT_STREAM_IDLE_TIMEOUT,
   createLinkedAbortController,
@@ -951,6 +952,15 @@ export class ChatBedrockConverse
     this.clientOptions = rest?.clientOptions;
     this.defaultHeaders = rest?.defaultHeaders;
 
+    if (
+      getClaudeRequestRules(this.model) &&
+      (this.temperature !== undefined || this.topP !== undefined)
+    ) {
+      console.warn(
+        `${this.model} does not support temperature or topP; they will not be sent.`
+      );
+    }
+
     if (rest?.supportsToolChoiceValues === undefined) {
       this.supportsToolChoiceValues = supportedToolChoiceValuesForModel(
         this.model
@@ -961,13 +971,14 @@ export class ChatBedrockConverse
   }
 
   getLsParams(options: this["ParsedCallOptions"]): LangSmithParams {
-    const params = this.invocationParams(options);
     return {
       ls_provider: "amazon_bedrock",
       ls_model_name: this.model,
       ls_model_type: "chat",
-      ls_temperature: params.inferenceConfig?.temperature ?? this.temperature,
-      ls_max_tokens: params.inferenceConfig?.maxTokens ?? undefined,
+      ls_temperature: getClaudeRequestRules(this.model)
+        ? undefined
+        : this.temperature,
+      ls_max_tokens: this.maxTokens,
       ls_stop: options.stop,
     };
   }
@@ -994,25 +1005,60 @@ export class ChatBedrockConverse
   invocationParams(
     options?: this["ParsedCallOptions"]
   ): Partial<ConverseCommandParams> {
+    const claudeRules = getClaudeRequestRules(this.model);
+    const additionalModelRequestFields =
+      this.additionalModelRequestFields || options?.additionalModelRequestFields
+        ? ({
+            ...(this.additionalModelRequestFields as object),
+            ...(options?.additionalModelRequestFields as object),
+          } as Record<string, __DocumentType>)
+        : undefined;
+
+    let thinkingType = (
+      additionalModelRequestFields?.thinking as { type?: string } | undefined
+    )?.type;
+    let thinkingFallback: "adaptive" | "between_tools" | undefined;
+    if (claudeRules?.rejectsBudgetThinking && thinkingType === "enabled") {
+      thinkingFallback = "adaptive";
+    } else if (thinkingType === "disabled") {
+      thinkingFallback = claudeRules?.disabledThinkingFallback;
+    }
+    if (additionalModelRequestFields && thinkingFallback) {
+      console.warn(
+        `${this.model} does not support "${thinkingType}" thinking; using "${thinkingFallback}" instead.`
+      );
+      additionalModelRequestFields.thinking = { type: thinkingFallback };
+      thinkingType = thinkingFallback;
+    }
+
     let toolConfig: ToolConfiguration | undefined;
     if (options?.tools && options.tools.length) {
       const tools = convertToConverseTools(options.tools);
-      toolConfig = {
-        tools,
-        toolChoice: options.tool_choice
-          ? convertToBedrockToolChoice(options.tool_choice, tools, {
-              model: this.model,
-              supportsToolChoiceValues: this.supportsToolChoiceValues,
-            })
-          : undefined,
-      };
+      let toolChoice = options.tool_choice
+        ? convertToBedrockToolChoice(options.tool_choice, tools, {
+            model: this.model,
+            supportsToolChoiceValues: this.supportsToolChoiceValues,
+          })
+        : undefined;
+      if (
+        (toolChoice?.any || toolChoice?.tool) &&
+        (claudeRules?.rejectsForcedToolChoice || thinkingType === "enabled")
+      ) {
+        console.warn(
+          `${this.model} does not support forced tool choice${
+            claudeRules?.rejectsForcedToolChoice ? "" : " with thinking enabled"
+          }; using "auto" instead.`
+        );
+        toolChoice = { auto: {} };
+      }
+      toolConfig = { tools, toolChoice };
     }
     const candidateInferenceConfig: NonNullable<
       ConverseCommandParams["inferenceConfig"]
     > = {
       maxTokens: this.maxTokens,
-      temperature: this.temperature,
-      topP: this.topP,
+      temperature: claudeRules ? undefined : this.temperature,
+      topP: claudeRules ? undefined : this.topP,
       stopSequences: options?.stop,
     };
 
@@ -1030,9 +1076,7 @@ export class ChatBedrockConverse
         ? candidateInferenceConfig
         : undefined,
       toolConfig,
-      additionalModelRequestFields:
-        this.additionalModelRequestFields ??
-        options?.additionalModelRequestFields,
+      additionalModelRequestFields,
       additionalModelResponseFieldPaths:
         options?.additionalModelResponseFieldPaths ??
         this.additionalModelResponseFieldPaths,

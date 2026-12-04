@@ -628,4 +628,142 @@ describe("ChatBedrockConverse invocationParams", () => {
       expect(onFailedAttempt).toHaveBeenCalledTimes(2);
     });
   });
+
+  describe("newer Claude request rules", () => {
+    const weatherTool = {
+      type: "function" as const,
+      function: {
+        name: "get_weather",
+        description: "Get the weather",
+        parameters: { type: "object", properties: {} },
+      },
+    };
+
+    test("drops temperature and topP on 5-era Claude models", () => {
+      const model = new ChatBedrockConverse({
+        ...baseConstructorArgs,
+        model: "us.anthropic.claude-sonnet-5-20260101-v1:0",
+        temperature: 0.2,
+        topP: 0.9,
+        maxTokens: 100,
+      });
+      expect(model.invocationParams({}).inferenceConfig).toEqual({
+        maxTokens: 100,
+        temperature: undefined,
+        topP: undefined,
+        stopSequences: undefined,
+      });
+    });
+
+    test("keeps temperature on older Claude models", () => {
+      const model = new ChatBedrockConverse({
+        ...baseConstructorArgs,
+        model: "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
+        temperature: 0.2,
+      });
+      expect(model.invocationParams({}).inferenceConfig?.temperature).toBe(0.2);
+    });
+
+    test.each([
+      "us.anthropic.claude-sonnet-5-5-v1:0",
+      "us.anthropic.claude-opus-5-5-v1:0",
+      "us.anthropic.claude-fable-5-1-v1:0",
+      "us.anthropic.claude-mythos-5-1-v1:0",
+    ])("downgrades forced tool choice to auto on %s", (modelId) => {
+      const model = new ChatBedrockConverse({
+        ...baseConstructorArgs,
+        model: modelId,
+      });
+      const params = model.invocationParams({
+        tools: [weatherTool],
+        tool_choice: "get_weather",
+      });
+      expect(params.toolConfig?.toolChoice).toEqual({ auto: {} });
+    });
+
+    test("keeps forced tool choice on Haiku 5.5", () => {
+      const model = new ChatBedrockConverse({
+        ...baseConstructorArgs,
+        model: "us.anthropic.claude-haiku-5-5-v1:0",
+      });
+      const params = model.invocationParams({
+        tools: [weatherTool],
+        tool_choice: "any",
+      });
+      expect(params.toolConfig?.toolChoice).toEqual({ any: {} });
+    });
+
+    test("downgrades forced tool choice when budget thinking is enabled", () => {
+      const model = new ChatBedrockConverse({
+        ...baseConstructorArgs,
+        model: "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
+        additionalModelRequestFields: {
+          thinking: { type: "enabled", budget_tokens: 2048 },
+        },
+      });
+      const params = model.invocationParams({
+        tools: [weatherTool],
+        tool_choice: "any",
+      });
+      expect(params.toolConfig?.toolChoice).toEqual({ auto: {} });
+    });
+
+    test("coerces budget thinking to adaptive and keeps forced tool choice", () => {
+      const model = new ChatBedrockConverse({
+        ...baseConstructorArgs,
+        model: "us.anthropic.claude-opus-4-7-v1:0",
+        additionalModelRequestFields: {
+          thinking: { type: "enabled", budget_tokens: 2048 },
+        },
+      });
+      const params = model.invocationParams({
+        tools: [weatherTool],
+        tool_choice: "any",
+      });
+      expect(params.additionalModelRequestFields).toEqual({
+        thinking: { type: "adaptive" },
+      });
+      expect(params.toolConfig?.toolChoice).toEqual({ any: {} });
+    });
+
+    test("coerces disabled thinking to between_tools on Sonnet 5.5", () => {
+      const model = new ChatBedrockConverse({
+        ...baseConstructorArgs,
+        model: "us.anthropic.claude-sonnet-5-5-v1:0",
+      });
+      const params = model.invocationParams({
+        additionalModelRequestFields: { thinking: { type: "disabled" } },
+      });
+      expect(params.additionalModelRequestFields).toEqual({
+        thinking: { type: "between_tools" },
+      });
+    });
+
+    test("keeps disabled thinking on Sonnet 5", () => {
+      const model = new ChatBedrockConverse({
+        ...baseConstructorArgs,
+        model: "us.anthropic.claude-sonnet-5-v1:0",
+      });
+      const params = model.invocationParams({
+        additionalModelRequestFields: { thinking: { type: "disabled" } },
+      });
+      expect(params.additionalModelRequestFields).toEqual({
+        thinking: { type: "disabled" },
+      });
+    });
+
+    test("merges call-level additionalModelRequestFields over constructor ones", () => {
+      const model = new ChatBedrockConverse({
+        ...baseConstructorArgs,
+        additionalModelRequestFields: { top_k: 10, source: "constructor" },
+      });
+      const params = model.invocationParams({
+        additionalModelRequestFields: { source: "call" },
+      });
+      expect(params.additionalModelRequestFields).toEqual({
+        top_k: 10,
+        source: "call",
+      });
+    });
+  });
 });
