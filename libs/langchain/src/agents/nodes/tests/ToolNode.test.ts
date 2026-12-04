@@ -19,6 +19,7 @@ import {
   GraphDrained,
   GraphInterrupt,
   messagesStateReducer,
+  ParentCommand,
   RunControl,
   Send,
   StateGraph,
@@ -868,6 +869,80 @@ describe("ToolNode error handling", () => {
     await expect(
       agent.invoke({ messages: [new HumanMessage("run the drained tool")] })
     ).rejects.toThrow(GraphDrained);
+  });
+
+  it("should raise ParentCommand even with handleToolErrors", async () => {
+    const handoff = tool(
+      async () => {
+        throw new ParentCommand(
+          new Command({ graph: Command.PARENT, goto: "other_agent" })
+        );
+      },
+      {
+        name: "handoff",
+        description: "Hands off to the parent graph",
+        schema: z.object({}),
+      }
+    );
+    const toolNode = new ToolNode([handoff], { handleToolErrors: true });
+    await expect(
+      toolNode.invoke({
+        messages: [
+          new AIMessage({
+            content: "",
+            tool_calls: [{ name: "handoff", args: {}, id: "1" }],
+          }),
+        ],
+      })
+    ).rejects.toThrow(ParentCommand);
+  });
+
+  it("should not turn a nested graph's Command.PARENT into an error ToolMessage", async () => {
+    const inner = new StateGraph(MessagesAnnotation)
+      .addNode(
+        "handBack",
+        () =>
+          new Command({
+            graph: Command.PARENT,
+            update: {
+              messages: [
+                new ToolMessage({
+                  content: "handed off",
+                  name: "handoff",
+                  tool_call_id: "1",
+                }),
+              ],
+            },
+          })
+      )
+      .addEdge("__start__", "handBack")
+      .compile();
+    const handoff = tool(
+      async () => {
+        await inner.invoke({ messages: [] });
+        return "unreachable";
+      },
+      {
+        name: "handoff",
+        description: "Runs a nested graph that hands back to the parent",
+        schema: z.object({}),
+      }
+    );
+    const agent = createAgent({
+      model: new FakeToolCallingModel({
+        toolCalls: [[{ name: "handoff", args: {}, id: "1" }], []],
+      }),
+      tools: [handoff],
+    });
+
+    const result = await agent.invoke({
+      messages: [new HumanMessage("hand off")],
+    });
+
+    const toolMessages = result.messages.filter(ToolMessage.isInstance);
+    expect(toolMessages).toHaveLength(1);
+    expect(toolMessages[0].content).toBe("handed off");
+    expect(toolMessages[0].status).not.toBe("error");
   });
 
   it("should handle tool errors by default", async () => {
