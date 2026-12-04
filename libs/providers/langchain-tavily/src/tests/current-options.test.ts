@@ -166,6 +166,48 @@ test.each<{ name: string; options: Record<string, unknown> }>([
     expect(fetch).not.toHaveBeenCalled();
   }
 );
+test.each<{
+  name: string;
+  exactMatch: boolean | null;
+  expected: Record<string, unknown>;
+}>([
+  { name: "true", exactMatch: true, expected: { exact_match: true } },
+  { name: "false", exactMatch: false, expected: { exact_match: false } },
+  { name: "null as not configured", exactMatch: null, expected: {} },
+])(
+  "Search passes constructor exactMatch through: $name",
+  async ({ exactMatch, expected }) => {
+    const body = capture();
+    await new TavilySearch({
+      ...fields,
+      exactMatch: exactMatch as boolean | undefined,
+    }).invoke({ query: '"fixture phrase" extra' });
+    expect(body()).toEqual({ query: '"fixture phrase" extra', ...expected });
+  }
+);
+test("Search exactMatch is constructor-only", async () => {
+  const body = capture();
+  const tool = new TavilySearch(fields);
+  expect(tool.schema.shape).not.toHaveProperty("exactMatch");
+  await tool.invoke({
+    type: "tool_call",
+    id: "call",
+    name: "tavily_search",
+    args: { query: "fixture", exactMatch: true, exact_match: true },
+  });
+  expect(body()).toEqual({ query: "fixture" });
+});
+test.each([
+  ["string", "true"],
+  ["number", 1],
+])("Search rejects a %s exactMatch at construction", (_name, exactMatch) => {
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  expect(
+    () => new TavilySearch({ ...fields, exactMatch: exactMatch as boolean })
+  ).toThrow("TavilySearch exactMatch must be a boolean");
+  expect(fetch).not.toHaveBeenCalled();
+});
 test("Search permits zero results with answer metadata", async () => {
   const result = {
     results: [],

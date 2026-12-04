@@ -185,6 +185,16 @@ export type TavilySearchAPIRetrieverFields = ToolParams & {
   autoParameters?: boolean;
 
   /**
+   * Whether to only return results that contain the exact phrase(s) in
+   * quotes in the query, for example `"John Smith" CEO`. A search can then
+   * return fewer results than `maxResults`.
+   * This can only be set during tool instantiation, not at invocation time.
+   *
+   * @default false
+   */
+  exactMatch?: boolean;
+
+  /**
    * The maximum age, in hours, of Tavily's cached copy of each result. Use `1`
    * to `720` to only return a copy fetched within that many hours, `0` to
    * always fetch the page live, or `-1` to never fetch live. Live fetching
@@ -215,11 +225,11 @@ export type TavilySearchAPIRetrieverFields = ToolParams & {
   cacheFallback?: boolean;
 };
 
-// The content-freshness options (maxAgeHours, fetchTimeout, cacheFallback)
-// never pass through the tool's input schema, so the helpers below validate
-// them when the tool is created. An invalid value then fails once, in the
-// caller's code, instead of as an API error on every search. `null` counts as
-// "not configured" and is left out of the request.
+// exactMatch and the content-freshness options (maxAgeHours, fetchTimeout,
+// cacheFallback) never pass through the tool's input schema, so the helpers
+// below validate them when the tool is created. An invalid value then fails
+// once, in the caller's code, instead of as an API error on every search.
+// `null` counts as "not configured" and is left out of the request.
 
 function invalidOption(name: string, expected: string, value: unknown): Error {
   const received = typeof value === "string" ? JSON.stringify(value) : value;
@@ -253,10 +263,10 @@ function resolveFetchTimeout(value: unknown): number | undefined {
   return value;
 }
 
-function resolveCacheFallback(value: unknown): boolean | undefined {
+function resolveBoolean(name: string, value: unknown): boolean | undefined {
   if (value === undefined || value === null) return undefined;
   if (typeof value !== "boolean") {
-    throw invalidOption("cacheFallback", "a boolean", value);
+    throw invalidOption(name, "a boolean", value);
   }
   return value;
 }
@@ -497,6 +507,8 @@ export class TavilySearch extends StructuredTool<typeof inputSchema> {
   /** Filter adult content; supported with basic or advanced depth. */
   safeSearch?: boolean;
 
+  /** Only return results that contain the quoted phrase(s) in the query. Constructor-only. */
+  exactMatch?: boolean;
   /** Maximum cached-copy age in hours: 1–720, 0 for always live, -1 for never live. Constructor-only. */
   maxAgeHours?: number;
   /** Live-fetch time budget in seconds. Constructor-only. */
@@ -563,9 +575,10 @@ export class TavilySearch extends StructuredTool<typeof inputSchema> {
     this.language = params.language;
     this.filterByLanguage = params.filterByLanguage;
     this.safeSearch = params.safeSearch;
+    this.exactMatch = resolveBoolean("exactMatch", params.exactMatch);
     this.maxAgeHours = resolveMaxAgeHours(params.maxAgeHours);
     this.fetchTimeout = resolveFetchTimeout(params.fetchTimeout);
-    this.cacheFallback = resolveCacheFallback(params.cacheFallback);
+    this.cacheFallback = resolveBoolean("cacheFallback", params.cacheFallback);
   }
 
   async _call(
@@ -618,6 +631,8 @@ export class TavilySearch extends StructuredTool<typeof inputSchema> {
         language: this.language ?? input.language,
         filterByLanguage: this.filterByLanguage ?? input.filterByLanguage,
         safeSearch: this.safeSearch ?? input.safeSearch,
+        // Constructor-only: a model cannot override it.
+        exactMatch: this.exactMatch,
         // Constructor-only: these trade latency for freshness, so they are
         // application settings and a model cannot override them.
         maxAgeHours: this.maxAgeHours,

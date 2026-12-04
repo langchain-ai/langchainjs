@@ -89,6 +89,13 @@ export type TavilySearchParamsBase = {
    * @default false
    */
   include_usage?: boolean;
+  /**
+   * Whether to only return results that contain the exact phrase(s) in
+   * quotes in the query.
+   *
+   * @default false
+   */
+  exact_match?: boolean;
 } & Record<string, unknown>;
 
 export type TavilySearchParamsWithSimpleImages = TavilySearchParamsBase & {

@@ -76,6 +76,13 @@ const freshSearch = new TavilySearch({
 await freshSearch.invoke({ query: "iPhone 17 Pro price" });
 ```
 
+Set `exactMatch: true` to return only results that contain the quoted phrases in the query. Put each phrase in double quotes inside the query. A search can then return fewer results than `maxResults`. The default is `false`. Set this option in the constructor. A model cannot change it at invocation.
+
+```typescript
+const exactSearch = new TavilySearch({ exactMatch: true });
+await exactSearch.invoke({ query: '"John Smith" CEO Acme Corp' });
+```
+
 Tools keep their existing `{ error: string }` result on request failures, including the HTTP status and available API detail. Check for `error` before consuming results. Requests use `X-Client-Name: langchain-js` and `X-Client-Source: api` for attribution.
 
 ### TavilyExtract
