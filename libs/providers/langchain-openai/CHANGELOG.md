@@ -1,5 +1,11 @@
 # @langchain/openai
 
+## 1.8.7
+
+### Patch Changes
+
+- [#12428](https://github.com/langchain-ai/langchainjs/pull/12428) [`2a61272`](https://github.com/langchain-ai/langchainjs/commit/2a61272004476b21dfb7e087db58dc60b6b7db6c) Thanks [@hntrl](https://github.com/hntrl)! - fix(openai,google): keep streamed refusals as a refusal content block
+
 ## 1.8.6
 
 ### Patch Changes
