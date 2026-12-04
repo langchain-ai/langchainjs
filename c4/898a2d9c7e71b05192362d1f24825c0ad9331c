@@ -1,0 +1,19 @@
+.changeset/cancelled-run-status.md
+  s_f91e4eaec06732::t_f129771045e6fd 2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c4898a2d9c7e71b05192362d1f24825c0ad9331c",
+  "prompts": {},
+  "sessions": {
+    "s_f91e4eaec06732": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a834b05-af9e-40a6-ab46-8d3c718cb59c",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Kiewan Villatel <kiewan@langchain.dev>"
+    }
+  }
+}
