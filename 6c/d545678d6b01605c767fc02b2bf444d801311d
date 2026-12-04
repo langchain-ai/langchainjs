@@ -1,0 +1,29 @@
+libs/langchain-core/src/tracers/base.ts
+  s_f91e4eaec06732::t_94021162bb408d 20-23
+  s_f91e4eaec06732::t_4ee896c8e617cb 42
+libs/langchain-core/src/errors/index.ts
+  s_f91e4eaec06732::t_cdc0379dd9969f 252-256
+libs/langchain-core/src/language_models/chat_models.ts
+  s_f91e4eaec06732::t_625fb36adc1771 815
+  s_f91e4eaec06732::t_85489cfe707c4c 832
+  s_f91e4eaec06732::t_ddbe026460903f 170-185
+libs/langchain-core/src/tracers/tests/run_status.test.ts
+  s_f91e4eaec06732::t_6a3b824f568121 9-11
+  s_f91e4eaec06732::t_f3fde143d920de 179-220
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6cd545678d6b01605c767fc02b2bf444d801311d",
+  "prompts": {},
+  "sessions": {
+    "s_f91e4eaec06732": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a834b05-af9e-40a6-ab46-8d3c718cb59c",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Kiewan Villatel <kiewan@langchain.dev>"
+    }
+  }
+}
