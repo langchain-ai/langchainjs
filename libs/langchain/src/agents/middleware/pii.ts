@@ -467,9 +467,9 @@ function processContent(
  * system, so they are checked like message text. Object and array nesting is
  * preserved; only the strings that match are rewritten.
  *
- * Numbers are matched on their string form. Only `block` can act on them: the
- * other strategies would have to return a string where the tool's schema
- * declares a number.
+ * Numbers are matched on their string form. A match on a number throws for
+ * every strategy: rewriting it would have to return a string where the tool's
+ * schema declares a number, so the call is rejected rather than passed through.
  */
 function processArguments(
   value: unknown,
