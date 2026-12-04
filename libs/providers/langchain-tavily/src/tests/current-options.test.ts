@@ -79,6 +79,93 @@ test("Search omitted options remain omitted", async () => {
   await new TavilySearch(fields).invoke({ query: "fixture" });
   expect(body()).toEqual({ query: "fixture" });
 });
+test.each<{
+  name: string;
+  options: Record<string, unknown>;
+  expected: Record<string, unknown>;
+}>([
+  {
+    name: "all three",
+    options: { maxAgeHours: 24, fetchTimeout: 7.5, cacheFallback: true },
+    expected: { max_age_hours: 24, fetch_timeout: 7.5, cache_fallback: true },
+  },
+  {
+    name: "always-live 0 and explicit false",
+    options: { maxAgeHours: 0, cacheFallback: false },
+    expected: { max_age_hours: 0, cache_fallback: false },
+  },
+  {
+    name: "never-live -1",
+    options: { maxAgeHours: -1 },
+    expected: { max_age_hours: -1 },
+  },
+  {
+    name: "the 720-hour maximum",
+    options: { maxAgeHours: 720 },
+    expected: { max_age_hours: 720 },
+  },
+  {
+    name: "null as not configured",
+    options: { maxAgeHours: null, fetchTimeout: null, cacheFallback: null },
+    expected: {},
+  },
+])(
+  "Search sends constructor freshness controls: $name",
+  async ({ options, expected }) => {
+    const body = capture();
+    await new TavilySearch({ ...fields, ...options }).invoke({
+      query: "fixture",
+    });
+    expect(body()).toEqual({ query: "fixture", ...expected });
+  }
+);
+test("Search freshness controls are constructor-only", async () => {
+  const body = capture();
+  const tool = new TavilySearch(fields);
+  for (const key of ["maxAgeHours", "fetchTimeout", "cacheFallback"]) {
+    expect(tool.schema.shape).not.toHaveProperty(key);
+  }
+  await tool.invoke({
+    type: "tool_call",
+    id: "call",
+    name: "tavily_search",
+    args: {
+      query: "fixture",
+      maxAgeHours: 0,
+      fetchTimeout: 30,
+      cacheFallback: true,
+      max_age_hours: 0,
+    },
+  });
+  expect(body()).toEqual({ query: "fixture" });
+});
+test.each<{ name: string; options: Record<string, unknown> }>([
+  { name: "maxAgeHours below -1", options: { maxAgeHours: -2 } },
+  { name: "maxAgeHours above 720", options: { maxAgeHours: 721 } },
+  { name: "maxAgeHours fraction", options: { maxAgeHours: 1.5 } },
+  { name: "maxAgeHours NaN", options: { maxAgeHours: Number.NaN } },
+  { name: "maxAgeHours string", options: { maxAgeHours: "24" } },
+  { name: "fetchTimeout zero", options: { fetchTimeout: 0 } },
+  { name: "fetchTimeout negative", options: { fetchTimeout: -1 } },
+  { name: "fetchTimeout NaN", options: { fetchTimeout: Number.NaN } },
+  {
+    name: "fetchTimeout Infinity",
+    options: { fetchTimeout: Number.POSITIVE_INFINITY },
+  },
+  { name: "fetchTimeout string", options: { fetchTimeout: "10" } },
+  { name: "cacheFallback string", options: { cacheFallback: "true" } },
+  { name: "cacheFallback number", options: { cacheFallback: 1 } },
+])(
+  "Search rejects an invalid freshness control at construction: $name",
+  ({ options }) => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    expect(() => new TavilySearch({ ...fields, ...options })).toThrow(
+      `TavilySearch ${Object.keys(options)[0]} must be`
+    );
+    expect(fetch).not.toHaveBeenCalled();
+  }
+);
 test("Search permits zero results with answer metadata", async () => {
   const result = {
     results: [],

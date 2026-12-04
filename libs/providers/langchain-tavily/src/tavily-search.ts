@@ -183,7 +183,83 @@ export type TavilySearchAPIRetrieverFields = ToolParams & {
    * @default false
    */
   autoParameters?: boolean;
+
+  /**
+   * The maximum age, in hours, of Tavily's cached copy of each result. Use `1`
+   * to `720` to only return a copy fetched within that many hours, `0` to
+   * always fetch the page live, or `-1` to never fetch live. Live fetching
+   * adds latency, and a result that cannot be refreshed is left out.
+   * This can only be set during tool instantiation, not at invocation time.
+   *
+   * Omitted by this wrapper unless configured; the API then serves cached
+   * copies and fetches pages live as needed.
+   */
+  maxAgeHours?: number;
+
+  /**
+   * The time budget, in seconds, for fetching pages live. Must be greater
+   * than 0; the API enforces the upper limit.
+   * This can only be set during tool instantiation, not at invocation time.
+   *
+   * Omitted by this wrapper unless configured; the API applies its default.
+   */
+  fetchTimeout?: number;
+
+  /**
+   * Whether to return the older cached copy of a page when a live fetch
+   * fails, instead of leaving that result out.
+   * This can only be set during tool instantiation, not at invocation time.
+   *
+   * @default false
+   */
+  cacheFallback?: boolean;
 };
+
+// The content-freshness options (maxAgeHours, fetchTimeout, cacheFallback)
+// never pass through the tool's input schema, so the helpers below validate
+// them when the tool is created. An invalid value then fails once, in the
+// caller's code, instead of as an API error on every search. `null` counts as
+// "not configured" and is left out of the request.
+
+function invalidOption(name: string, expected: string, value: unknown): Error {
+  const received = typeof value === "string" ? JSON.stringify(value) : value;
+  return new Error(
+    `TavilySearch ${name} must be ${expected}. Received: ${String(received)}`
+  );
+}
+
+function resolveMaxAgeHours(value: unknown): number | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (
+    typeof value !== "number" ||
+    !Number.isInteger(value) ||
+    value < -1 ||
+    value > 720
+  ) {
+    throw invalidOption(
+      "maxAgeHours",
+      "an integer from 0 to 720, or -1 to never fetch live",
+      value
+    );
+  }
+  return value;
+}
+
+function resolveFetchTimeout(value: unknown): number | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+    throw invalidOption("fetchTimeout", "a number of seconds above 0", value);
+  }
+  return value;
+}
+
+function resolveCacheFallback(value: unknown): boolean | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "boolean") {
+    throw invalidOption("cacheFallback", "a boolean", value);
+  }
+  return value;
+}
 
 function generateSuggestions(params: Record<string, unknown>): string[] {
   const suggestions: string[] = [];
@@ -421,6 +497,13 @@ export class TavilySearch extends StructuredTool<typeof inputSchema> {
   /** Filter adult content; supported with basic or advanced depth. */
   safeSearch?: boolean;
 
+  /** Maximum cached-copy age in hours: 1–720, 0 for always live, -1 for never live. Constructor-only. */
+  maxAgeHours?: number;
+  /** Live-fetch time budget in seconds. Constructor-only. */
+  fetchTimeout?: number;
+  /** Return the older cached copy when a live fetch fails. Constructor-only. */
+  cacheFallback?: boolean;
+
   handleToolError = true;
 
   apiWrapper: TavilySearchAPIWrapper;
@@ -480,6 +563,9 @@ export class TavilySearch extends StructuredTool<typeof inputSchema> {
     this.language = params.language;
     this.filterByLanguage = params.filterByLanguage;
     this.safeSearch = params.safeSearch;
+    this.maxAgeHours = resolveMaxAgeHours(params.maxAgeHours);
+    this.fetchTimeout = resolveFetchTimeout(params.fetchTimeout);
+    this.cacheFallback = resolveCacheFallback(params.cacheFallback);
   }
 
   async _call(
@@ -532,6 +618,11 @@ export class TavilySearch extends StructuredTool<typeof inputSchema> {
         language: this.language ?? input.language,
         filterByLanguage: this.filterByLanguage ?? input.filterByLanguage,
         safeSearch: this.safeSearch ?? input.safeSearch,
+        // Constructor-only: these trade latency for freshness, so they are
+        // application settings and a model cannot override them.
+        maxAgeHours: this.maxAgeHours,
+        fetchTimeout: this.fetchTimeout,
+        cacheFallback: this.cacheFallback,
       });
 
       if (

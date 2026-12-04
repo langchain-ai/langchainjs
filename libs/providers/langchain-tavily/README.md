@@ -52,7 +52,7 @@ const results = await tool.invoke({
 console.log(results);
 ```
 
-Search accepts `fast` and `ultra-fast` depths and optional date, language, domain-preference and safe-search controls. Constructor values take precedence over invocation values, including `false`. `safeSearch` requires `basic` or `advanced` depth; `includeDomainsMode` requires `includeDomains`, and `filterByLanguage` requires `language`. Date estimates can reflect publication or last update and can be later than original publication. These options are beta and can add latency; `filterByPublishedDate` applies to an active `timeRange`, `startDate` or `endDate` window. Omitted options are left to the API; `maxResults` remains constructor-only, including `0` for answer-only requests.
+Search accepts `fast` and `ultra-fast` depths and optional date, language, domain-preference and safe-search controls. Constructor values take precedence over invocation values, including `false`. `safeSearch` requires `basic` or `advanced` depth. `includeDomainsMode` requires `includeDomains`, and `filterByLanguage` requires `language`. Date estimates can reflect publication or last update and can be later than original publication. These options are beta and can add latency. `filterByPublishedDate` applies to an active `timeRange`, `startDate` or `endDate` window. Omitted options are left to the API. `maxResults` remains constructor-only, including `0` for answer-only requests.
 
 ```typescript
 const search = new TavilySearch({
@@ -61,6 +61,19 @@ const search = new TavilySearch({
   includeDomains: ["example.com"],
 });
 await search.invoke({ query: "release notes", startDate: "2026-01-01" });
+```
+
+Set `maxAgeHours` for pages that change often, such as prices, live scores or status pages. It is the maximum age, in hours, of Tavily's cached copy of each result. Use `1` to `720`, `0` to always fetch the page live, or `-1` to never fetch live. `fetchTimeout` sets the time budget, in seconds, for those live fetches. Live fetching adds latency.
+
+If a live fetch fails, Tavily leaves that result out, and a search can return fewer results than `maxResults`. To return the older cached copy instead, set `cacheFallback: true`. Set these three options in the constructor. A model cannot change them at invocation. If a value is invalid, the constructor throws an error.
+
+```typescript
+const freshSearch = new TavilySearch({
+  maxAgeHours: 6,
+  fetchTimeout: 10,
+  cacheFallback: true,
+});
+await freshSearch.invoke({ query: "iPhone 17 Pro price" });
 ```
 
 Tools keep their existing `{ error: string }` result on request failures, including the HTTP status and available API detail. Check for `error` before consuming results. Requests use `X-Client-Name: langchain-js` and `X-Client-Source: api` for attribution.
@@ -84,7 +97,7 @@ const results = await tool.invoke({
 console.log(results);
 ```
 
-Extract accepts `chunksPerSource` (1–5, with `query`) and an API `timeout` of 1–60 seconds. Crawl accepts `chunksPerSource` (1–5, with `instructions`); Crawl and Map accept an API `timeout` of 10–150 seconds. These are server processing limits, not local transport cancellation. Existing defaults and full API response metadata are preserved.
+Extract accepts `chunksPerSource` (1–5, with `query`) and an API `timeout` of 1–60 seconds. Crawl accepts `chunksPerSource` (1–5, with `instructions`). Crawl and Map accept an API `timeout` of 10–150 seconds. These are server processing limits, not local transport cancellation. Existing defaults and full API response metadata are preserved.
 
 ### TavilyResearch
 
