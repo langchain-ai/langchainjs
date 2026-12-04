@@ -95,7 +95,7 @@
       "vitest@4": ">=4.1.12 <5",
       "launch-editor": ">=2.14.2 <3",
       "follow-redirects": ">=1.16.1 <2",
-      "websocket-driver": ">=0.7.5",
+      "websocket-driver": ">=0.8.1",
       "defu": "^6.1.5",
       "axios": ">=0.30.3",
       "@tootallnate/once": ">=3.0.1",
