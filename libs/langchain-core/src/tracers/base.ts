@@ -17,7 +17,10 @@ import { getRuntimeEnvironment } from "../utils/env.js";
 
 export type RunType = string;
 
-/** Explicit terminal status a tracer sends besides success and error. */
+/**
+ * Explicit terminal status a tracer sends besides success and error.
+ * @internal
+ */
 export type RunEndStatus = "cancelled" | "interrupted";
 
 const RUN_STATUS_PROPERTY = "ls_run_status";
@@ -36,6 +39,7 @@ const MAX_CAUSE_DEPTH = 5;
  *
  * The `cause` chain is searched on purpose: provider SDKs wrap the abort
  * reason, and a wrapped deliberate cancel or interrupt is still one.
+ * @internal
  */
 export function getRunEndStatusFromError(
   error: unknown

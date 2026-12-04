@@ -6,6 +6,9 @@ import { RunnableLambda } from "../../runnables/index.js";
 import { awaitAllCallbacks } from "../../singletons/callbacks.js";
 import { ExpectedCancellation } from "../../errors/index.js";
 import { getRunEndStatusFromError } from "../base.js";
+import { BaseChatModel } from "../../language_models/chat_models.js";
+import { AIMessageChunk } from "../../messages/ai.js";
+import { ChatGenerationChunk, type ChatResult } from "../../outputs.js";
 
 const serialized: Serialized = {
   lc: 1,
@@ -171,5 +174,47 @@ describe("tracer run status", () => {
       },
     });
     expect(getRunEndStatusFromError(hostileCause)).toBeUndefined();
+  });
+});
+
+describe("streaming chat model abort", () => {
+  class AbortingChatModel extends BaseChatModel {
+    constructor(private readonly controller: AbortController) {
+      super({});
+    }
+
+    _llmType() {
+      return "aborting";
+    }
+
+    async _generate(): Promise<ChatResult> {
+      throw new Error("not used");
+    }
+
+    async *_streamResponseChunks(): AsyncGenerator<ChatGenerationChunk> {
+      yield new ChatGenerationChunk({
+        message: new AIMessageChunk("hi"),
+        text: "hi",
+      });
+      this.controller.abort(new ExpectedCancellation("user stop"));
+      yield new ChatGenerationChunk({
+        message: new AIMessageChunk("more"),
+        text: "more",
+      });
+    }
+  }
+
+  test("keeps the abort reason so the model run is cancelled", async () => {
+    const tracer = Object.assign(new FakeTracer(), {
+      lc_prefer_streaming: true,
+    });
+    const controller = new AbortController();
+    const model = new AbortingChatModel(controller);
+    await expect(
+      model.invoke("x", { callbacks: [tracer], signal: controller.signal })
+    ).rejects.toBeDefined();
+    await awaitAllCallbacks();
+    const run = tracer.runs[0];
+    expect(run.status).toBe("cancelled");
   });
 });

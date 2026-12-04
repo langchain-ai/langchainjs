@@ -249,8 +249,11 @@ export class ContextOverflowError extends ns.brand(
  * controller.abort(new ExpectedCancellation("user stopped the run"));
  * ```
  */
-export class ExpectedCancellation extends Error {
-  readonly name: string = "ExpectedCancellation";
+export class ExpectedCancellation extends ns.brand(
+  LangChainError,
+  "expected-cancellation"
+) {
+  readonly name = "ExpectedCancellation";
 }
 
 const DEFAULT_REFUSAL_MESSAGE = "Model refused to produce the requested output";
