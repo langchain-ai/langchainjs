@@ -1,5 +1,5 @@
 ---
-"@langchain/core": minor
+"@langchain/core": patch
 ---
 
 feat(core): trace deliberate cancels as `cancelled` and LangGraph interrupts as `interrupted`
