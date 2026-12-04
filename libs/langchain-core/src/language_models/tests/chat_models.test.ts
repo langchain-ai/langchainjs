@@ -21,6 +21,8 @@ import type { IterableReadableStream } from "../../utils/stream.js";
 import type { StreamEvent } from "../../tracers/event_stream.js";
 import type { LangSmithTracingClientInterface } from "langsmith";
 import { ModelAbortError } from "../../errors/index.js";
+import { InMemoryCache } from "../../caches/index.js";
+import { RunnableLambda } from "../../runnables/base.js";
 
 test("Test ChatModel accepts array shorthand for messages", async () => {
   const model = new FakeChatModel({});
@@ -1012,4 +1014,132 @@ test("Test ChatModel .stream() reports a failed chunk merge to handleLLMError", 
     }
   }).rejects.toThrow("already exists in the message chunk");
   expect(errors).toHaveLength(1);
+});
+
+test("Test ChatModel cache ignores runtime-only call options like signal and timeout", async () => {
+  const model = new FakeListChatModel({
+    responses: ["answer-1", "answer-2", "answer-3"],
+    cache: new InMemoryCache(),
+  });
+
+  const direct = await model.invoke("same prompt");
+  const withSignal = await model.invoke("same prompt", {
+    signal: new AbortController().signal,
+  });
+  const withTimeout = await model.invoke("same prompt", {
+    timeout: 10_000,
+  });
+  const withSignalAndTimeout = await model.invoke("same prompt", {
+    signal: new AbortController().signal,
+    timeout: 10_000,
+  });
+  const withMaxRetries = await model.invoke("same prompt", {
+    maxRetries: 0,
+  });
+  const withTracingOptions = await model.invoke("same prompt", {
+    tags: ["test-tag"],
+    metadata: { trace: true },
+    runName: "custom-run",
+    runId: "00000000-0000-0000-0000-000000000001",
+  });
+
+  expect(direct.content).toBe("answer-1");
+  expect(withSignal.content).toBe("answer-1");
+  expect(withTimeout.content).toBe("answer-1");
+  expect(withSignalAndTimeout.content).toBe("answer-1");
+  expect(withMaxRetries.content).toBe("answer-1");
+  expect(withTracingOptions.content).toBe("answer-1");
+});
+
+test("Test ChatModel cache hits when populated with signal/timeout and read without", async () => {
+  const modelWithSignalFirst = new FakeListChatModel({
+    responses: ["answer-1", "answer-2"],
+    cache: new InMemoryCache(),
+  });
+  const first = await modelWithSignalFirst.invoke("same prompt", {
+    signal: new AbortController().signal,
+  });
+  const second = await modelWithSignalFirst.invoke("same prompt");
+  expect(first.content).toBe("answer-1");
+  expect(second.content).toBe("answer-1");
+
+  const modelWithTimeoutFirst = new FakeListChatModel({
+    responses: ["answer-1", "answer-2"],
+    cache: new InMemoryCache(),
+  });
+  const chain = RunnableLambda.from((input: string) => input).pipe(
+    modelWithTimeoutFirst
+  );
+  const chained = await chain.invoke("same prompt", { timeout: 10_000 });
+  const direct = await modelWithTimeoutFirst.invoke("same prompt");
+  expect(chained.content).toBe("answer-1");
+  expect(direct.content).toBe("answer-1");
+});
+
+test("Test ChatModel cache key excludes runtime options while keeping model params and forwarding signal", async () => {
+  let receivedSignal: AbortSignal | undefined;
+  let calls = 0;
+
+  class SignalRecordingChatModel extends BaseChatModel {
+    _llmType() {
+      return "signal-recording";
+    }
+
+    async _generate(
+      _messages: BaseMessage[],
+      options: this["ParsedCallOptions"]
+    ): Promise<ChatResult> {
+      calls += 1;
+      receivedSignal = options.signal;
+      const text = options.stop?.length
+        ? `stopped:${options.stop.join(",")}:${calls}`
+        : `call:${calls}`;
+      return {
+        generations: [{ text, message: new AIMessage(text) }],
+      };
+    }
+  }
+
+  const model = new SignalRecordingChatModel({
+    cache: new InMemoryCache(),
+  });
+
+  const controller = new AbortController();
+  const baseKey = model._getSerializedCacheKeyParametersForCall({});
+  const keyWithRuntimeOptions = model._getSerializedCacheKeyParametersForCall({
+    signal: controller.signal,
+    timeout: 5_000,
+    promptIndex: 2,
+    maxRetries: 1,
+    callbacks: [],
+    tags: ["a"],
+    metadata: { k: "v" },
+    runName: "run",
+    runId: "id",
+    recursionLimit: 10,
+    maxConcurrency: 2,
+    configurable: { foo: "bar" },
+  });
+  const keyWithStop = model._getSerializedCacheKeyParametersForCall({
+    stop: ["END"],
+  });
+
+  expect(keyWithRuntimeOptions).toBe(baseKey);
+  expect(keyWithStop).not.toBe(baseKey);
+
+  // First call with signal misses cache and forwards signal to _generate
+  const res1 = await model.invoke("hello", { signal: controller.signal });
+  expect(res1.content).toBe("call:1");
+  expect(receivedSignal).toBe(controller.signal);
+  expect(calls).toBe(1);
+
+  // Second call without signal hits cache
+  const res2 = await model.invoke("hello");
+  expect(res2.content).toBe("call:1");
+  expect(calls).toBe(1);
+
+  // Call with different model parameter (stop) misses cache
+  const res3 = await model.invoke("hello", { stop: ["END"] });
+  expect(res3.content).toBe("stopped:END:2");
+  expect(calls).toBe(2);
 });
