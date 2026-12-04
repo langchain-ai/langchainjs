@@ -108,7 +108,7 @@ describe.each(operations)("$name HTTP contract", ({ invoke }) => {
     const headers = new Headers(init.headers);
     expect(headers.get("Authorization")).toBe("Bearer tvly-fixture-private");
     expect(headers.get("X-Client-Name")).toBe("langchain-js");
-    expect(headers.get("X-Client-Source")).toBe("api");
+    expect(headers.get("X-Client-Source")).toBe("tavily-js");
     if (init.body)
       expect(JSON.parse(String(init.body))).not.toHaveProperty(
         "client_source",

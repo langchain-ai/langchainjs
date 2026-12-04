@@ -3,6 +3,12 @@ import { tavilyHttpError } from "./http-utils.js";
 
 const TAVILY_BASE_URL = "https://api.tavily.com";
 
+/** Attribution headers sent with every Tavily request. */
+const TAVILY_CLIENT_HEADERS = {
+  "X-Client-Name": "langchain-js",
+  "X-Client-Source": "tavily-js",
+};
+
 /**
  * The parameters for the Tavily Search API.
  */
@@ -759,8 +765,7 @@ export class TavilySearchAPIWrapper extends BaseTavilyAPIWrapper {
     const headers = {
       Authorization: `Bearer ${this.tavilyApiKey}`,
       "Content-Type": "application/json",
-      "X-Client-Name": "langchain-js",
-      "X-Client-Source": "api",
+      ...TAVILY_CLIENT_HEADERS,
     };
 
     // Convert camelCase to snake_case for API compatibility
@@ -795,8 +800,7 @@ export class TavilyExtractAPIWrapper extends BaseTavilyAPIWrapper {
     const headers = {
       Authorization: `Bearer ${this.tavilyApiKey}`,
       "Content-Type": "application/json",
-      "X-Client-Name": "langchain-js",
-      "X-Client-Source": "api",
+      ...TAVILY_CLIENT_HEADERS,
     };
 
     const apiParams = this.convertCamelToSnakeCase(params);
@@ -828,8 +832,7 @@ export class TavilyCrawlAPIWrapper extends BaseTavilyAPIWrapper {
     const headers = {
       Authorization: `Bearer ${this.tavilyApiKey}`,
       "Content-Type": "application/json",
-      "X-Client-Name": "langchain-js",
-      "X-Client-Source": "api",
+      ...TAVILY_CLIENT_HEADERS,
     };
 
     const apiParams = this.convertCamelToSnakeCase(params);
@@ -861,8 +864,7 @@ export class TavilyMapAPIWrapper extends BaseTavilyAPIWrapper {
     const headers = {
       Authorization: `Bearer ${this.tavilyApiKey}`,
       "Content-Type": "application/json",
-      "X-Client-Name": "langchain-js",
-      "X-Client-Source": "api",
+      ...TAVILY_CLIENT_HEADERS,
     };
 
     const apiParams = this.convertCamelToSnakeCase(params);
@@ -898,8 +900,7 @@ export class TavilyResearchAPIWrapper extends BaseTavilyAPIWrapper {
     const headers = {
       Authorization: `Bearer ${this.tavilyApiKey}`,
       "Content-Type": "application/json",
-      "X-Client-Name": "langchain-js",
-      "X-Client-Source": "api",
+      ...TAVILY_CLIENT_HEADERS,
     };
 
     const apiParams = this.convertCamelToSnakeCase(params);
@@ -961,8 +962,7 @@ export class TavilyResearchAPIWrapper extends BaseTavilyAPIWrapper {
     const headers = {
       Authorization: `Bearer ${this.tavilyApiKey}`,
       "Content-Type": "application/json",
-      "X-Client-Name": "langchain-js",
-      "X-Client-Source": "api",
+      ...TAVILY_CLIENT_HEADERS,
     };
 
     const response = await fetch(`${this.apiBaseUrl}/research/${requestId}`, {
