@@ -1,6 +1,6 @@
 {
   "name": "@langchain/together-ai",
-  "version": "0.2.27",
+  "version": "0.2.28",
   "description": "Together AI integrations for LangChain.js",
   "author": "LangChain",
   "license": "MIT",

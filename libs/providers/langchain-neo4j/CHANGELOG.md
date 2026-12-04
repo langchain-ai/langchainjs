@@ -1,5 +1,12 @@
 # @langchain/neo4j
 
+## 0.1.36
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @langchain/classic@1.0.64
+
 ## 0.1.35
 
 ### Patch Changes

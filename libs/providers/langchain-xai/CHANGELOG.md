@@ -1,5 +1,12 @@
 # @langchain/xai
 
+## 1.5.9
+
+### Patch Changes
+
+- Updated dependencies [[`2a61272`](https://github.com/langchain-ai/langchainjs/commit/2a61272004476b21dfb7e087db58dc60b6b7db6c)]:
+  - @langchain/openai@1.8.7
+
 ## 1.5.8
 
 ### Patch Changes

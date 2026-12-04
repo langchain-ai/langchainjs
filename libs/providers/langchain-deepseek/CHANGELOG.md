@@ -1,5 +1,12 @@
 # @langchain/deepseek
 
+## 1.1.28
+
+### Patch Changes
+
+- Updated dependencies [[`2a61272`](https://github.com/langchain-ai/langchainjs/commit/2a61272004476b21dfb7e087db58dc60b6b7db6c)]:
+  - @langchain/openai@1.8.7
+
 ## 1.1.27
 
 ### Patch Changes
