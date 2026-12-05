@@ -228,3 +228,37 @@ test("nested object", async () => {
     `System: ${expectedResult}`
   );
 });
+
+test("with an inverted section, variables inside it are input variables", async () => {
+  const samplePrompt = "{{^isHidden}}Hey {{name}}{{/isHidden}}";
+
+  const prompt = ChatPromptTemplate.fromMessages([["system", samplePrompt]], {
+    templateFormat: "mustache",
+  });
+
+  expect(prompt.inputVariables).toEqual(["isHidden", "name"]);
+  expect(await prompt.format({ isHidden: false, name: "John" })).toBe(
+    "System: Hey John"
+  );
+  expect(await prompt.format({ isHidden: true, name: "John" })).toBe(
+    "System: "
+  );
+});
+
+test("with an inverted section, a message keeps the nested value", async () => {
+  const prompt = ChatPromptTemplate.fromMessages(
+    [
+      HumanMessagePromptTemplate.fromTemplate(
+        "{{^isHidden}}Hey {{name}}{{/isHidden}}",
+        { templateFormat: "mustache" }
+      ),
+    ],
+    { templateFormat: "mustache" }
+  );
+
+  const messages = await prompt.formatMessages({
+    isHidden: false,
+    name: "John",
+  });
+  expect(messages[0].content).toBe("Hey John");
+});
