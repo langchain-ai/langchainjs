@@ -20,7 +20,7 @@ type BlockKey = "text" | "reasoning" | `tool:${number}`;
 
 export async function* convertGoogleGeminiStream(
   source: AsyncIterable<GeminiStreamResponse>,
-  options: ConvertGoogleGeminiStreamOptions = {}
+  options: ConvertGoogleGeminiStreamOptions = {},
 ): AsyncGenerator<ChatModelStreamEvent> {
   const shouldStreamUsage = options.streamUsage ?? true;
   const blockAccumulators = new Map<
@@ -36,7 +36,7 @@ export async function* convertGoogleGeminiStream(
 
   const getOrCreateBlockIndex = (
     key: BlockKey,
-    initial: Record<string, unknown>
+    initial: Record<string, unknown>,
   ): { index: number; isNew: boolean } => {
     const existing = blockKeyToIndex.get(key);
     if (existing !== undefined) {
@@ -57,11 +57,15 @@ export async function* convertGoogleGeminiStream(
     const usageMetadata = response.usageMetadata ?? response.usage_metadata;
     if (shouldStreamUsage && usageMetadata) {
       const input = usageMetadata.promptTokenCount ?? 0;
-      const output = usageMetadata.candidatesTokenCount ?? 0;
+      const thoughts = usageMetadata.thoughtsTokenCount ?? 0;
+      const output = (usageMetadata.candidatesTokenCount ?? 0) + thoughts;
       usageSnapshot = {
         input_tokens: input,
         output_tokens: output,
         total_tokens: usageMetadata.totalTokenCount ?? input + output,
+        ...(typeof usageMetadata.thoughtsTokenCount === "number"
+          ? { output_token_details: { reasoning: thoughts } }
+          : {}),
       };
       yield { event: "usage" as const, usage: usageSnapshot };
     }
@@ -170,7 +174,7 @@ export async function* convertGoogleGeminiStream(
     event: "message-finish" as const,
     ...mapGeminiFinishReason(
       rawFinishReason,
-      [...blockKeyToIndex.keys()].some((key) => key.startsWith("tool:"))
+      [...blockKeyToIndex.keys()].some((key) => key.startsWith("tool:")),
     ),
     ...(usageSnapshot ? { usage: usageSnapshot } : {}),
     responseMetadata: { model_provider: "google" },
