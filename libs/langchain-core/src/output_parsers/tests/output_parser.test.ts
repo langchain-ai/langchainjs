@@ -83,3 +83,23 @@ for (const [Parser, input, output] of listTestCases) {
     await expect(parser.parse(input)).resolves.toEqual(output);
   });
 }
+
+const listStreamCases = [
+  [NumberedListOutputParser, "1. apple\n2. banana\n3. cherry"],
+  [MarkdownListOutputParser, "- apple\n- banana\n- cherry"],
+];
+
+for (const [Parser, input] of listStreamCases) {
+  test(`${Parser.name} keeps every item a chunk holds`, async () => {
+    // The buffer was cut at a running total of `match.index + match[0].length`, but
+    // `match.index` already counts from the start of the buffer, so the earlier matches
+    // were counted twice and the cut landed inside the item the buffer has to keep. A
+    // single chunk holding three items was released as two, the last one dropped.
+    async function* generator() {
+      yield input;
+    }
+    const parser = new Parser();
+    const chunks = await acc(parser.transform(generator(), {}));
+    expect(chunks).toEqual([["apple"], ["banana"], ["cherry"]]);
+  });
+}

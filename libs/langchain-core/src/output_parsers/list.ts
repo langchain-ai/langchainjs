@@ -42,7 +42,11 @@ export abstract class ListOutputParser extends BaseTransformOutputParser<
           // if there are multiple matches, yield all but the last one
           for (const match of matches.slice(0, -1)) {
             yield [match[1]];
-            doneIdx += (match.index ?? 0) + match[0].length;
+            // `match.index` counts from the start of the buffer on every iteration, so
+            // this is the cut for the latest match, not an amount to add to the last cut.
+            // Accumulating it re-counted the earlier matches and cut into the item the
+            // buffer has to keep: a chunk holding three items lost the third one.
+            doneIdx = (match.index ?? 0) + match[0].length;
           }
           // keep the last match in the buffer
           buffer = buffer.slice(doneIdx);
