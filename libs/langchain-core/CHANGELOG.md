@@ -1,5 +1,13 @@
 # @langchain/core
 
+## 1.5.2
+
+### Patch Changes
+
+- [#12423](https://github.com/langchain-ai/langchainjs/pull/12423) [`4cfc1d2`](https://github.com/langchain-ai/langchainjs/commit/4cfc1d268468844bfd28dc602a871cbf195ea66c) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - perf(core): merge a streamed chat response's chunks without copying the whole aggregate on every chunk, so a response with many parallel tool calls no longer blocks the event loop for time that grows with the square of their number
+
+- [#12408](https://github.com/langchain-ai/langchainjs/pull/12408) [`5b2cd03`](https://github.com/langchain-ai/langchainjs/commit/5b2cd030e4342586908f7ff5c4b737aa20c2c43c) Thanks [@mdrxy](https://github.com/mdrxy)! - fix(core): resolve content block translators for underscored provider names like `google_genai`, so messages written by LangChain Python translate correctly
+
 ## 1.5.1
 
 ### Patch Changes
