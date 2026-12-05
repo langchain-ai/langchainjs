@@ -1131,11 +1131,33 @@ describe("Google Mock", () => {
     },
   ];
 
+  const testReasoning4Effort: TestReasoning[] = [
+    {
+      model: "gemini-4-carbon",
+      reasoningEffort: "xhigh",
+      expectIncludeThoughts: true,
+      expectThinkingLevel: "HIGH",
+    },
+    {
+      model: "gemini-4-hydrogen",
+      reasoningEffort: "xhigh",
+      expectIncludeThoughts: true,
+      expectThinkingLevel: "XHIGH",
+    },
+    {
+      model: "gemini-4-neon",
+      reasoningEffort: "xhigh",
+      expectIncludeThoughts: true,
+      expectThinkingLevel: "XHIGH",
+    },
+  ];
+
   const testReasoning: TestReasoning[] = [
     ...testReasoning25Tokens,
     ...testReasoning3Tokens,
     ...testReasoning25Effort,
     ...testReasoning3Effort,
+    ...testReasoning4Effort,
   ];
 
   describe.each(testReasoning)(
@@ -1164,6 +1186,19 @@ describe("Google Mock", () => {
       });
     }
   );
+
+  test("omits thinkingBudget 0 for gemini-2.5-flash on the Gemini API", async () => {
+    const llm = newChatGoogle({
+      model: "gemini-2.5-flash",
+      responseFile: "gemini-chat-001.json",
+      maxReasoningTokens: 0,
+      platformType: "gai",
+    });
+    await llm.invoke("What is 1+1?");
+    expect(
+      recorder?.request?.body?.generationConfig?.thinkingConfig
+    ).toBeUndefined();
+  });
 
   describe("streaming usage_metadata", () => {
     test("each chunk carries delta usage_metadata that sums to correct totals", async () => {

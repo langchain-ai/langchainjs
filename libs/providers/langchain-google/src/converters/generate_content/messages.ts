@@ -21,12 +21,17 @@ import {
 } from "@langchain/core/messages";
 import { v4 as uuidv4 } from "@langchain/core/utils/uuid";
 import { Converter } from "@langchain/core/utils/format";
-import type { Gemini } from "../../chat_models/types.js";
+import type { Gemini, GooglePlatformType } from "../../chat_models/types.js";
 import { iife } from "../../utils/misc.js";
 import {
   InvalidInputError,
   ToolCallNotFoundError,
 } from "../../utils/errors.js";
+import {
+  mapGeminiFinishReason,
+  toFinishReasonMetadata,
+} from "../../utils/finish_reason.js";
+import { requiresThoughtSignatures } from "../shared/params.js";
 
 /**
  * Standard content block converter for Google Gemini API.
@@ -850,6 +855,10 @@ function convertLegacyContentMessageToGeminiContent(
   } else if (Array.isArray(message.content)) {
     // Array of content blocks (legacy format)
     for (const item of message.content) {
+      // Gemini has no input part for refusals.
+      if (typeof item === "object" && item?.type === "refusal") {
+        continue;
+      }
       const part = convertLegacyPartToGeminiPart(item);
       parts.push(part);
     }
@@ -972,6 +981,53 @@ export const convertMessagesToGeminiContents: Converter<
 
   return contents;
 };
+
+const SKIP_THOUGHT_SIGNATURE_VALIDATOR = "skip_thought_signature_validator";
+
+/**
+ * Adds Google's placeholder signature to unsigned function calls in the current
+ * turn, for models that reject them (e.g. history from older models or built by
+ * hand). Only the first call per model turn is patched, matching the Python port.
+ */
+export function addMissingThoughtSignatures(
+  contents: Gemini.Content[],
+  model?: string,
+  platform?: GooglePlatformType
+): Gemini.Content[] {
+  if (!requiresThoughtSignatures(model, platform)) {
+    return contents;
+  }
+  let turnStart = 0;
+  for (let i = contents.length - 1; i >= 0; i -= 1) {
+    const content = contents[i];
+    if (
+      content.role === "user" &&
+      !hasFunctionResponse(content) &&
+      content.parts?.some((part) => "text" in part || "inlineData" in part)
+    ) {
+      turnStart = i + 1;
+      break;
+    }
+  }
+  for (const content of contents.slice(turnStart)) {
+    if (content.role !== "model") {
+      continue;
+    }
+    const index =
+      content.parts?.findIndex((part) => "functionCall" in part) ?? -1;
+    const firstCall = content.parts?.[index] as
+      | Gemini.Part.FunctionCall
+      | undefined;
+    if (content.parts && firstCall && !firstCall.thoughtSignature) {
+      // Copy so we never write into a part the caller still owns.
+      content.parts[index] = {
+        ...firstCall,
+        thoughtSignature: SKIP_THOUGHT_SIGNATURE_VALIDATOR,
+      };
+    }
+  }
+  return contents;
+}
 
 /**
  * Returns true if any part of the given content is a functionResponse part
@@ -1332,6 +1388,9 @@ export const convertGeminiCandidateToAIMessage: Converter<
   const response_metadata: Record<string, unknown> = {
     model_provider: "google",
     finish_reason: candidate.finishReason,
+    ...toFinishReasonMetadata(
+      mapGeminiFinishReason(candidate.finishReason, toolCalls.length > 0)
+    ),
     safety_ratings: candidate.safetyRatings,
     citation_metadata: candidate.citationMetadata,
     grounding_metadata: candidate.groundingMetadata,
@@ -1419,7 +1478,9 @@ export const convertGeminiGenerateContentResponseToUsageMetadata: Converter<
 
   const input_token_details: InputTokenDetails = {};
   addModalityCounts(usageMetadata?.promptTokensDetails, input_token_details);
-  input_token_details.cache_read = usageMetadata?.cachedContentTokenCount ?? 0;
+  const cachedTokenCount = usageMetadata?.cachedContentTokenCount ?? 0;
+  input_token_details.cache_read =
+    cachedTokenCount > inputTokenCount ? 0 : cachedTokenCount;
 
   const output_token_details: OutputTokenDetails = {};
   addModalityCounts(
