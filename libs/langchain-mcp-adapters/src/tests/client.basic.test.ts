@@ -2685,4 +2685,83 @@ describe("protocol-specific server configuration", () => {
         })
     ).toThrow(ZodError);
   });
+
+  test("forwards server-level and per-call fetch and stdio maxBufferSize", async () => {
+    const serverFetch = vi.fn<typeof fetch>();
+    const overrideFetch = vi.fn<typeof fetch>();
+
+    const adapter = new MCPAdapter({
+      servers: {
+        remote: {
+          url: "https://example.com/mcp",
+          fetch: serverFetch,
+        },
+        legacySse: {
+          mode: "legacy",
+          transport: "sse",
+          url: "https://example.com/sse",
+          fetch: serverFetch,
+        },
+        local: {
+          command: "node",
+          args: ["server.js"],
+          maxBufferSize: 2048,
+        },
+      },
+    });
+
+    await adapter.listTools();
+
+    expect(StreamableHTTPClientTransport).toHaveBeenCalledWith(
+      new URL("https://example.com/mcp"),
+      expect.objectContaining({ fetch: serverFetch })
+    );
+    expect(SSEClientTransport).toHaveBeenCalledWith(
+      new URL("https://example.com/sse"),
+      expect.objectContaining({ fetch: serverFetch })
+    );
+    expect(StdioClientTransport).toHaveBeenCalledWith(
+      expect.objectContaining({ command: "node", maxBufferSize: 2048 })
+    );
+
+    const serverClient = await adapter.getClient("remote");
+    const overrideClient = await adapter.getClient("remote", {
+      fetch: overrideFetch,
+    });
+    expect(overrideClient).toBeDefined();
+    expect(overrideClient).not.toBe(serverClient);
+    expect(StreamableHTTPClientTransport).toHaveBeenLastCalledWith(
+      new URL("https://example.com/mcp"),
+      expect.objectContaining({ fetch: overrideFetch })
+    );
+
+    await adapter.close();
+  });
+
+  test("validates fetch and maxBufferSize schema constraints", () => {
+    expect(
+      () =>
+        new MCPAdapter({
+          servers: {
+            remote: {
+              url: "https://example.com/mcp",
+              fetch: "not-a-function" as never,
+            },
+          },
+        })
+    ).toThrow(ZodError);
+
+    expect(
+      () =>
+        new MCPAdapter({
+          servers: {
+            local: {
+              command: "node",
+              args: ["server.js"],
+              maxBufferSize: 0,
+            },
+          },
+        })
+    ).toThrow(ZodError);
+  });
 });
