@@ -93,9 +93,22 @@ export async function* convertBedrockConverseStream(
       } else if (delta.reasoningContent) {
         const text = delta.reasoningContent.text;
         const signature = delta.reasoningContent.signature;
-        if (typeof text === "string" || typeof signature === "string") {
+        const redactedContent = delta.reasoningContent.redactedContent;
+        if (
+          typeof text === "string" ||
+          typeof signature === "string" ||
+          redactedContent
+        ) {
           if (!blockAccumulators.has(index)) {
-            const initial = { type: "reasoning" as const, reasoning: "" };
+            const initial =
+              redactedContent &&
+              typeof text !== "string" &&
+              typeof signature !== "string"
+                ? {
+                    type: "reasoning_content" as const,
+                    redactedContent: "",
+                  }
+                : { type: "reasoning" as const, reasoning: "" };
             blockAccumulators.set(index, { ...initial });
             yield {
               event: "content-block-start" as const,
@@ -119,6 +132,23 @@ export async function* convertBedrockConverseStream(
               delta: {
                 type: "block-delta" as const,
                 fields: { type: "reasoning", signature: acc.signature },
+              },
+            };
+          } else if (redactedContent) {
+            const previous = Buffer.from(acc.redactedContent ?? "", "base64");
+            acc.redactedContent = Buffer.concat([
+              previous,
+              Buffer.from(redactedContent),
+            ]).toString("base64");
+            yield {
+              event: "content-block-delta" as const,
+              index,
+              delta: {
+                type: "block-delta" as const,
+                fields: {
+                  type: "reasoning_content",
+                  redactedContent: acc.redactedContent,
+                },
               },
             };
           }
