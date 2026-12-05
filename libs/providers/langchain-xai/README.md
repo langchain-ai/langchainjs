@@ -12,7 +12,8 @@ npm install @langchain/xai @langchain/core
 
 This package adds support for xAI chat model inference.
 
-Set the necessary environment variable (or pass it in via the constructor):
+Set the necessary environment variable (or pass it in via the constructor).
+`GROK_API_KEY` is read when `XAI_API_KEY` is not set:
 
 ```bash
 export XAI_API_KEY=
@@ -29,7 +30,70 @@ const model = new ChatXAI({
 const message = new HumanMessage("What color is the sky?");
 
 const res = await model.invoke([message]);
+console.log(res.text);
 ```
+
+`ChatGrok` is an alias of `ChatXAI`, with `ChatGrokInput` and
+`ChatGrokCallOptions` as aliases of its types. With `initChatModel`, the `xai`
+and `grok` provider names both load this class:
+
+```typescript
+import { ChatGrok } from "@langchain/xai";
+import { initChatModel } from "langchain";
+
+const grok = new ChatGrok({ model: "grok-4.5" });
+
+// "xai:grok-4.5" selects the same class
+const model = await initChatModel("grok:grok-4.5");
+```
+
+## Responses API (default)
+
+`ChatXAI` calls the xAI Responses API (`/v1/responses`) by default. Invoking,
+streaming, tool calling, structured output, reasoning effort and server-side
+tools all go through it.
+
+```typescript
+import { ChatXAI, tools } from "@langchain/xai";
+
+const model = new ChatXAI({
+  model: "grok-4.5",
+  reasoning: { effort: "low" },
+});
+
+// Reasoning effort can also be set per call
+const res = await model.invoke("What color is the sky?", {
+  reasoningEffort: "high",
+});
+console.log(res.text);
+
+// Server-side tools run on xAI's side
+const modelWithSearch = model.bindTools([tools.xaiWebSearch()]);
+```
+
+On the Responses API `content` is a list of content blocks rather than a
+string. Read the reply text from `.text`.
+
+## Chat Completions (deprecated)
+
+Earlier versions of `ChatXAI` called the Chat Completions API
+(`/v1/chat/completions`). That path is deprecated and will be removed in a
+future release. Until then you can opt out of the Responses API per model:
+
+```typescript
+import { ChatXAI } from "@langchain/xai";
+
+const model = new ChatXAI({
+  model: "grok-4.5",
+  useResponsesApi: false, // deprecated
+});
+```
+
+`useResponsesApi: false` logs a deprecation warning once per process. `stop`
+sequences are only sent on the Chat Completions API.
+
+`ChatXAIResponses` is unchanged and keeps working for existing code. New code
+should use `ChatXAI`.
 
 ## Server Tool Calling (Live Search)
 

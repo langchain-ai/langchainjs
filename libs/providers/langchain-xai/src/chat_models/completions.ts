@@ -1,3 +1,4 @@
+import { CallbackManagerForLLMRun } from "@langchain/core/callbacks/manager";
 import { BaseLanguageModelInput } from "@langchain/core/language_models/base";
 import {
   BaseChatModelCallOptions,
@@ -9,15 +10,24 @@ import {
   isLangChainTool,
   convertToOpenAITool,
 } from "@langchain/core/utils/function_calling";
+import type { ChatModelStreamEvent } from "@langchain/core/language_models/event";
 import { ModelProfile } from "@langchain/core/language_models/profile";
 import { Serialized } from "@langchain/core/load/serializable";
-import { AIMessageChunk, type UsageMetadata } from "@langchain/core/messages";
+import {
+  AIMessageChunk,
+  type BaseMessage,
+  type UsageMetadata,
+} from "@langchain/core/messages";
+import { ChatGenerationChunk, type ChatResult } from "@langchain/core/outputs";
 import { Runnable } from "@langchain/core/runnables";
 import { getEnvironmentVariable } from "@langchain/core/utils/env";
 import {
+  type BaseChatOpenAICallOptions,
+  type BaseChatOpenAIFields,
   type OpenAICoreRequestOptions,
   type OpenAIClient,
   ChatOpenAICompletions,
+  ChatOpenAIResponses,
 } from "@langchain/openai";
 import {
   buildSearchParametersPayload,
@@ -31,6 +41,7 @@ import {
   XAI_LIVE_SEARCH_TOOL_TYPE,
   XAILiveSearchTool,
 } from "../tools/live_search.js";
+import { warnChatCompletionsDeprecated } from "../utils/deprecation.js";
 
 export type OpenAIToolChoice =
   | OpenAIClient.ChatCompletionToolChoiceOption
@@ -127,7 +138,10 @@ export function isXAIBuiltInTool(
   );
 }
 
-export interface ChatXAICallOptions extends BaseChatModelCallOptions {
+export interface ChatXAICallOptions
+  extends
+    BaseChatModelCallOptions,
+    Pick<BaseChatOpenAICallOptions, "reasoning" | "reasoningEffort"> {
   headers?: Record<string, string>;
   /**
    * A list of tools the model may call.
@@ -163,12 +177,24 @@ export interface ChatXAICallOptions extends BaseChatModelCallOptions {
   searchParameters?: XAISearchParameters;
 }
 
-export interface ChatXAIInput extends BaseChatModelParams {
+export interface ChatXAIInput
+  extends BaseChatModelParams, Pick<BaseChatOpenAIFields, "reasoning"> {
   /**
-   * The xAI API key to use for requests.
+   * The xAI API key to use for requests. When it is not set, the
+   * `XAI_API_KEY` environment variable is used, then `GROK_API_KEY`.
    * @default process.env.XAI_API_KEY
    */
   apiKey?: string;
+  /**
+   * Which xAI API `ChatXAI` calls. The default, `true`, is the Responses API
+   * (`/v1/responses`).
+   *
+   * @deprecated Only set this to opt out. `false` sends requests to the Chat
+   * Completions API (`/v1/chat/completions`), which is deprecated in this
+   * package and will be removed in a future release.
+   * @default true
+   */
+  useResponsesApi?: boolean;
   /**
    * The name of the model to use.
    * @default "grok-3-fast"
@@ -224,12 +250,91 @@ export interface ChatXAIInput extends BaseChatModelParams {
 }
 
 /**
+ * Call options for {@link ChatGrok}. Alias of {@link ChatXAICallOptions}.
+ */
+export type ChatGrokCallOptions = ChatXAICallOptions;
+
+/**
+ * Constructor fields for {@link ChatGrok}. Alias of {@link ChatXAIInput}.
+ */
+export type ChatGrokInput = ChatXAIInput;
+
+type ChatXAIResponsesApiInvocationParams = ReturnType<
+  ChatOpenAIResponses["invocationParams"]
+> & {
+  search_parameters?: XAISearchParametersPayload;
+};
+
+class ChatXAIResponsesApi extends ChatOpenAIResponses<ChatXAICallOptions> {
+  searchParameters?: XAISearchParameters;
+
+  constructor(
+    fields: BaseChatOpenAIFields & Pick<ChatXAIInput, "searchParameters">
+  ) {
+    super(fields);
+    this.searchParameters = fields.searchParameters;
+  }
+
+  protected override _getReasoningParams(
+    options?: this["ParsedCallOptions"]
+  ): OpenAIClient.Reasoning | undefined {
+    const reasoning = { ...this.reasoning, ...options?.reasoning };
+    if (
+      options?.reasoningEffort !== undefined &&
+      reasoning.effort === undefined
+    ) {
+      reasoning.effort = options.reasoningEffort;
+    }
+    return Object.keys(reasoning).length > 0 ? reasoning : undefined;
+  }
+
+  override invocationParams(
+    options?: this["ParsedCallOptions"]
+  ): ChatXAIResponsesApiInvocationParams {
+    const liveSearchTool = options?.tools?.find(isXAIBuiltInTool) as
+      | XAILiveSearchTool
+      | undefined;
+
+    const params: ChatXAIResponsesApiInvocationParams = super.invocationParams(
+      liveSearchTool
+        ? {
+            ...options,
+            tools: filterXAIBuiltInTools({
+              tools: options?.tools,
+              excludedTypes: [XAI_LIVE_SEARCH_TOOL_TYPE],
+            }),
+          }
+        : options
+    );
+
+    const mergedSearchParams = mergeSearchParams(
+      this.searchParameters,
+      options?.searchParameters,
+      liveSearchTool
+    );
+
+    if (mergedSearchParams) {
+      params.search_parameters =
+        buildSearchParametersPayload(mergedSearchParams);
+    }
+
+    return params;
+  }
+
+  protected override get streamEventProvider(): string {
+    return "xai";
+  }
+}
+
+/**
  * xAI chat model integration.
  *
- * The xAI API is compatible to the OpenAI API with some limitations.
+ * `ChatXAI` calls the xAI Responses API (`/v1/responses`) by default.
+ * `ChatGrok` is an alias of this class.
  *
  * Setup:
  * Install `@langchain/xai` and set an environment variable named `XAI_API_KEY`.
+ * `GROK_API_KEY` is read when `XAI_API_KEY` is not set.
  *
  * ```bash
  * npm install @langchain/xai
@@ -246,7 +351,7 @@ export interface ChatXAIInput extends BaseChatModelParams {
  * ```typescript
  * // When calling `.withConfig`, call options should be passed via the first argument
  * const llmWithArgsBound = llm.withConfig({
- *   stop: ["\n"],
+ *   reasoningEffort: "low",
  *   tools: [...],
  * });
  *
@@ -259,6 +364,24 @@ export interface ChatXAIInput extends BaseChatModelParams {
  * );
  * ```
  *
+ * ## Chat Completions (deprecated)
+ *
+ * Earlier versions of `ChatXAI` called the Chat Completions API
+ * (`/v1/chat/completions`). That path is deprecated and will be removed in a
+ * future release. Until then, `useResponsesApi: false` keeps a model on it and
+ * logs a deprecation warning once per process:
+ *
+ * ```typescript
+ * const legacyLlm = new ChatXAI({
+ *   model: "grok-4.5",
+ *   useResponsesApi: false,
+ * });
+ * ```
+ *
+ * The two APIs return different message shapes. On the Responses API
+ * `content` is a list of content blocks, so read the reply text from `.text`.
+ * `stop` sequences are only sent on the Chat Completions API.
+ *
  * ## Examples
  *
  * <details open>
@@ -268,7 +391,7 @@ export interface ChatXAIInput extends BaseChatModelParams {
  * import { ChatXAI } from '@langchain/xai';
  *
  * const llm = new ChatXAI({
- *   model: "grok-3-fast",
+ *   model: "grok-4.5",
  *   temperature: 0,
  *   // other params...
  * });
@@ -285,24 +408,11 @@ export interface ChatXAIInput extends BaseChatModelParams {
  *
  * // Models also accept a list of chat messages or a formatted prompt
  * const result = await llm.invoke(input);
- * console.log(result);
+ * console.log(result.text);
  * ```
  *
  * ```txt
- * AIMessage {
- *   "content": "The French translation of \"I love programming\" is \"J'aime programmer\". In this sentence, \"J'aime\" is the first person singular conjugation of the French verb \"aimer\" which means \"to love\", and \"programmer\" is the French infinitive for \"to program\". I hope this helps! Let me know if you have any other questions.",
- *   "additional_kwargs": {},
- *   "response_metadata": {
- *     "tokenUsage": {
- *       "completionTokens": 82,
- *       "promptTokens": 20,
- *       "totalTokens": 102
- *     },
- *     "finish_reason": "stop"
- *   },
- *   "tool_calls": [],
- *   "invalid_tool_calls": []
- * }
+ * J'adore la programmation.
  * ```
  * </details>
  *
@@ -313,112 +423,16 @@ export interface ChatXAIInput extends BaseChatModelParams {
  *
  * ```typescript
  * for await (const chunk of await llm.stream(input)) {
- *   console.log(chunk);
+ *   console.log(chunk.text);
  * }
  * ```
  *
  * ```txt
- * AIMessageChunk {
- *   "content": "",
- *   "additional_kwargs": {},
- *   "response_metadata": {
- *     "finishReason": null
- *   },
- *   "tool_calls": [],
- *   "tool_call_chunks": [],
- *   "invalid_tool_calls": []
- * }
- * AIMessageChunk {
- *   "content": "The",
- *   "additional_kwargs": {},
- *   "response_metadata": {
- *     "finishReason": null
- *   },
- *   "tool_calls": [],
- *   "tool_call_chunks": [],
- *   "invalid_tool_calls": []
- * }
- * AIMessageChunk {
- *   "content": " French",
- *   "additional_kwargs": {},
- *   "response_metadata": {
- *     "finishReason": null
- *   },
- *   "tool_calls": [],
- *   "tool_call_chunks": [],
- *   "invalid_tool_calls": []
- * }
- * AIMessageChunk {
- *   "content": " translation",
- *   "additional_kwargs": {},
- *   "response_metadata": {
- *     "finishReason": null
- *   },
- *   "tool_calls": [],
- *   "tool_call_chunks": [],
- *   "invalid_tool_calls": []
- * }
- * AIMessageChunk {
- *   "content": " of",
- *   "additional_kwargs": {},
- *   "response_metadata": {
- *     "finishReason": null
- *   },
- *   "tool_calls": [],
- *   "tool_call_chunks": [],
- *   "invalid_tool_calls": []
- * }
- * AIMessageChunk {
- *   "content": " \"",
- *   "additional_kwargs": {},
- *   "response_metadata": {
- *     "finishReason": null
- *   },
- *   "tool_calls": [],
- *   "tool_call_chunks": [],
- *   "invalid_tool_calls": []
- * }
- * AIMessageChunk {
- *   "content": "I",
- *   "additional_kwargs": {},
- *   "response_metadata": {
- *     "finishReason": null
- *   },
- *   "tool_calls": [],
- *   "tool_call_chunks": [],
- *   "invalid_tool_calls": []
- * }
- * AIMessageChunk {
- *   "content": " love",
- *   "additional_kwargs": {},
- *   "response_metadata": {
- *     "finishReason": null
- *   },
- *   "tool_calls": [],
- *   "tool_call_chunks": [],
- *   "invalid_tool_calls": []
- * }
- * ...
- * AIMessageChunk {
- *   "content": ".",
- *   "additional_kwargs": {},
- *   "response_metadata": {
- *     "finishReason": null
- *   },
- *   "tool_calls": [],
- *   "tool_call_chunks": [],
- *   "invalid_tool_calls": []
- * }
- * AIMessageChunk {
- *   "content": "",
- *   "additional_kwargs": {},
- *   "response_metadata": {
- *     "finishReason": "stop"
- *   },
- *   "tool_calls": [],
- *   "tool_call_chunks": [],
- *   "invalid_tool_calls": []
- * }
+ * J
+ * 'adore
+ *  la
+ *  programmation
+ * .
  * ```
  * </details>
  *
@@ -436,20 +450,27 @@ export interface ChatXAIInput extends BaseChatModelParams {
  * for await (const chunk of stream) {
  *   full = !full ? chunk : concat(full, chunk);
  * }
- * console.log(full);
+ * console.log(full?.text);
  * ```
  *
  * ```txt
- * AIMessageChunk {
- *   "content": "The French translation of \"I love programming\" is \"J'aime programmer\". In this sentence, \"J'aime\" is the first person singular conjugation of the French verb \"aimer\" which means \"to love\", and \"programmer\" is the French infinitive for \"to program\". I hope this helps! Let me know if you have any other questions.",
- *   "additional_kwargs": {},
- *   "response_metadata": {
- *     "finishReason": "stop"
- *   },
- *   "tool_calls": [],
- *   "tool_call_chunks": [],
- *   "invalid_tool_calls": []
- * }
+ * J'adore la programmation.
+ * ```
+ * </details>
+ *
+ * <br />
+ *
+ * <details>
+ * <summary><strong>Reasoning effort</strong></summary>
+ *
+ * ```typescript
+ * const reasoningLlm = new ChatXAI({
+ *   model: "grok-4.5",
+ *   reasoning: { effort: "low" },
+ * });
+ *
+ * // Or per call
+ * await llm.invoke(input, { reasoningEffort: "high" });
  * ```
  * </details>
  *
@@ -462,7 +483,7 @@ export interface ChatXAIInput extends BaseChatModelParams {
  * import { z } from 'zod';
  *
  * const llmForToolCalling = new ChatXAI({
- *   model: "grok-3-fast",
+ *   model: "grok-4.5",
  *   temperature: 0,
  *   // other params...
  * });
@@ -550,51 +571,19 @@ export interface ChatXAIInput extends BaseChatModelParams {
  * <br />
  *
  * <details>
- * <summary><strong>Server Tool Calling (Live Search)</strong></summary>
+ * <summary><strong>Server Tool Calling (Web Search)</strong></summary>
  *
  * xAI supports server-side tools that are executed by the API rather than
- * requiring client-side execution. The `live_search` tool enables the model
- * to search the web for real-time information.
+ * requiring client-side execution.
  *
  * ```typescript
- * // Method 1: Using the built-in live_search tool
- * const llm = new ChatXAI({
- *   model: "grok-3-fast",
- *   temperature: 0,
- * });
+ * import { ChatXAI, tools } from '@langchain/xai';
  *
- * const llmWithSearch = llm.bindTools([{ type: "live_search" }]);
+ * const llmWithSearch = new ChatXAI({ model: "grok-4.5" }).bindTools([
+ *   tools.xaiWebSearch(),
+ * ]);
  * const result = await llmWithSearch.invoke("What happened in tech news today?");
- * console.log(result.content);
- * // The model will search the web and include real-time information in its response
- * ```
- *
- * ```typescript
- * // Method 2: Using searchParameters for more control
- * const llm = new ChatXAI({
- *   model: "grok-3-fast",
- *   searchParameters: {
- *     mode: "auto", // "auto" | "on" | "off"
- *     max_search_results: 5,
- *     from_date: "2024-01-01", // ISO date string
- *     return_citations: true,
- *   }
- * });
- *
- * const result = await llm.invoke("What are the latest AI developments?");
- * ```
- *
- * ```typescript
- * // Method 3: Override search parameters per request
- * const result = await llm.invoke("Find recent news about SpaceX", {
- *   searchParameters: {
- *     mode: "on",
- *     max_search_results: 10,
- *     sources: [
- *       { type: "web", allowed_websites: ["spacex.com", "nasa.gov"] },
- *     ],
- *   }
- * });
+ * console.log(result.text);
  * ```
  * </details>
  *
@@ -620,6 +609,18 @@ export class ChatXAI extends ChatOpenAICompletions<ChatXAICallOptions> {
   lc_namespace = ["langchain", "chat_models", "xai"];
 
   /**
+   * Whether requests go to the Responses API (`/v1/responses`). `false`
+   * selects the deprecated Chat Completions API (`/v1/chat/completions`).
+   */
+  useResponsesApi = true;
+
+  protected responses: ChatOpenAIResponses<ChatXAICallOptions>;
+
+  get lc_serializable_keys(): string[] {
+    return [...super.lc_serializable_keys, "useResponsesApi"];
+  }
+
+  /**
    * Default search parameters for the Live Search API.
    */
   searchParameters?: XAISearchParameters;
@@ -634,25 +635,36 @@ export class ChatXAI extends ChatOpenAICompletions<ChatXAICallOptions> {
       typeof modelOrFields === "string"
         ? { ...(fieldsArg ?? {}), model: modelOrFields }
         : (modelOrFields ?? {});
-    const apiKey = fields?.apiKey || getEnvironmentVariable("XAI_API_KEY");
+    const apiKey =
+      fields?.apiKey ||
+      getEnvironmentVariable("XAI_API_KEY") ||
+      getEnvironmentVariable("GROK_API_KEY");
     if (!apiKey) {
       throw new Error(
-        `xAI API key not found. Please set the XAI_API_KEY environment variable or provide the key into "apiKey" field.`
+        `xAI API key not found. Please set the XAI_API_KEY or GROK_API_KEY environment variable or provide the key into "apiKey" field.`
       );
     }
 
-    super({
+    const params = {
       ...fields,
       model: fields?.model || "grok-3-fast",
       apiKey,
       configuration: {
         baseURL: fields?.baseURL ?? "https://api.x.ai/v1",
       },
-    });
+    };
+
+    super(params);
 
     this._addVersion("@langchain/xai", __PKG_VERSION__);
 
     this.searchParameters = fields?.searchParameters;
+
+    this.useResponsesApi = fields?.useResponsesApi ?? true;
+    this.responses = new ChatXAIResponsesApi(params);
+    if (!this.useResponsesApi) {
+      warnChatCompletionsDeprecated();
+    }
   }
 
   toJSON(): Serialized {
@@ -737,6 +749,12 @@ export class ChatXAI extends ChatOpenAICompletions<ChatXAICallOptions> {
     options?: this["ParsedCallOptions"],
     extra?: { streaming?: boolean }
   ): ChatXAICompletionsInvocationParams {
+    if (this.useResponsesApi) {
+      return this.responses.invocationParams(
+        options
+      ) as unknown as ChatXAICompletionsInvocationParams;
+    }
+
     const baseParams = super.invocationParams(options, extra);
 
     // Cast to xAI-specific params type
@@ -761,6 +779,49 @@ export class ChatXAI extends ChatOpenAICompletions<ChatXAICallOptions> {
     }
 
     return params;
+  }
+
+  override async _generate(
+    messages: BaseMessage[],
+    options: this["ParsedCallOptions"],
+    runManager?: CallbackManagerForLLMRun
+  ): Promise<ChatResult> {
+    if (this.useResponsesApi) {
+      return this.responses._generate(messages, options, runManager);
+    }
+    return super._generate(messages, options, runManager);
+  }
+
+  override async *_streamResponseChunks(
+    messages: BaseMessage[],
+    options: this["ParsedCallOptions"],
+    runManager?: CallbackManagerForLLMRun
+  ): AsyncGenerator<ChatGenerationChunk> {
+    if (this.useResponsesApi) {
+      yield* this.responses._streamResponseChunks(
+        messages,
+        options,
+        runManager
+      );
+      return;
+    }
+    yield* super._streamResponseChunks(messages, options, runManager);
+  }
+
+  override async *_streamChatModelEvents(
+    messages: BaseMessage[],
+    options: this["ParsedCallOptions"],
+    runManager?: CallbackManagerForLLMRun
+  ): AsyncGenerator<ChatModelStreamEvent> {
+    if (this.useResponsesApi) {
+      yield* this.responses._streamChatModelEvents(
+        messages,
+        options,
+        runManager
+      );
+      return;
+    }
+    yield* super._streamChatModelEvents(messages, options, runManager);
   }
 
   async completionWithRetry(
@@ -881,3 +942,13 @@ export class ChatXAI extends ChatOpenAICompletions<ChatXAICallOptions> {
     return "xai";
   }
 }
+
+/**
+ * Alias of {@link ChatXAI}.
+ */
+export const ChatGrok = ChatXAI;
+
+/**
+ * Alias of {@link ChatXAI}.
+ */
+export type ChatGrok = ChatXAI;

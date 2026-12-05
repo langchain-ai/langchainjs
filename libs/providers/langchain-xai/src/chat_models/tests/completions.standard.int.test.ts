@@ -17,6 +17,7 @@ class ChatXAIStandardIntegrationTests extends ChatModelIntegrationTests<
       chatModelHasToolCalling: true,
       chatModelHasStructuredOutput: true,
       constructorArgs: {
+        useResponsesApi: false,
         maxRetries: 1,
         temperature: 0,
       },
