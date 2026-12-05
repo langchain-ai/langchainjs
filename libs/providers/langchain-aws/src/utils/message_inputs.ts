@@ -589,7 +589,7 @@ function convertAIMessageToConverseMessage(msg: AIMessage): Bedrock.Message {
     content: [],
   };
 
-  if (typeof msg.content === "string" && msg.content !== "") {
+  if (typeof msg.content === "string" && msg.content.trim() !== "") {
     assistantMsg.content?.push({
       text: msg.content,
     });
@@ -771,6 +771,16 @@ export function convertToConverseMessages(messages: BaseMessage[]): {
       } else {
         throw new Error(`Unsupported message type: ${msg.type}`);
       }
+    })
+    .filter((msg) => {
+      if (msg.role !== "assistant") {
+        return true;
+      }
+      const content = msg.content ?? [];
+      const hasToolBlock = content.some(
+        (block) => "toolUse" in block || "toolResult" in block
+      );
+      return hasToolBlock || content.length > 0;
     });
 
   // Combine consecutive user tool result messages into a single message
