@@ -10,6 +10,7 @@ import {
 import type {
   AuthProvider,
   ClientOptions,
+  FetchLike,
   OAuthClientProvider,
   StreamableHTTPClientTransportOptions,
   StreamableHTTPReconnectionOptions,
@@ -35,6 +36,7 @@ export interface TransportOptions {
   serverName: string;
   headers?: Record<string, string>;
   authProvider?: AuthProvider | OAuthClientProvider;
+  fetch?: FetchLike;
 }
 
 type ClientKeyObject = Omit<TransportOptions, "headers"> & {
@@ -74,7 +76,8 @@ export class ConnectionManager {
       (key) =>
         key.serverName === options.serverName &&
         key.headers === headers &&
-        key.authProvider === options.authProvider
+        key.authProvider === options.authProvider &&
+        key.fetch === options.fetch
     );
 
     if (existing) return existing;
@@ -83,6 +86,7 @@ export class ConnectionManager {
       serverName: options.serverName,
       headers,
       authProvider: options.authProvider,
+      fetch: options.fetch,
     };
 
     this.#identities.push(key);
@@ -121,6 +125,7 @@ export class ConnectionManager {
             serverName,
             headers: options.headers,
             authProvider: options.authProvider,
+            fetch: options.fetch,
           }
     );
 
@@ -248,6 +253,7 @@ export class ConnectionManager {
                   serverName,
                   headers: options.headers,
                   authProvider: options.authProvider,
+                  fetch: options.fetch,
                 }
           );
 
@@ -484,11 +490,12 @@ export class ConnectionManager {
   async #createStreamableHTTPTransport(
     args: ResolvedStreamableHTTPConnection
   ): Promise<StreamableHTTPClientTransport> {
-    const { url, headers, reconnect, authProvider } = args;
+    const { url, headers, reconnect, authProvider, fetch: customFetch } = args;
 
     const options: StreamableHTTPClientTransportOptions = {
       ...(authProvider ? { authProvider } : {}),
       ...(headers ? { requestInit: { headers } } : {}),
+      ...(customFetch ? { fetch: customFetch } : {}),
     };
 
     if (args.mode !== "legacy") {
@@ -530,7 +537,7 @@ export class ConnectionManager {
   async #createSSETransport(
     args: ResolvedSSEConnection
   ): Promise<SSEClientTransport> {
-    const { url, headers, authProvider } = args;
+    const { url, headers, authProvider, fetch: customFetch } = args;
 
     // The transport authorizes the stream, applies `requestInit.headers` and
     // sets `Accept: text/event-stream` itself. SDK 1 skipped all three when a
@@ -539,6 +546,7 @@ export class ConnectionManager {
     const options: SSEClientTransportOptions = {
       ...(authProvider ? { authProvider } : {}),
       ...(headers ? { requestInit: { headers } } : {}),
+      ...(customFetch ? { fetch: customFetch } : {}),
     };
 
     return new SSEClientTransport(new URL(url), options);
@@ -547,13 +555,14 @@ export class ConnectionManager {
   #createStdioTransport(
     options: ResolvedStdioConnection
   ): StdioClientTransport {
-    const { command, args, env, stderr, cwd } = options;
+    const { command, args, env, stderr, cwd, maxBufferSize } = options;
     return new StdioClientTransport({
       command,
       args,
       env,
       stderr,
       cwd,
+      ...(maxBufferSize !== undefined ? { maxBufferSize } : {}),
     });
   }
 }

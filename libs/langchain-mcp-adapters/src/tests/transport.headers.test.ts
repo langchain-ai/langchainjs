@@ -134,4 +134,39 @@ describe("what the transports send", () => {
       expect(seen[0].authorization).toBe("Bearer from-config");
     }
   );
+
+  it.each(["sse", "http"] as const)(
+    "%s: forwards a custom fetch implementation to the SDK transport",
+    async (transport) => {
+      const { url, seen, server } = await recordingServer(true);
+      const manager = new ConnectionManager();
+      let calls = 0;
+      const customFetch: typeof fetch = async (input, init) => {
+        calls += 1;
+        const headers = new Headers(init?.headers);
+        headers.set("x-custom-fetch", "applied");
+        return fetch(input, { ...init, headers });
+      };
+
+      const connection = ConnectionSchema.parse({
+        mode: "legacy",
+        transport,
+        url,
+        automaticSSEFallback: false,
+        fetch: customFetch,
+      });
+
+      await (
+        transport === "sse"
+          ? manager.createClient("sse", "svc", connection as never)
+          : manager.createClient("http", "svc", connection as never)
+      ).catch(() => {});
+
+      await manager.delete();
+      server.close();
+
+      expect(calls).toBeGreaterThan(0);
+      expect(seen[0]["x-custom-fetch"]).toBe("applied");
+    }
+  );
 });
