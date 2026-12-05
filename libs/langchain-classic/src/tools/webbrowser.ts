@@ -9,7 +9,6 @@ import {
 } from "@langchain/core/callbacks/manager";
 
 import { Tool, ToolParams } from "@langchain/core/tools";
-import { createSafeFetch } from "@langchain/core/utils/ssrf";
 import { RunnableSequence } from "@langchain/core/runnables";
 import { StringOutputParser } from "@langchain/core/output_parsers";
 import {
@@ -80,14 +79,7 @@ export const getText = (
   return text.trim().replace(/\n+/g, " ");
 };
 
-type FetchFn = (url: string, init?: RequestInit) => Promise<Response>;
-
-const getHtml = async (
-  baseUrl: string,
-  h: Headers,
-  config: RequestConfig,
-  fetchImpl: FetchFn
-) => {
+const getHtml = async (baseUrl: string, h: Headers, config: RequestConfig) => {
   const domain = new URL(baseUrl).hostname;
 
   const headers = { ...h };
@@ -104,7 +96,7 @@ const getHtml = async (
       ...config,
     };
 
-    htmlResponse = await fetchImpl(baseUrl, fetchOptions);
+    htmlResponse = await fetch(baseUrl, fetchOptions);
 
     if (!htmlResponse.ok) {
       throw new Error(`http response ${htmlResponse.status}`);
@@ -187,16 +179,6 @@ export interface WebBrowserArgs extends ToolParams {
   callbackManager?: CallbackManager;
 
   textSplitter?: TextSplitter;
-
-  /**
-   * Fetch used to load pages. Defaults to `createSafeFetch`, which
-   * refuses private network addresses and checks every redirect.
-   * Pass your own to go through a proxy.
-   */
-  fetch?: FetchFn;
-
-  /** Hosts the default fetch may reach even if they resolve to private addresses. */
-  allowedHosts?: string[];
 }
 
 /**
@@ -232,16 +214,12 @@ export class WebBrowser extends Tool {
 
   private textSplitter: TextSplitter;
 
-  private fetchImpl: FetchFn;
-
   constructor({
     model,
     headers,
     embeddings,
     requestConfig,
     textSplitter,
-    fetch,
-    allowedHosts,
   }: WebBrowserArgs) {
     super(...arguments);
 
@@ -258,7 +236,6 @@ export class WebBrowser extends Tool {
         chunkSize: 2000,
         chunkOverlap: 200,
       });
-    this.fetchImpl = fetch ?? createSafeFetch({ allowedHosts });
   }
 
   /** @ignore */
@@ -268,12 +245,7 @@ export class WebBrowser extends Tool {
 
     let text;
     try {
-      const html = await getHtml(
-        baseUrl,
-        this.headers,
-        this.requestConfig,
-        this.fetchImpl
-      );
+      const html = await getHtml(baseUrl, this.headers, this.requestConfig);
       text = getText(html, baseUrl, doSummary);
     } catch (e) {
       if (e) {

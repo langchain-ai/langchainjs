@@ -1,5 +1,4 @@
 import { Tool } from "@langchain/core/tools";
-import { createSafeFetch } from "@langchain/core/utils/ssrf";
 
 export interface Headers {
   [key: string]: string;
@@ -12,21 +11,6 @@ export interface Headers {
 export interface RequestTool {
   headers: Headers;
   maxOutputLength: number;
-}
-
-/** Options for {@link RequestsGetTool} and {@link RequestsPostTool}. */
-export interface RequestsToolOptions {
-  maxOutputLength?: number;
-
-  /**
-   * Fetch used to send requests. Defaults to `createSafeFetch`, which
-   * refuses private network addresses and checks every redirect.
-   * Pass your own to go through a proxy.
-   */
-  fetch?: (url: string, init?: RequestInit) => Promise<Response>;
-
-  /** Hosts the default fetch may reach even if they resolve to private addresses. */
-  allowedHosts?: string[];
 }
 
 /**
@@ -43,21 +27,18 @@ export class RequestsGetTool extends Tool implements RequestTool {
 
   maxOutputLength = 2000;
 
-  protected fetchImpl: (url: string, init?: RequestInit) => Promise<Response>;
-
   constructor(
     public headers: Headers = {},
-    { maxOutputLength, fetch, allowedHosts }: RequestsToolOptions = {}
+    { maxOutputLength }: { maxOutputLength?: number } = {}
   ) {
     super(...arguments);
 
     this.maxOutputLength = maxOutputLength ?? this.maxOutputLength;
-    this.fetchImpl = fetch ?? createSafeFetch({ allowedHosts });
   }
 
   /** @ignore */
   async _call(input: string) {
-    const res = await this.fetchImpl(input, {
+    const res = await fetch(input, {
       headers: this.headers,
     });
     const text = await res.text();
@@ -83,23 +64,20 @@ export class RequestsPostTool extends Tool implements RequestTool {
 
   maxOutputLength = Infinity;
 
-  protected fetchImpl: (url: string, init?: RequestInit) => Promise<Response>;
-
   constructor(
     public headers: Headers = {},
-    { maxOutputLength, fetch, allowedHosts }: RequestsToolOptions = {}
+    { maxOutputLength }: { maxOutputLength?: number } = {}
   ) {
     super(...arguments);
 
     this.maxOutputLength = maxOutputLength ?? this.maxOutputLength;
-    this.fetchImpl = fetch ?? createSafeFetch({ allowedHosts });
   }
 
   /** @ignore */
   async _call(input: string) {
     try {
       const { url, data } = JSON.parse(input);
-      const res = await this.fetchImpl(url, {
+      const res = await fetch(url, {
         method: "POST",
         headers: this.headers,
         body: JSON.stringify(data),
