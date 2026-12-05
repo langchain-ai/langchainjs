@@ -168,6 +168,42 @@ describe("ChatBedrockConverse.streamEvents", () => {
     ]);
   });
 
+  test("preserves and replays redacted reasoning", async () => {
+    const redactedContent = Buffer.from("encrypted-thinking");
+    const events = [
+      {
+        contentBlockDelta: {
+          contentBlockIndex: 0,
+          delta: { reasoningContent: { redactedContent } },
+        },
+      },
+      {
+        contentBlockDelta: {
+          contentBlockIndex: 1,
+          delta: { text: "Answer" },
+        },
+      },
+    ];
+
+    const result = await mockBedrock(events).streamEvents("Hello").output;
+    expect(result.contentBlocks).toEqual([
+      {
+        type: "reasoning_content",
+        redactedContent: redactedContent.toString("base64"),
+      },
+      { type: "text", text: "Answer" },
+    ]);
+
+    const { converseMessages } = convertToConverseMessages([
+      new HumanMessage("Hello"),
+      result,
+    ]);
+    expect(converseMessages[1].content).toEqual([
+      { reasoningContent: { redactedContent } },
+      { text: "Answer" },
+    ]);
+  });
+
   test("streams text", async () => {
     await expect(
       mockBedrock(bedrockTextStream()).streamEvents("Hello")
