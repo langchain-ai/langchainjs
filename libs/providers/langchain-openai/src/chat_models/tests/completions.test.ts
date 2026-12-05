@@ -446,3 +446,60 @@ describe("ChatOpenAICompletions tool image errors", () => {
     expect(error.message).not.toContain("does not support images");
   });
 });
+
+describe("ChatOpenAICompletions tool_choice", () => {
+  const tools = [
+    {
+      type: "function" as const,
+      function: {
+        name: "lookup",
+        parameters: { type: "object", properties: {} },
+      },
+    },
+  ];
+
+  it("nests a Responses-native named function choice", () => {
+    const model = new ChatOpenAICompletions({
+      model: "gpt-4o",
+      apiKey: "test-key",
+    });
+
+    expect(
+      model.invocationParams({
+        tools,
+        tool_choice: { type: "function", name: "lookup" },
+      }).tool_choice
+    ).toEqual({ type: "function", function: { name: "lookup" } });
+  });
+
+  it("keeps the nested shape and the bare name shorthand", () => {
+    const model = new ChatOpenAICompletions({
+      model: "gpt-4o",
+      apiKey: "test-key",
+    });
+
+    expect(
+      model.invocationParams({
+        tools,
+        tool_choice: { type: "function", function: { name: "lookup" } },
+      }).tool_choice
+    ).toEqual({ type: "function", function: { name: "lookup" } });
+    expect(
+      model.invocationParams({ tools, tool_choice: "lookup" }).tool_choice
+    ).toEqual({ type: "function", function: { name: "lookup" } });
+  });
+
+  it("keeps the mode strings untouched", () => {
+    const model = new ChatOpenAICompletions({
+      model: "gpt-4o",
+      apiKey: "test-key",
+    });
+
+    expect(
+      model.invocationParams({ tools, tool_choice: "any" }).tool_choice
+    ).toBe("required");
+    expect(
+      model.invocationParams({ tools, tool_choice: "auto" }).tool_choice
+    ).toBe("auto");
+  });
+});

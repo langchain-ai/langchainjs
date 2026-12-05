@@ -21,6 +21,7 @@ import { wrapOpenAIClientError } from "../utils/client.js";
 import { profileForApi } from "../utils/profile.js";
 import {
   OpenAIToolChoice,
+  ResponsesToolChoice,
   formatToOpenAIToolChoice,
   _convertToOpenAITool,
 } from "../utils/tools.js";
@@ -75,6 +76,30 @@ function addToolImageHint(
     error.message = `${error.message}\n\n${TOOL_IMAGE_HINT}`;
   }
   return error;
+}
+
+/**
+ * `/chat/completions` requires the named-function form to be nested under
+ * `function`. The call option type also accepts the Responses-native
+ * `{ type: "function", name }`, which would otherwise be sent verbatim.
+ */
+function completionsToolChoice(
+  toolChoice: OpenAIToolChoice | ResponsesToolChoice | undefined
+): OpenAIClient.ChatCompletionToolChoiceOption | undefined {
+  const formatted = formatToOpenAIToolChoice(
+    toolChoice as OpenAIToolChoice | undefined
+  );
+  if (
+    formatted !== undefined &&
+    typeof formatted === "object" &&
+    formatted.type === "function" &&
+    !("function" in formatted) &&
+    "name" in formatted &&
+    typeof formatted.name === "string"
+  ) {
+    return { type: "function", function: { name: formatted.name } };
+  }
+  return formatted;
 }
 
 /**
@@ -154,9 +179,7 @@ export class ChatOpenAICompletions<
             this._convertChatOpenAIToolToCompletionsTool(tool, { strict })
           )
         : undefined,
-      tool_choice: formatToOpenAIToolChoice(
-        options?.tool_choice as OpenAIToolChoice
-      ),
+      tool_choice: completionsToolChoice(options?.tool_choice),
       response_format: this._getResponseFormat(options?.response_format),
       seed: options?.seed,
       ...streamOptionsConfig,
