@@ -286,7 +286,7 @@ export class ChatOpenAIResponses<
       options
     );
 
-    const shouldStreamUsage = this.streamUsage ?? options.streamUsage;
+    const shouldStreamUsage = options.streamUsage ?? this.streamUsage;
 
     const abortableStream = async function* (
       source: AsyncIterable<OpenAIClient.Responses.ResponseStreamEvent>,
