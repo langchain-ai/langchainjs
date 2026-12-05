@@ -934,6 +934,25 @@ export function tool<
         `${fields.name} tool`,
       func: async (input, runManager, config) => {
         return new Promise<ToolOutputT>((resolve, reject) => {
+          let listener: (() => void) | undefined;
+          const cleanup = () => {
+            if (config?.signal && listener) {
+              config.signal.removeEventListener("abort", listener);
+            }
+          };
+
+          if (config?.signal) {
+            listener = () => {
+              cleanup();
+              reject(getAbortSignalError(config.signal));
+            };
+            if (config.signal.aborted) {
+              listener();
+              return;
+            }
+            config.signal.addEventListener("abort", listener, { once: true });
+          }
+
           const childConfig = patchConfig(config, {
             callbacks: runManager?.getChild(),
           });
@@ -943,8 +962,20 @@ export function tool<
             async () => {
               try {
                 // oxlint-disable-next-line @typescript-eslint/no-explicit-any
-                resolve(func(input as any, childConfig as any));
+                const result = await func(input as any, childConfig as any);
+                /**
+                 * If the signal is aborted, we don't want to resolve the promise
+                 * as the promise is already rejected.
+                 */
+                if (config?.signal?.aborted) {
+                  cleanup();
+                  return;
+                }
+
+                cleanup();
+                resolve(result);
               } catch (e) {
+                cleanup();
                 reject(e);
               }
             }
