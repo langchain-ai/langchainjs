@@ -446,3 +446,70 @@ describe("ChatOpenAICompletions tool image errors", () => {
     expect(error.message).not.toContain("does not support images");
   });
 });
+
+describe("ChatOpenAICompletions abort signals", () => {
+  // A fetch that never answers: the request ends only when its signal aborts.
+  const neverResolvingFetch = () => {
+    const fetch = vi.fn(
+      (_url: string, init?: { signal?: AbortSignal }) =>
+        new Promise((_resolve, reject) => {
+          const signal = init?.signal;
+          if (signal?.aborted) {
+            reject(signal.reason);
+            return;
+          }
+          signal?.addEventListener("abort", () => reject(signal.reason), {
+            once: true,
+          });
+        })
+    );
+    return fetch;
+  };
+
+  const makeModel = () =>
+    new ChatOpenAICompletions({
+      model: "gpt-5",
+      apiKey: "test",
+      maxRetries: 0,
+      configuration: { fetch: neverResolvingFetch() },
+    });
+
+  it("aborts on the bound signal when a call signal is also set", async () => {
+    const boundController = new AbortController();
+    boundController.abort();
+    const bound = makeModel().withConfig({
+      signal: boundController.signal,
+    });
+    const error = await bound
+      .invoke("Hello", { signal: new AbortController().signal })
+      .catch((e) => e);
+    expect(error?.name).toBe("AbortError");
+  });
+
+  it("aborts on the call signal when a bound signal is also set", async () => {
+    const callController = new AbortController();
+    callController.abort();
+    const bound = makeModel().withConfig({
+      signal: new AbortController().signal,
+    });
+    const error = await bound
+      .invoke("Hello", { signal: callController.signal })
+      .catch((e) => e);
+    expect(error?.name).toBe("AbortError");
+  });
+
+  it("aborts on a bound timeout signal when a call signal is also set", async () => {
+    const bound = makeModel().withConfig({
+      signal: AbortSignal.timeout(50),
+    });
+    const error = await Promise.race([
+      bound
+        .invoke("Hello", { signal: new AbortController().signal })
+        .catch((e) => e),
+      new Promise((_resolve, reject) =>
+        setTimeout(() => reject(new Error("request never aborted")), 3000)
+      ),
+    ]);
+    expect((error as Error)?.name).toBe("AbortError");
+  });
+});
