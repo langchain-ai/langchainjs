@@ -932,25 +932,13 @@ export function tool<
         fields.description ??
         (fields.schema as { description?: string } | undefined)?.description ??
         `${fields.name} tool`,
-      func: async (input, runManager, config) => {
-        return new Promise<ToolOutputT>((resolve, reject) => {
-          const childConfig = patchConfig(config, {
-            callbacks: runManager?.getChild(),
-          });
-          // oxlint-disable-next-line no-void
-          void AsyncLocalStorageProviderSingleton.runWithConfig(
-            pickRunnableConfigKeys(childConfig),
-            async () => {
-              try {
-                // oxlint-disable-next-line @typescript-eslint/no-explicit-any
-                resolve(func(input as any, childConfig as any));
-              } catch (e) {
-                reject(e);
-              }
-            }
-          );
-        });
-      },
+      func: async (input, runManager, config) =>
+        _runToolFunc(
+          // oxlint-disable-next-line @typescript-eslint/no-explicit-any
+          (childConfig) => func(input as any, childConfig as any),
+          runManager,
+          config
+        ),
     });
   }
 
@@ -972,62 +960,13 @@ export function tool<
     ...fields,
     description,
     schema,
-    func: async (input, runManager, config) => {
-      return new Promise<ToolOutputT>((resolve, reject) => {
-        let listener: (() => void) | undefined;
-        const cleanup = () => {
-          if (config?.signal && listener) {
-            config.signal.removeEventListener("abort", listener);
-          }
-        };
-
-        if (config?.signal) {
-          listener = () => {
-            cleanup();
-            reject(getAbortSignalError(config.signal));
-          };
-          if (config.signal.aborted) {
-            listener();
-            return;
-          }
-          config.signal.addEventListener("abort", listener, { once: true });
-        }
-
-        const childConfig = patchConfig(config, {
-          callbacks: runManager?.getChild(),
-        });
-        // oxlint-disable-next-line no-void
-        void AsyncLocalStorageProviderSingleton.runWithConfig(
-          pickRunnableConfigKeys(childConfig),
-          async () => {
-            try {
-              // oxlint-disable-next-line @typescript-eslint/no-explicit-any
-              const result = await func(input as any, childConfig as any);
-              if (isAsyncGenerator(result)) {
-                // oxlint-disable-next-line @typescript-eslint/no-explicit-any
-                resolve(result as any);
-                return;
-              }
-
-              /**
-               * If the signal is aborted, we don't want to resolve the promise
-               * as the promise is already rejected.
-               */
-              if (config?.signal?.aborted) {
-                cleanup();
-                return;
-              }
-
-              cleanup();
-              resolve(result);
-            } catch (e) {
-              cleanup();
-              reject(e);
-            }
-          }
-        );
-      });
-    },
+    func: async (input, runManager, config) =>
+      _runToolFunc(
+        // oxlint-disable-next-line @typescript-eslint/no-explicit-any
+        (childConfig) => func(input as any, childConfig as any),
+        runManager,
+        config
+      ),
   }) as DynamicStructuredTool<
     SchemaT,
     SchemaOutputT,
@@ -1036,6 +975,70 @@ export function tool<
     ToolEventT,
     NameT
   >;
+}
+
+/**
+ * Runs the function passed to `tool()` with a child config, inside that
+ * config's async context. Rejects with the abort reason if `config.signal`
+ * is aborted before or while the function runs.
+ */
+function _runToolFunc<ToolOutputT>(
+  run: (childConfig: RunnableConfig) => ToolOutputT | Promise<ToolOutputT>,
+  runManager: CallbackManagerForToolRun | undefined,
+  config: RunnableConfig | undefined
+): Promise<ToolOutputT> {
+  return new Promise<ToolOutputT>((resolve, reject) => {
+    let listener: (() => void) | undefined;
+    const cleanup = () => {
+      if (config?.signal && listener) {
+        config.signal.removeEventListener("abort", listener);
+      }
+    };
+
+    if (config?.signal) {
+      listener = () => {
+        cleanup();
+        reject(getAbortSignalError(config.signal));
+      };
+      if (config.signal.aborted) {
+        listener();
+        return;
+      }
+      config.signal.addEventListener("abort", listener, { once: true });
+    }
+
+    const childConfig = patchConfig(config, {
+      callbacks: runManager?.getChild(),
+    });
+    // oxlint-disable-next-line no-void
+    void AsyncLocalStorageProviderSingleton.runWithConfig(
+      pickRunnableConfigKeys(childConfig),
+      async () => {
+        try {
+          const result = await run(childConfig);
+          if (isAsyncGenerator(result)) {
+            resolve(result);
+            return;
+          }
+
+          /**
+           * If the signal is aborted, we don't want to resolve the promise
+           * as the promise is already rejected.
+           */
+          if (config?.signal?.aborted) {
+            cleanup();
+            return;
+          }
+
+          cleanup();
+          resolve(result);
+        } catch (e) {
+          cleanup();
+          reject(e);
+        }
+      }
+    );
+  });
 }
 
 function _isMessageContentBlockShaped(item: unknown) {
