@@ -906,3 +906,23 @@ describe("AIMessageChunk", () => {
     ]);
   });
 });
+
+describe("AIMessageChunk invalid_tool_calls", () => {
+  it("should keep the invalid tool calls it was built with", () => {
+    const invalid = [{ name: "f", args: "{", error: "Malformed args." }];
+    const chunk = new AIMessageChunk({
+      content: "",
+      invalid_tool_calls: invalid,
+    });
+
+    expect(chunk.invalid_tool_calls).toEqual(invalid);
+    expect(
+      new AIMessage({ content: "", invalid_tool_calls: invalid })
+        .invalid_tool_calls
+    ).toEqual(invalid);
+  });
+
+  it("should still default to an empty list", () => {
+    expect(new AIMessageChunk({ content: "" }).invalid_tool_calls).toEqual([]);
+  });
+});
