@@ -1003,11 +1003,17 @@ export abstract class BaseChatModel<
               isBaseMessage(result.message) &&
               isAIMessage(result.message)
             ) {
-              result.message.usage_metadata = {
-                input_tokens: 0,
-                output_tokens: 0,
-                total_tokens: 0,
-              };
+              // The cache hands back the stored Generation objects. Mutating
+              // the message in place also changes the message the first call
+              // returned, so build a fresh one with zeroed usage instead.
+              result.message = new AIMessage({
+                ...result.message,
+                usage_metadata: {
+                  input_tokens: 0,
+                  output_tokens: 0,
+                  total_tokens: 0,
+                },
+              });
               if (outputVersion === "v1") {
                 result.message = castStandardMessageContent(result.message);
               }
