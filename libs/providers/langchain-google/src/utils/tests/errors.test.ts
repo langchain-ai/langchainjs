@@ -10,6 +10,7 @@ import {
   PromptBlockedError,
   PromptRefusedError,
   RequestError,
+  throwIfStreamErrorChunk,
   ToolCallNotFoundError,
 } from "../errors.js";
 
@@ -179,5 +180,39 @@ describe("PromptRefusedError", () => {
     expect(
       PromptRefusedError.fromPromptFeedback({ blockReason: "SAFETY" })
     ).toBeInstanceOf(PromptRefusedError);
+  });
+});
+
+describe("throwIfStreamErrorChunk", () => {
+  test("throws a retryable RequestError for a 503 error chunk", () => {
+    const chunk = {
+      error: {
+        code: 503,
+        message: "The model is overloaded.",
+        status: "UNAVAILABLE",
+      },
+    };
+
+    let caught: unknown;
+    try {
+      throwIfStreamErrorChunk(chunk, "https://example.com");
+    } catch (e) {
+      caught = e;
+    }
+
+    expect(caught).toBeInstanceOf(RequestError);
+    expect((caught as RequestError).statusCode).toBe(503);
+    expect((caught as RequestError).statusText).toBe("UNAVAILABLE");
+    expect((caught as RequestError).message).toBe("The model is overloaded.");
+    expect((caught as RequestError).isRetryable()).toBe(true);
+  });
+
+  test("returns silently for a chunk without an error", () => {
+    const chunk = {
+      candidates: [{ content: { parts: [{ text: "hi" }] } }],
+    };
+    expect(() =>
+      throwIfStreamErrorChunk(chunk, "https://example.com")
+    ).not.toThrow();
   });
 });
