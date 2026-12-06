@@ -1695,6 +1695,108 @@ describe("Streaming tool call consolidation (input_json_delta handling)", () => 
       input: { prompt: "hello" },
     });
   });
+
+  test("streamed tool_use input is parsed from tool_calls, not left as a JSON string", async () => {
+    // Regression test for #12458: with streaming, the `tool_use` block's
+    // `input` used to stay the joined `input_json_delta` text, while
+    // `tool_calls` already carried the parsed args.
+    const eventList = [
+      {
+        type: "message_start",
+        message: {
+          id: "msg_1",
+          type: "message",
+          role: "assistant",
+          model: "claude-haiku-4-5-20251001",
+          content: [],
+          stop_reason: null,
+          stop_sequence: null,
+          usage: { input_tokens: 1, output_tokens: 1 },
+        },
+      },
+      {
+        type: "content_block_start",
+        index: 0,
+        content_block: {
+          type: "tool_use",
+          id: "toolu_1",
+          name: "count",
+          input: {},
+        },
+      },
+      {
+        type: "content_block_delta",
+        index: 0,
+        delta: { type: "input_json_delta", partial_json: '{"value":' },
+      },
+      {
+        type: "content_block_delta",
+        index: 0,
+        delta: { type: "input_json_delta", partial_json: "1}" },
+      },
+      { type: "content_block_stop", index: 0 },
+      { type: "message_stop" },
+    ];
+    const mockFetch = vi.fn<
+      (
+        url: string | URL | Request,
+        options?: RequestInit
+      ) => Promise<Response>
+    >();
+    mockFetch.mockImplementation((_url, _options) =>
+      Promise.resolve(
+        new Response(
+          eventList
+            .map(
+              (event) =>
+                `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`
+            )
+            .join(""),
+          { headers: { "content-type": "text/event-stream" } }
+        )
+      )
+    );
+    const model = new ChatAnthropic({
+      model: "claude-haiku-4-5-20251001",
+      anthropicApiKey: "testing",
+      streaming: true,
+      maxRetries: 0,
+      clientOptions: { fetch: mockFetch },
+    }).bindTools([
+      tool(() => "", {
+        name: "count",
+        description: "Record a count.",
+        schema: z.object({ value: z.number() }),
+      }),
+    ]);
+
+    const message = await model.invoke("Count to one.");
+    expect(message.tool_calls).toEqual([
+      { name: "count", args: { value: 1 }, id: "toolu_1", type: "tool_call" },
+    ]);
+    expect(message.content).toEqual([
+      {
+        index: 0,
+        type: "tool_use",
+        id: "toolu_1",
+        name: "count",
+        input: { value: 1 },
+      },
+    ]);
+    expect(message.contentBlocks).toEqual([
+      { type: "tool_call", id: "toolu_1", name: "count", args: { value: 1 } },
+    ]);
+
+    // A caller that merges the chunks itself gets the same contentBlocks.
+    const chunks: AIMessageChunk[] = [];
+    for await (const chunk of await model.stream("Count to one.")) {
+      chunks.push(chunk);
+    }
+    const merged = chunks.reduce((left, right) => left.concat(right));
+    expect(merged.contentBlocks).toEqual([
+      { type: "tool_call", id: "toolu_1", name: "count", args: { value: 1 } },
+    ]);
+  });
 });
 
 describe("ContentBlock.Multimodal.Image format support", () => {
