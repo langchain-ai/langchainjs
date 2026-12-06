@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 import { z } from "zod/v3";
 import { HumanMessage, AIMessageChunk } from "@langchain/core/messages";
 import type { BindToolsInput } from "@langchain/core/language_models/chat_models";
+import type { ChatModelStreamEvent } from "@langchain/core/language_models/event";
 import { ChatGenerationChunk, type ChatResult } from "@langchain/core/outputs";
 import { AsyncCaller } from "@langchain/core/utils/async_caller";
 import { ModelRefusalError } from "@langchain/core/errors";
@@ -9,7 +10,10 @@ import { ApiClient } from "../../../clients/index.js";
 import { GenerateContentApiHandler } from "../generate_content.js";
 import { GoogleChatApiHandler } from "../base.js";
 import { ChatGoogle } from "../../index.js";
-import { PromptBlockedError } from "../../../utils/errors.js";
+import {
+  PromptBlockedError,
+  RequestError,
+} from "../../../utils/errors.js";
 import type {
   GenerateContentApiHandlerParams,
   GenerateContentInvocationParams,
@@ -504,6 +508,116 @@ describe("GenerateContentApiHandler", () => {
       expect(receivedChunks[0].text).toBe("Hello ");
       expect(receivedChunks[1].text).toBe("world!");
     });
+
+    test("throws RequestError when a streamed chunk carries an error", async () => {
+      // Reproduces #12459: the model fails after its first chunk, e.g. with
+      // a 503 when overloaded. The partial text must not be returned as a
+      // successful response.
+      const chunks = [
+        {
+          candidates: [
+            { content: { role: "model", parts: [{ text: "One" }] } },
+          ],
+        },
+        {
+          error: {
+            code: 503,
+            message: "The model is overloaded.",
+            status: "UNAVAILABLE",
+          },
+        },
+      ];
+
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream({
+        start(controller) {
+          for (const chunk of chunks) {
+            controller.enqueue(
+              encoder.encode(`data: ${JSON.stringify(chunk)}\n\n`)
+            );
+          }
+          controller.close();
+        },
+      });
+
+      const mockClient = new MockApiClient(
+        () =>
+          new Response(stream, {
+            headers: { "Content-Type": "text/event-stream" },
+          })
+      );
+      const handler = createHandler({ apiClient: mockClient });
+
+      const receivedChunks: ChatGenerationChunk[] = [];
+      const error = await (async () => {
+        for await (const chunk of handler.streamResponseChunks([
+          new HumanMessage("Count to two."),
+        ])) {
+          receivedChunks.push(chunk);
+        }
+      })().catch((e: unknown) => e);
+
+      expect(receivedChunks).toHaveLength(1);
+      expect(receivedChunks[0].text).toBe("One");
+      expect(error).toBeInstanceOf(RequestError);
+      expect((error as RequestError).statusCode).toBe(503);
+      expect((error as RequestError).statusText).toBe("UNAVAILABLE");
+      expect((error as RequestError).message).toBe("The model is overloaded.");
+      expect((error as RequestError).isRetryable()).toBe(true);
+    });
+
+    test("throws RequestError from streamChatModelEvents when a streamed chunk carries an error", async () => {
+      const chunks = [
+        {
+          candidates: [
+            { content: { role: "model", parts: [{ text: "One" }] } },
+          ],
+        },
+        {
+          error: {
+            code: 503,
+            message: "The model is overloaded.",
+            status: "UNAVAILABLE",
+          },
+        },
+      ];
+
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream({
+        start(controller) {
+          for (const chunk of chunks) {
+            controller.enqueue(
+              encoder.encode(`data: ${JSON.stringify(chunk)}\n\n`)
+            );
+          }
+          controller.close();
+        },
+      });
+
+      const mockClient = new MockApiClient(
+        () =>
+          new Response(stream, {
+            headers: { "Content-Type": "text/event-stream" },
+          })
+      );
+      const handler = createHandler({ apiClient: mockClient });
+
+      const events: ChatModelStreamEvent[] = [];
+      const error = await (async () => {
+        for await (const event of handler.streamChatModelEvents([
+          new HumanMessage("Count to two."),
+        ])) {
+          events.push(event);
+        }
+      })().catch((e: unknown) => e);
+
+      expect(events.some((e) => e.event === "content-block-delta")).toBe(true);
+      expect(error).toBeInstanceOf(RequestError);
+      expect((error as RequestError).statusCode).toBe(503);
+      expect((error as RequestError).statusText).toBe("UNAVAILABLE");
+      expect((error as RequestError).message).toBe("The model is overloaded.");
+    });
+
 
     test.each([
       ["STOP", [{ text: "hi" }], "stop"],
