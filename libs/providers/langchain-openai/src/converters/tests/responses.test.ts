@@ -4020,4 +4020,123 @@ describe("phase parameter support", () => {
       expect(messageItem.phase).toBe("final_answer");
     });
   });
+
+  describe("reasoning_text support (DeepSeek & open-weight Responses API)", () => {
+    it("elevates reasoning.content reasoning_text parts in convertResponsesMessageToAIMessage", () => {
+      const response = {
+        id: "resp_ds_1",
+        model: "deepseek-flash",
+        created_at: 0,
+        object: "response",
+        status: "completed",
+        output: [
+          {
+            type: "reasoning",
+            id: "rs_ds_1",
+            summary: [],
+            content: [
+              { type: "reasoning_text", text: "Step 1. " },
+              { type: "reasoning_text", text: "Step 2." },
+            ],
+          },
+          {
+            type: "message",
+            id: "msg_ds_1",
+            role: "assistant",
+            content: [{ type: "output_text", text: "42", annotations: [] }],
+          },
+        ],
+      };
+
+      const aiMessage = convertResponsesMessageToAIMessage(response as any);
+      expect(aiMessage.content).toEqual([
+        {
+          type: "reasoning",
+          reasoning: "Step 1. Step 2.",
+          extras: { reasoning_text: true },
+        },
+        {
+          type: "text",
+          text: "42",
+          annotations: [],
+        },
+      ]);
+    });
+
+    it("accumulates response.reasoning_text.delta chunks and replays content array", () => {
+      const c1 = convertResponsesDeltaToChatGenerationChunk({
+        type: "response.output_item.added",
+        output_index: 0,
+        item: { id: "rs_ds_stream", type: "reasoning", summary: [] },
+      } as any);
+      const c2 = convertResponsesDeltaToChatGenerationChunk({
+        type: "response.reasoning_text.delta",
+        output_index: 0,
+        content_index: 0,
+        item_id: "rs_ds_stream",
+        sequence_number: 1,
+        delta: "Inspecting ",
+      } as any);
+      const c3 = convertResponsesDeltaToChatGenerationChunk({
+        type: "response.reasoning_text.delta",
+        output_index: 0,
+        content_index: 0,
+        item_id: "rs_ds_stream",
+        sequence_number: 2,
+        delta: "image...",
+      } as any);
+
+      expect(c2?.text).toBe("");
+      const merged = c1!.concat(c2!).concat(c3!).message;
+      const input = convertMessagesToResponsesInput({
+        messages: [merged],
+        zdrEnabled: false,
+        model: "deepseek-flash",
+      });
+
+      expect(input[0]).toEqual({
+        id: "rs_ds_stream",
+        type: "reasoning",
+        summary: [],
+        content: [{ type: "reasoning_text", text: "Inspecting image..." }],
+      });
+    });
+
+    it("replays v1 reasoning blocks with reasoning_text extras as content items", () => {
+      const v1Message = new AIMessage({
+        content: [
+          {
+            type: "reasoning",
+            reasoning: "Check preview.png",
+            extras: { reasoning_text: true },
+          },
+          {
+            type: "tool_call",
+            id: "call_read_1",
+            name: "read_file",
+            args: { path: "preview.png" },
+          },
+        ],
+        response_metadata: {
+          model_provider: "deepseek",
+          output_version: "v1",
+        },
+      });
+
+      const input = convertStandardContentMessageToResponsesInput(v1Message);
+      expect(input).toEqual([
+        {
+          type: "reasoning",
+          summary: [],
+          content: [{ type: "reasoning_text", text: "Check preview.png" }],
+        },
+        {
+          type: "function_call",
+          call_id: "call_read_1",
+          name: "read_file",
+          arguments: '{"path":"preview.png"}',
+        },
+      ]);
+    });
+  });
 });

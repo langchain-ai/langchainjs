@@ -53,6 +53,24 @@ export function convertToV1FromDeepSeekMessage(
     for (const block of message.content) {
       if (
         typeof block === "object" &&
+        block !== null &&
+        "type" in block &&
+        block.type === "reasoning" &&
+        "reasoning" in block &&
+        _isString(block.reasoning) &&
+        !_isString(reasoningContent)
+      ) {
+        blocks.push({
+          type: "reasoning",
+          reasoning: block.reasoning,
+          ...("extras" in block &&
+          typeof block.extras === "object" &&
+          block.extras !== null
+            ? { extras: block.extras as Record<string, unknown> }
+            : {}),
+        });
+      } else if (
+        typeof block === "object" &&
         "type" in block &&
         block.type === "text" &&
         "text" in block &&

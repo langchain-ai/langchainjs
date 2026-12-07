@@ -2,8 +2,13 @@ import {
   BaseLanguageModelInput,
   StructuredOutputMethodOptions,
 } from "@langchain/core/language_models/base";
+import type { ChatModelStreamEvent } from "@langchain/core/language_models/event";
 import { ModelProfile } from "@langchain/core/language_models/profile";
-import { BaseMessage, AIMessageChunk } from "@langchain/core/messages";
+import {
+  BaseMessage,
+  AIMessageChunk,
+  ToolMessage,
+} from "@langchain/core/messages";
 import { Runnable } from "@langchain/core/runnables";
 import { getEnvironmentVariable } from "@langchain/core/utils/env";
 import { InteropZodType } from "@langchain/core/utils/types";
@@ -11,15 +16,64 @@ import {
   ChatOpenAICallOptions,
   ChatOpenAICompletions,
   ChatOpenAIFields,
+  ChatOpenAIResponses,
   OpenAIClient,
 } from "@langchain/openai";
-import { ChatGenerationChunk } from "@langchain/core/outputs";
+import { ChatGenerationChunk, type ChatResult } from "@langchain/core/outputs";
 import { CallbackManagerForLLMRun } from "@langchain/core/callbacks/manager";
 import PROFILES from "./profiles.js";
 import { SerializableSchema } from "@langchain/core/utils/standard_schema";
 
 export interface ChatDeepSeekCallOptions extends ChatOpenAICallOptions {
   headers?: Record<string, string>;
+  useResponsesApi?: boolean;
+}
+
+function hasToolMessageImage(messages: BaseMessage[]): boolean {
+  return messages.some(
+    (message) =>
+      ToolMessage.isInstance(message) &&
+      message.contentBlocks.some((block) => block.type === "image")
+  );
+}
+
+class ChatDeepSeekResponses extends ChatOpenAIResponses<ChatDeepSeekCallOptions> {
+  protected override get streamEventProvider(): string {
+    return "deepseek";
+  }
+
+  override async _generate(
+    messages: BaseMessage[],
+    options: this["ParsedCallOptions"],
+    runManager?: CallbackManagerForLLMRun
+  ): Promise<ChatResult> {
+    const result = await super._generate(messages, options, runManager);
+    for (const generation of result.generations) {
+      generation.message.response_metadata = {
+        ...generation.message.response_metadata,
+        model_provider: "deepseek",
+      };
+    }
+    return result;
+  }
+
+  override async *_streamResponseChunks(
+    messages: BaseMessage[],
+    options: this["ParsedCallOptions"],
+    runManager?: CallbackManagerForLLMRun
+  ): AsyncGenerator<ChatGenerationChunk> {
+    for await (const chunk of super._streamResponseChunks(
+      messages,
+      options,
+      runManager
+    )) {
+      chunk.message.response_metadata = {
+        ...chunk.message.response_metadata,
+        model_provider: "deepseek",
+      };
+      yield chunk;
+    }
+  }
 }
 
 export interface ChatDeepSeekInput extends ChatOpenAIFields {
@@ -427,6 +481,24 @@ export class ChatDeepSeek extends ChatOpenAICompletions<ChatDeepSeekCallOptions>
 
   lc_namespace = ["langchain", "chat_models", "deepseek"];
 
+  /**
+   * Whether to use DeepSeek's Responses API (`/responses`) instead of Chat Completions.
+   * When left `undefined`, `ChatDeepSeek` uses Chat Completions by default and
+   * automatically switches to the Responses API when a `ToolMessage` carries
+   * image content blocks (which Chat Completions does not support).
+   */
+  useResponsesApi?: boolean;
+
+  protected responses: ChatDeepSeekResponses;
+
+  override get lc_serializable_keys(): string[] {
+    return [...super.lc_serializable_keys, "useResponsesApi"];
+  }
+
+  override get callKeys(): string[] {
+    return [...super.callKeys, "useResponsesApi"];
+  }
+
   constructor(model: string, fields?: Omit<ChatDeepSeekInput, "model">);
   constructor(fields?: Partial<ChatDeepSeekInput>);
   constructor(
@@ -444,15 +516,56 @@ export class ChatDeepSeek extends ChatOpenAICompletions<ChatDeepSeekCallOptions>
       );
     }
 
-    super({
+    const resolvedFields = {
       ...fields,
       apiKey,
       configuration: {
         baseURL: "https://api.deepseek.com",
         ...fields.configuration,
       },
-    });
+    };
+    super(resolvedFields);
+    this.useResponsesApi = fields.useResponsesApi;
+    this.responses = new ChatDeepSeekResponses(resolvedFields);
     this._addVersion("@langchain/deepseek", __PKG_VERSION__);
+  }
+
+  protected _shouldUseResponsesApi(
+    messages?: BaseMessage[],
+    options?: this["ParsedCallOptions"]
+  ): boolean {
+    const explicit = options?.useResponsesApi ?? this.useResponsesApi;
+    if (explicit !== undefined) {
+      return explicit;
+    }
+    return messages !== undefined && hasToolMessageImage(messages);
+  }
+
+  override async _generate(
+    messages: BaseMessage[],
+    options: this["ParsedCallOptions"],
+    runManager?: CallbackManagerForLLMRun
+  ): Promise<ChatResult> {
+    if (this._shouldUseResponsesApi(messages, options)) {
+      return this.responses._generate(messages, options, runManager);
+    }
+    return super._generate(messages, options, runManager);
+  }
+
+  override async *_streamChatModelEvents(
+    messages: BaseMessage[],
+    options: this["ParsedCallOptions"],
+    runManager?: CallbackManagerForLLMRun
+  ): AsyncGenerator<ChatModelStreamEvent> {
+    if (this._shouldUseResponsesApi(messages, options)) {
+      yield* this.responses._streamChatModelEvents(
+        messages,
+        this._combineCallOptions(options),
+        runManager
+      );
+      return;
+    }
+    yield* super._streamChatModelEvents(messages, options, runManager);
   }
 
   protected override get streamEventProvider(): string {
@@ -489,6 +602,14 @@ export class ChatDeepSeek extends ChatOpenAICompletions<ChatDeepSeekCallOptions>
     options: this["ParsedCallOptions"],
     runManager?: CallbackManagerForLLMRun
   ): AsyncGenerator<ChatGenerationChunk> {
+    if (this._shouldUseResponsesApi(messages, options)) {
+      yield* this.responses._streamResponseChunks(
+        messages,
+        options,
+        runManager
+      );
+      return;
+    }
     const stream = super._streamResponseChunks(messages, options, runManager);
 
     // State for parsing <think> tags
@@ -759,7 +880,11 @@ export class ChatDeepSeek extends ChatOpenAICompletions<ChatDeepSeekCallOptions>
    * ```
    */
   get profile(): ModelProfile {
-    return PROFILES[this.model] ?? {};
+    const baseProfile = PROFILES[this.model] ?? {};
+    if (baseProfile.imageInputs && this.useResponsesApi !== false) {
+      return { ...baseProfile, imageToolMessage: true };
+    }
+    return baseProfile;
   }
 
   withStructuredOutput<
