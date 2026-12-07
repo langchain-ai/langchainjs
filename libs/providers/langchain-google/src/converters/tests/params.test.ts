@@ -234,7 +234,7 @@ describe("convertFieldsToThinkingConfig", () => {
     ).toMatchObject({ thinkingLevel: "LOW" });
     // No profile for this exact name, so it gets the safe fallback.
     expect(
-      convertFieldsToThinkingConfig("gemini-3.5-flash-001", {
+      convertFieldsToThinkingConfig("gemini-3.5-flash-unlisted", {
         reasoningEffort: "minimal",
       })
     ).toMatchObject({ thinkingLevel: "LOW" });
