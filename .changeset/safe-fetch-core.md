@@ -2,4 +2,4 @@
 "@langchain/core": patch
 ---
 
-feat(core): add `createSafeFetch` for fetching untrusted URLs, with DNS-pinned connections and checked redirects; `validateSafeUrl` now takes a policy (`allowedHosts`, `allowedSchemes`, ...) and recognizes more address forms
+feat(core): add `createSafeFetch` to `@langchain/core/utils/ssrf` for fetching untrusted URLs with checked redirects, and `createPinnedFetch` / `validateSafeUrlAsync` in `@langchain/core/utils/ssrf/node` to check the addresses a hostname resolves to
