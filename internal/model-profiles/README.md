@@ -65,9 +65,9 @@ pnpm --filter @langchain/model-profiles refresh
 pnpm --filter @langchain/model-profiles refresh --provider openai,anthropic
 ```
 
-The refresh command discovers every `libs/providers/*/profiles.toml` rather than maintaining a separate provider list. Filters use models.dev IDs: `google` refreshes both Google configurations, while `google-vertex` refreshes Google Common. Invalid filters fail before generation; generation failures are collected and make the command exit unsuccessfully.
+The refresh command discovers every `libs/providers/*/profiles.toml` rather than maintaining a separate provider list. Filters use models.dev IDs: `google` refreshes both Google configurations, while `google-vertex` refreshes Google Common. Invalid filters fail before generation; generation failures are collected and make the command exit unsuccessfully. For each package whose profiles changed, it writes a patch changeset at `.changeset/model-profiles-<package-dir>.md`, so the refresh ships in that package's next release.
 
-The [refresh workflow](../../.github/workflows/refresh-model-profiles.yml) runs daily at 08:00 UTC and supports manual dispatch with the same provider filter. It creates or updates `bot/refresh-model-profiles` with only generated profile files, skips unchanged data, and never auto-merges. Any provider failure prevents pull request publication.
+The [refresh workflow](../../.github/workflows/refresh-model-profiles.yml) runs daily at 08:00 UTC and supports manual dispatch with the same provider filter. It creates or updates `bot/refresh-model-profiles` with only generated profile files and their changesets, skips unchanged data, and never auto-merges. Any provider failure prevents pull request publication.
 
 The workflow requires repository secrets `MODEL_PROFILE_BOT_CLIENT_ID` and `MODEL_PROFILE_BOT_PRIVATE_KEY`, matching the Python automation. The GitHub App must be installed on `langchain-ai/langchainjs` with contents and pull-request write permissions; an App token lets the generated pull request trigger CI.
 
