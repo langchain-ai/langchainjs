@@ -1,5 +1,9 @@
 # @langchain/google-common
 
+## 2.3.8
+
+No changes in this release.
+
 ## 2.3.7
 
 ### Patch Changes

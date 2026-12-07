@@ -198,6 +198,14 @@ function combineAliasesAndInvert(constructor: typeof Serializable) {
   );
 }
 
+// Same key the build's import-map plugin gives an entrypoint, without the
+// package segment: "langchain/hub/index" -> "hub".
+function toImportMapKey(entrypoint: string): string {
+  const parts = entrypoint.split("/").slice(1);
+  if (parts.length > 1 && parts[parts.length - 1] === "index") parts.pop();
+  return parts.join("__");
+}
+
 interface ReviverContext {
   optionalImportsMap: OptionalImportMap;
   optionalImportEntrypoints: string[];
@@ -371,6 +379,21 @@ async function reviver(this: ReviverContext, value: unknown): Promise<unknown> {
           namespace.pop();
         }
       } while (namespace.length > 0);
+
+      // Optional entrypoints can also sit in the import map, and the lookup above
+      // matches `__`-joined ids and prefixes, so gate them on the resolved key.
+      if (
+        finalImportMap === importMaps.langchain &&
+        defaultOptionalImportEntrypoints
+          .concat(optionalImportEntrypoints)
+          .some((entrypoint) => toImportMapKey(entrypoint) === importMapKey)
+      ) {
+        throw new Error(
+          `Missing key "${serialized.id
+            .slice(0, -1)
+            .join("/")}" for ${pathStr} in load(optionalImportsMap={})`
+        );
+      }
 
       // If no matching namespace is found, throw an error.
       if (importMapKey in finalImportMap) {
