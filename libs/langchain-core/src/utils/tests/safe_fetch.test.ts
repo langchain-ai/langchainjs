@@ -27,8 +27,12 @@ let port: number;
 beforeAll(async () => {
   server = http.createServer((req, res) => {
     const url = new URL(req.url ?? "/", "http://placeholder");
-    if (url.pathname === "/redirect") {
-      res.writeHead(302, { location: url.searchParams.get("to") ?? "/" });
+    const redirects: Record<string, string> = {
+      "/redirect/local": "/elsewhere",
+      "/redirect/other-host": `http://b.example.com:${port}/echo`,
+    };
+    if (redirects[url.pathname]) {
+      res.writeHead(302, { location: redirects[url.pathname] });
       res.end();
       return;
     }
@@ -120,6 +124,13 @@ describe("createSafeFetch", () => {
     expect(fetch).toHaveBeenCalledTimes(3);
   });
 
+  test("rejects a redirect with redirect: error", async () => {
+    const fetch = vi.fn(async () => redirect(302, "/next"));
+    await expect(
+      createSafeFetch({ fetch })("https://example.com/", { redirect: "error" })
+    ).rejects.toThrow(TypeError);
+  });
+
   test("returns the redirect with redirect: manual", async () => {
     const fetch = vi.fn(async () => redirect(302, "http://10.0.0.1/"));
     const res = await createSafeFetch({ fetch })("https://example.com/", {
@@ -175,7 +186,7 @@ describe("createPinnedFetch", () => {
   test("returns redirects without following them", async () => {
     dnsAnswers.current = ["127.0.0.1"];
     const res = await createPinnedFetch(local)(
-      `http://a.example.com:${port}/redirect?to=/elsewhere`
+      `http://a.example.com:${port}/redirect/local`
     );
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toBe("/elsewhere");
@@ -194,9 +205,8 @@ describe("createPinnedFetch", () => {
       policy: local,
       fetch: createPinnedFetch(local),
     });
-    const to = encodeURIComponent(`http://b.example.com:${port}/echo`);
     const res = await safeFetch(
-      `http://a.example.com:${port}/redirect?to=${to}`,
+      `http://a.example.com:${port}/redirect/other-host`,
       {
         headers: { authorization: "Bearer secret" },
       }

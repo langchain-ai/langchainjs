@@ -158,6 +158,9 @@ export function createSafeFetch(
       ) {
         return res;
       }
+      if (init.redirect === "error") {
+        throw new TypeError(`Redirect to ${location} is not allowed`);
+      }
       if (redirects === maxRedirects) {
         throw new Error(`Too many redirects (more than ${maxRedirects})`);
       }
