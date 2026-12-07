@@ -1389,7 +1389,7 @@ export interface ChatXAIResponsesInput extends BaseChatModelParams {
 
   /**
    * The name of the model to use.
-   * @default "grok-3"
+   * @default "grok-4.7"
    */
   model?: string;
 
