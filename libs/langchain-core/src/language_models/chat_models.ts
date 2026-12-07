@@ -168,6 +168,22 @@ export type BaseChatModelCallOptions = BaseLanguageModelCallOptions & {
   outputVersion?: MessageOutputVersion;
 };
 
+/**
+ * Builds the abort error for a model call. The signal's reason is kept as the
+ * `cause` so tracing can tell a deliberate cancel from any other abort.
+ */
+function abortError(
+  signal: AbortSignal | undefined,
+  partialOutput?: AIMessageChunk
+): ModelAbortError {
+  const error = new ModelAbortError(
+    "Model invocation was aborted.",
+    partialOutput
+  );
+  if (signal?.reason !== undefined) error.cause = signal.reason;
+  return error;
+}
+
 function _formatForTracing(messages: BaseMessage[]): BaseMessage[] {
   const messagesToTrace: BaseMessage[] = [];
   for (const message of messages) {
@@ -778,10 +794,7 @@ export abstract class BaseChatModel<
             const partialMessage = aggregator.result()?.message as
               | AIMessageChunk
               | undefined;
-            throw new ModelAbortError(
-              "Model invocation was aborted.",
-              partialMessage
-            );
+            throw abortError(parsedOptions.signal, partialMessage);
           }
           if (chunk.message.id == null) {
             const runId = runManagers?.at(0)?.runId;
@@ -795,10 +808,7 @@ export abstract class BaseChatModel<
           const partialMessage = aggregated?.message as
             | AIMessageChunk
             | undefined;
-          throw new ModelAbortError(
-            "Model invocation was aborted.",
-            partialMessage
-          );
+          throw abortError(parsedOptions.signal, partialMessage);
         }
         if (aggregated === undefined) {
           throw new Error("Received empty response from chat model call.");
