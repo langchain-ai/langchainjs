@@ -311,7 +311,11 @@ export abstract class BaseChatModel<
   protected _throwIfStreamIncomplete(
     aggregated: ChatGenerationChunk | undefined
   ): void {
-    if (aggregated === undefined || !this._requiresFinishSignal()) return;
+    if (!this._requiresFinishSignal()) return;
+    // A stream cut off before its first chunk carried no finish signal either.
+    if (aggregated === undefined) {
+      throw new IncompleteStreamError(this._incompleteStreamMessage());
+    }
     if (
       hasFinishSignal(aggregated.message.response_metadata) ||
       hasFinishSignal(aggregated.generationInfo)

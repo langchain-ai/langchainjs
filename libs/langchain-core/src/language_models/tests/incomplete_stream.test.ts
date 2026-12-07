@@ -71,6 +71,11 @@ class NativeEventsModel extends FakeStreamModel {
   }
 }
 
+/** A stream that ends before its first chunk. */
+class EmptyStreamModel extends FakeStreamModel {
+  async *_streamResponseChunks(): AsyncGenerator<ChatGenerationChunk> {}
+}
+
 class PreferStreamingHandler extends BaseCallbackHandler {
   name = "prefer-streaming";
 
@@ -157,5 +162,11 @@ describe("requireFinishSignal", () => {
     await expect(
       calls["invoke with a stream-events handler"](model)
     ).rejects.toThrow(IncompleteStreamError);
+  });
+
+  test("a stream with no chunks throws from .stream()", async () => {
+    const model = new EmptyStreamModel({ requireFinishSignal: true });
+    await expect(calls.stream(model)).rejects.toThrow(IncompleteStreamError);
+    await expect(calls.stream(new EmptyStreamModel())).resolves.toBe("");
   });
 });
