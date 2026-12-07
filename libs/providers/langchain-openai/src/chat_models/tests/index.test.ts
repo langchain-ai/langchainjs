@@ -2141,6 +2141,21 @@ describe("ChatOpenAI", () => {
   });
 });
 
+describe("default model", () => {
+  test.each([
+    ["ChatOpenAI", () => new ChatOpenAI({ apiKey: "test" })],
+    [
+      "ChatOpenAICompletions",
+      () => new ChatOpenAICompletions({ apiKey: "test" }),
+    ],
+    ["ChatOpenAIResponses", () => new ChatOpenAIResponses({ apiKey: "test" })],
+  ])("%s defaults to a model that has a profile", (_name, create) => {
+    const model = create();
+    expect(model.model).toBe("gpt-5.6-terra");
+    expect(model.profile.maxInputTokens).toEqual(expect.any(Number));
+  });
+});
+
 describe("profile.fileMimeTypes", () => {
   test("ChatOpenAIResponses includes file MIME types", () => {
     const model = new ChatOpenAIResponses({ model: "gpt-5.5", apiKey: "test" });

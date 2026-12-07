@@ -289,7 +289,7 @@ export abstract class BaseChatOpenAI<
 
   logitBias?: Record<string, number>;
 
-  model = "gpt-3.5-turbo";
+  model = "gpt-5.6-terra";
 
   modelKwargs?: OpenAIChatInput["modelKwargs"];
 
