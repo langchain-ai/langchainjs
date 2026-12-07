@@ -324,22 +324,28 @@ export abstract class BaseChatModel<
   }
 
   /**
-   * Throws an `IncompleteStreamError` when a `message-finish` event carries
-   * no finish reason.
+   * Throws an `IncompleteStreamError` when the event stream ends without a
+   * `message-finish` event, or with one that carries no finish reason.
    * @internal
    */
   protected async *_checkFinishEvents(
     events: AsyncIterable<ChatModelStreamEvent>
   ): AsyncGenerator<ChatModelStreamEvent> {
+    const required = this._requiresFinishSignal();
+    let sawEvent = false;
+    let sawFinish = false;
     for await (const event of events) {
-      if (
-        event.event === "message-finish" &&
-        this._requiresFinishSignal() &&
-        !eventHasFinishSignal(event)
-      ) {
-        throw new IncompleteStreamError(this._incompleteStreamMessage());
+      sawEvent = true;
+      if (event.event === "message-finish") {
+        sawFinish = true;
+        if (required && !eventHasFinishSignal(event)) {
+          throw new IncompleteStreamError(this._incompleteStreamMessage());
+        }
       }
       yield event;
+    }
+    if (required && sawEvent && !sawFinish) {
+      throw new IncompleteStreamError(this._incompleteStreamMessage());
     }
   }
 

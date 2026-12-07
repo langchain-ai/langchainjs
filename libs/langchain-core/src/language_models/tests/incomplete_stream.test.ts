@@ -9,6 +9,8 @@ import {
   type BaseChatModelCallOptions,
   type BaseChatModelParams,
 } from "../chat_models.js";
+import { convertChunksToEvents } from "../compat.js";
+import type { ChatModelStreamEvent } from "../event.js";
 
 /** Streams "Hello" in two chunks, then an optional finish chunk. */
 class FakeStreamModel extends BaseChatModel {
@@ -53,6 +55,19 @@ class FakeStreamModel extends BaseChatModel {
 class FinishByDefaultModel extends FakeStreamModel {
   protected _requiresFinishSignal(): boolean {
     return this.requireFinishSignal !== false;
+  }
+}
+
+/** A native event producer that stops without a `message-finish` event. */
+class NativeEventsModel extends FakeStreamModel {
+  async *_streamChatModelEvents(
+    messages: BaseMessage[],
+    options: this["ParsedCallOptions"]
+  ): AsyncGenerator<ChatModelStreamEvent> {
+    const chunks = this._streamResponseChunks(messages, options);
+    for await (const event of convertChunksToEvents(chunks)) {
+      if (event.event !== "message-finish") yield event;
+    }
   }
 }
 
@@ -132,5 +147,15 @@ describe("requireFinishSignal", () => {
     expect(IncompleteStreamError.isInstance(error)).toBe(true);
     expect(getRetryable(error)).toBe(true);
     expect((error as IncompleteStreamError).rawMessage?.text).toBe("Hello");
+  });
+
+  test("a native producer that skips message-finish throws", async () => {
+    const model = new NativeEventsModel({ requireFinishSignal: true });
+    await expect(calls.streamEvents(model)).rejects.toThrow(
+      IncompleteStreamError
+    );
+    await expect(
+      calls["invoke with a stream-events handler"](model)
+    ).rejects.toThrow(IncompleteStreamError);
   });
 });
