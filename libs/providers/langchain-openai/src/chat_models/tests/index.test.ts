@@ -2151,7 +2151,7 @@ describe("default model", () => {
     ["ChatOpenAIResponses", () => new ChatOpenAIResponses({ apiKey: "test" })],
   ])("%s defaults to a model that has a profile", (_name, create) => {
     const model = create();
-    expect(model.model).toBe("gpt-5.6-terra");
+    expect(model.model).toBe("gpt-6-luna");
     expect(model.profile.maxInputTokens).toEqual(expect.any(Number));
   });
 });
