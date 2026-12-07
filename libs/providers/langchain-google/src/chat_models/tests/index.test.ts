@@ -1187,6 +1187,19 @@ describe("Google Mock", () => {
     }
   );
 
+  test("omits thinkingBudget 0 for gemini-2.5-flash on the Gemini API", async () => {
+    const llm = newChatGoogle({
+      model: "gemini-2.5-flash",
+      responseFile: "gemini-chat-001.json",
+      maxReasoningTokens: 0,
+      platformType: "gai",
+    });
+    await llm.invoke("What is 1+1?");
+    expect(
+      recorder?.request?.body?.generationConfig?.thinkingConfig
+    ).toBeUndefined();
+  });
+
   describe("streaming usage_metadata", () => {
     test("each chunk carries delta usage_metadata that sums to correct totals", async () => {
       const llm = newChatGoogle({
