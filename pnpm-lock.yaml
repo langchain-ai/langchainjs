@@ -9,7 +9,7 @@ overrides:
   langchain: workspace:^
   protobufjs: '>=7.6.3 <8'
   form-data: '>=4.0.6'
-  tar: '>=7.5.21'
+  tar: '>=7.5.24 <8'
   postcss: '>=8.5.18'
   valibot: '>=1.4.2'
   fast-uri: '>=4.1.5 <5'
@@ -10607,8 +10607,8 @@ packages:
   tar-stream@3.2.2:
     resolution: {integrity: sha512-+8NeqHRjQWH9nYlwo2gamAMImZCVzI4UoEgDpWorBt9OEfppiZn+uSkskzQKPWIZyji/C8fpWO7u69G0DX0tbg==}
 
-  tar@7.5.22:
-    resolution: {integrity: sha512-MFO/QzvtAOmJbkhOaCTvbGcFN9L9b+JunIsDwaKljSOdcLMea3NJ1k9Usz/rjdfSXTq4dfzfeS7W4p4YOAAHeA==}
+  tar@7.5.24:
+    resolution: {integrity: sha512-to/OxuCk5DeVONcjjODT7aeoRq5NIPPlfPc0tNML+wLlnf6u5BcJz97Uukv3pT3jzorkFhUevylkAiBr+ZmV2w==}
     engines: {node: '>=18'}
 
   teeny-request@11.0.1:
@@ -17395,7 +17395,7 @@ snapshots:
       node-fetch-native: 1.6.7
       nypm: 0.5.4
       pathe: 2.0.3
-      tar: 7.5.22
+      tar: 7.5.24
 
   giget@3.3.1: {}
 
@@ -18952,7 +18952,7 @@ snapshots:
       nopt: 9.0.0
       proc-log: 6.1.0
       semver: 7.8.5
-      tar: 7.5.22
+      tar: 7.5.24
       tinyglobby: 0.2.17
       undici: 8.12.3
       which: 6.0.1
@@ -19043,7 +19043,7 @@ snapshots:
   onnxruntime-node@1.19.2:
     dependencies:
       onnxruntime-common: 1.19.2
-      tar: 7.5.22
+      tar: 7.5.24
     optional: true
 
   onnxruntime-web@1.21.0-dev.20241024-d9ca84ef96:
@@ -20207,7 +20207,7 @@ snapshots:
       bindings: 1.5.0
       node-addon-api: 8.9.2
       prebuild-install: 7.1.3
-      tar: 7.5.22
+      tar: 7.5.24
     optionalDependencies:
       node-gyp: 12.4.0
 
@@ -20411,7 +20411,7 @@ snapshots:
       - bare-buffer
       - react-native-b4a
 
-  tar@7.5.22:
+  tar@7.5.24:
     dependencies:
       '@isaacs/fs-minipass': 4.0.1
       chownr: 3.0.0
