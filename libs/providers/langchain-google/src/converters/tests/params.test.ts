@@ -201,6 +201,45 @@ describe("convertFieldsToThinkingConfig", () => {
     ).toMatchObject({ thinkingLevel: "MINIMAL" });
   });
 
+  test.each(["gemini-4-hydrogen", "gemini-4-neon", "models/gemini-4-neon"])(
+    "%s keeps xhigh because its profile lists it",
+    (model) => {
+      expect(
+        convertFieldsToThinkingConfig(model, { reasoningEffort: "xhigh" })
+      ).toMatchObject({ thinkingLevel: "XHIGH" });
+    }
+  );
+
+  test.each(["gemini-4-carbon", "gemini-3.5-flash", "gemini-4-unlisted"])(
+    "%s downgrades xhigh to high",
+    (model) => {
+      expect(
+        convertFieldsToThinkingConfig(model, { reasoningEffort: "xhigh" })
+      ).toMatchObject({ thinkingLevel: "HIGH" });
+    }
+  );
+
+  test("reads minimal support from the model profile", () => {
+    // Listed with "minimal" in its profile.
+    expect(
+      convertFieldsToThinkingConfig("gemini-3.5-flash-lite", {
+        reasoningEffort: "minimal",
+      })
+    ).toMatchObject({ thinkingLevel: "MINIMAL" });
+    // Has a profile, but its levels omit "minimal".
+    expect(
+      convertFieldsToThinkingConfig("gemini-3.1-pro-preview", {
+        reasoningEffort: "minimal",
+      })
+    ).toMatchObject({ thinkingLevel: "LOW" });
+    // No profile for this exact name, so it gets the safe fallback.
+    expect(
+      convertFieldsToThinkingConfig("gemini-3.5-flash-001", {
+        reasoningEffort: "minimal",
+      })
+    ).toMatchObject({ thinkingLevel: "LOW" });
+  });
+
   test("passes through future/unrecognized thinking levels on level-based models", () => {
     expect(
       convertFieldsToThinkingConfig("gemini-4-future", {
