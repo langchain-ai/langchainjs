@@ -1,7 +1,11 @@
 /* oxlint-disable @typescript-eslint/no-explicit-any */
 import { test, expect } from "vitest";
 import { ChatDeepSeek } from "../chat_models.js";
-import { AIMessageChunk } from "@langchain/core/messages";
+import {
+  AIMessageChunk,
+  HumanMessage,
+  ToolMessage,
+} from "@langchain/core/messages";
 
 test("ChatDeepSeek constructor accepts model shorthand", () => {
   const model = new ChatDeepSeek("deepseek-chat", {
@@ -379,4 +383,128 @@ test("ChatDeepSeek should handle malformed tags gracefully", async () => {
 
   // Orphan </think> and incomplete <think should just be treated as content
   expect(fullContent).toContain("Text");
+});
+
+test("ChatDeepSeek replays reasoning_content in multi-turn tool-calling loops across stream and streamEvents", async () => {
+  const capturedBodies: Array<Record<string, any>> = [];
+  const sseResponse = (chunks: Array<Record<string, any>>) =>
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          const encoder = new TextEncoder();
+          for (const chunk of chunks) {
+            controller.enqueue(
+              encoder.encode(`data: ${JSON.stringify(chunk)}\n\n`)
+            );
+          }
+          controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+          controller.close();
+        },
+      }),
+      { headers: { "Content-Type": "text/event-stream" } }
+    );
+
+  const mockFetch = async (_url: string, init?: RequestInit) => {
+    capturedBodies.push(JSON.parse(String(init?.body ?? "{}")));
+    if (capturedBodies.length % 2 === 1) {
+      return sseResponse([
+        {
+          id: "cmpl-1",
+          object: "chat.completion.chunk",
+          created: 0,
+          model: "deepseek-flash",
+          choices: [
+            {
+              index: 0,
+              delta: {
+                role: "assistant",
+                reasoning_content: "Let me call get_time first.",
+              },
+              finish_reason: null,
+            },
+          ],
+        },
+        {
+          id: "cmpl-1",
+          object: "chat.completion.chunk",
+          created: 0,
+          model: "deepseek-flash",
+          choices: [
+            {
+              index: 0,
+              delta: {
+                tool_calls: [
+                  {
+                    index: 0,
+                    id: "call_1",
+                    type: "function",
+                    function: { name: "get_time", arguments: "{}" },
+                  },
+                ],
+              },
+              finish_reason: "tool_calls",
+            },
+          ],
+        },
+      ]);
+    }
+    return sseResponse([
+      {
+        id: "cmpl-2",
+        object: "chat.completion.chunk",
+        created: 0,
+        model: "deepseek-flash",
+        choices: [
+          {
+            index: 0,
+            delta: {
+              role: "assistant",
+              reasoning_content: "Got the time.",
+              content: "It is noon.",
+            },
+            finish_reason: "stop",
+          },
+        ],
+      },
+    ]);
+  };
+
+  const model = new ChatDeepSeek({
+    model: "deepseek-flash",
+    apiKey: "test",
+    configuration: { fetch: mockFetch as any },
+  });
+
+  // 1) Legacy stream() aggregation -> replay
+  let turn1Chunk: AIMessageChunk | undefined;
+  for await (const chunk of await model.stream([new HumanMessage("time?")])) {
+    turn1Chunk = turn1Chunk ? turn1Chunk.concat(chunk) : chunk;
+  }
+  expect(turn1Chunk).toBeDefined();
+  for await (const _chunk of await model.stream([
+    new HumanMessage("time?"),
+    turn1Chunk!,
+    new ToolMessage({ tool_call_id: "call_1", content: "12:00" }),
+  ])) {
+    // drain
+  }
+  expect(capturedBodies[1].messages[1]).toMatchObject({
+    role: "assistant",
+    reasoning_content: "Let me call get_time first.",
+  });
+
+  // 2) v1 streamEvents() (ChatModelStream) assembly -> replay
+  const turn1V1Message = await model.streamEvents([new HumanMessage("time?")]);
+  expect(turn1V1Message.response_metadata.output_version).toBe("v1");
+  expect(turn1V1Message.response_metadata.model_provider).toBe("deepseek");
+
+  await model.streamEvents([
+    new HumanMessage("time?"),
+    turn1V1Message,
+    new ToolMessage({ tool_call_id: "call_1", content: "12:00" }),
+  ]);
+  expect(capturedBodies[3].messages[1]).toMatchObject({
+    role: "assistant",
+    reasoning_content: "Let me call get_time first.",
+  });
 });

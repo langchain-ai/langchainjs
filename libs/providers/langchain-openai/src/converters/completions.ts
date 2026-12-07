@@ -650,6 +650,32 @@ export const convertStandardContentBlockToCompletionsContentPart: Converter<
  * // }
  * ```
  */
+const REASONING_CONTENT_PROVIDERS = new Set(["deepseek"]);
+
+function extractAssistantReasoningContent(
+  message: BaseMessage
+): string | undefined {
+  if (typeof message.additional_kwargs.reasoning_content === "string") {
+    return message.additional_kwargs.reasoning_content;
+  }
+  const provider = message.response_metadata?.model_provider;
+  if (
+    typeof provider === "string" &&
+    REASONING_CONTENT_PROVIDERS.has(provider)
+  ) {
+    const text = message.contentBlocks
+      .filter(
+        (block): block is ContentBlock.Reasoning => block.type === "reasoning"
+      )
+      .map((block) => block.reasoning)
+      .join("");
+    if (text.length > 0) {
+      return text;
+    }
+  }
+  return undefined;
+}
+
 export const convertStandardContentMessageToCompletionsMessage: Converter<
   { message: BaseMessage; model?: string },
   OpenAIClient.Chat.Completions.ChatCompletionMessageParam
@@ -714,6 +740,14 @@ export const convertStandardContentMessageToCompletionsMessage: Converter<
     ) {
       // Content is required without tool calls; the refusal carries the payload.
       completionParam.content = "";
+    }
+    const reasoningContent = extractAssistantReasoningContent(message);
+    if (reasoningContent !== undefined) {
+      (
+        completionParam as OpenAIClient.Chat.Completions.ChatCompletionAssistantMessageParam & {
+          reasoning_content?: string;
+        }
+      ).reasoning_content = reasoningContent;
     }
     return completionParam;
   } else if (role === "tool" && ToolMessage.isInstance(message)) {
@@ -922,6 +956,13 @@ export const convertMessagesToCompletionsMessageParams: Converter<
       }
       if (ToolMessage.isInstance(message) && message.tool_call_id != null) {
         completionParam.tool_call_id = message.tool_call_id;
+      }
+    }
+
+    if (role === "assistant") {
+      const reasoningContent = extractAssistantReasoningContent(message);
+      if (reasoningContent !== undefined) {
+        completionParam.reasoning_content = reasoningContent;
       }
     }
 
