@@ -1,5 +1,11 @@
 # @langchain/google-genai
 
+## 2.3.8
+
+### Patch Changes
+
+- [#12354](https://github.com/langchain-ai/langchainjs/pull/12354) [`d1eb8dd`](https://github.com/langchain-ai/langchainjs/commit/d1eb8dd3d868442bccc66b247eb1e5a0c6d7fcb8) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - fix(google-genai): handle the Gemini 2.5 reroute to Gemini 3.x models by adding placeholder thought signatures for `gemini-2.5-flash` / `gemini-2.5-pro` and omitting `thinkingBudget: 0` for `gemini-2.5-flash`
+
 ## 2.3.7
 
 ### Patch Changes
