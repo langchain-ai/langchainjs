@@ -1382,7 +1382,8 @@ export interface ChatXAIResponsesCallOptions extends BaseChatModelCallOptions {
  */
 export interface ChatXAIResponsesInput extends BaseChatModelParams {
   /**
-   * The xAI API key to use for requests.
+   * The xAI API key to use for requests. When it is not set, the
+   * `XAI_API_KEY` environment variable is used, then `GROK_API_KEY`.
    * @default process.env.XAI_API_KEY
    */
   apiKey?: string;

@@ -10,7 +10,12 @@ class MockStreamChatXAI extends ChatXAI {
   constructor(
     private readonly chunks: ReturnType<typeof openAITextOnlyChunks>
   ) {
-    super({ apiKey: "fake-key", model: "grok-3", streaming: true });
+    super({
+      apiKey: "fake-key",
+      model: "grok-3",
+      streaming: true,
+      useResponsesApi: false,
+    });
   }
 
   override async completionWithRetry() {

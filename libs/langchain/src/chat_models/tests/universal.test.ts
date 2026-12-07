@@ -2,7 +2,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatOpenAI } from "@langchain/openai";
 import type { ChatAnthropic } from "@langchain/anthropic";
 
-import { initChatModel } from "../universal.js";
+import { MODEL_PROVIDER_CONFIG, initChatModel } from "../universal.js";
+
+const { DummyChatXAI } = vi.hoisted(() => ({
+  DummyChatXAI: class {
+    model?: string;
+
+    constructor(fields: { model?: string }) {
+      this.model = fields.model;
+    }
+  },
+}));
+
+vi.mock("@langchain/xai", () => ({ ChatXAI: DummyChatXAI }));
 
 const LANGSMITH_ENVIRONMENT_VARIABLES = [
   "LANGSMITH_GATEWAY",
@@ -58,6 +70,23 @@ describe("initChatModel configurableFields", () => {
     expect(chat._llmType()).toBe("anthropic");
     expect(chat.model).toBe("claude-sonnet-4-5");
   });
+});
+
+describe("initChatModel xAI providers", () => {
+  it.each(["xai", "grok"] as const)(
+    "routes %s to @langchain/xai",
+    async (provider) => {
+      const model = await initChatModel(`${provider}:grok-4.5`);
+      const chat = await model._getModelInstance();
+
+      expect(MODEL_PROVIDER_CONFIG[provider]).toEqual({
+        package: "@langchain/xai",
+        className: "ChatXAI",
+      });
+      expect(chat).toBeInstanceOf(DummyChatXAI);
+      expect(chat).toMatchObject({ model: "grok-4.5" });
+    }
+  );
 });
 
 describe("initChatModel LangSmith provider", () => {

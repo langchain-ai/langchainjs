@@ -152,6 +152,10 @@ export const MODEL_PROVIDER_CONFIG = {
     package: "@langchain/xai",
     className: "ChatXAI",
   },
+  grok: {
+    package: "@langchain/xai",
+    className: "ChatXAI",
+  },
   cerebras: {
     package: "@langchain/cerebras",
     className: "ChatCerebras",
@@ -876,7 +880,7 @@ export async function initChatModel<
  *   - perplexity (@langchain/perplexity)
  *   - cerebras (@langchain/cerebras)
  *   - deepseek (@langchain/deepseek)
- *   - xai (@langchain/xai)
+ *   - xai (@langchain/xai), also available as grok
  * @param {string[] | "any"} [fields.configurableFields] - Which model parameters are configurable:
  *   - undefined: No configurable fields.
  *   - "any": All fields are configurable. (See Security Note in description)
