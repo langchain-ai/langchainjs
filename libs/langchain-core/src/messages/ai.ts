@@ -488,6 +488,7 @@ export class AIMessageChunk<
       tool_call_chunks: [],
       tool_calls: [],
       id: this.id ?? chunk.id,
+      name: this.name ?? chunk.name,
     };
     if (
       this.tool_call_chunks !== undefined ||

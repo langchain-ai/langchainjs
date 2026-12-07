@@ -204,6 +204,7 @@ export class ToolMessageChunk<
       artifact: _mergeObj(this.artifact, chunk.artifact),
       tool_call_id: this.tool_call_id,
       id: this.id ?? chunk.id,
+      name: this.name ?? chunk.name,
       status: _mergeStatus(this.status, chunk.status),
     });
   }

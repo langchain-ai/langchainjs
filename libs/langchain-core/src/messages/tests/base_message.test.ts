@@ -12,6 +12,8 @@ import {
   AIMessageChunk,
   coerceMessageLikeToMessage,
   SystemMessage,
+  SystemMessageChunk,
+  ChatMessageChunk,
   _mergeObj,
   _mergeDicts,
   DEFAULT_MERGE_IGNORE_KEYS,
@@ -1814,6 +1816,75 @@ describe("_mergeDicts", () => {
         { nested: null as unknown as undefined }
       )
     ).toEqual({ nested: { foo: "bar" } });
+  });
+});
+
+describe("message chunk concat preserves name", () => {
+  test("keeps a name set on the first chunk", () => {
+    const merged = new HumanMessageChunk({
+      content: "Hel",
+      name: "Ada",
+    }).concat(new HumanMessageChunk({ content: "lo" }));
+
+    expect(merged.content).toBe("Hello");
+    expect(merged.name).toBe("Ada");
+  });
+
+  test("keeps a name that arrives on a later chunk", () => {
+    const merged = new AIMessageChunk({ content: "Hel" }).concat(
+      new AIMessageChunk({ content: "lo", name: "researcher" })
+    );
+
+    expect(merged.content).toBe("Hello");
+    expect(merged.name).toBe("researcher");
+  });
+
+  test("prefers the earlier name when both chunks are named", () => {
+    const merged = new SystemMessageChunk({
+      content: "A",
+      name: "first",
+    }).concat(new SystemMessageChunk({ content: "B", name: "second" }));
+
+    expect(merged.content).toBe("AB");
+    expect(merged.name).toBe("first");
+  });
+
+  test("keeps a tool chunk name", () => {
+    const merged = new ToolMessageChunk({
+      content: "par",
+      tool_call_id: "call_1",
+      name: "search",
+    }).concat(
+      new ToolMessageChunk({
+        content: "tial",
+        tool_call_id: "call_1",
+      })
+    );
+
+    expect(merged.content).toBe("partial");
+    expect(merged.name).toBe("search");
+    expect(merged.tool_call_id).toBe("call_1");
+  });
+
+  test("keeps a chat chunk name separately from its role", () => {
+    const merged = new ChatMessageChunk({
+      content: "Hel",
+      role: "user",
+      name: "Ada",
+    }).concat(new ChatMessageChunk({ content: "lo", role: "user" }));
+
+    expect(merged.content).toBe("Hello");
+    expect(merged.role).toBe("user");
+    expect(merged.name).toBe("Ada");
+  });
+
+  test("keeps a function name that arrives on a later chunk", () => {
+    const merged = new FunctionMessageChunk({ content: "par" }).concat(
+      new FunctionMessageChunk({ content: "tial", name: "lookup" })
+    );
+
+    expect(merged.content).toBe("partial");
+    expect(merged.name).toBe("lookup");
   });
 });
 
