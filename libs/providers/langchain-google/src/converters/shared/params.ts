@@ -180,6 +180,45 @@ export function getModelVersion(model: string): string {
   return model.split("-")[1];
 }
 
+// From 2026-12-01 Google serves these with Gemini 3.x models
+// (2.5-pro -> 3.8-flash, 2.5-flash -> 3.5-flash-lite).
+const REROUTED_GEMINI_25_MODELS = ["gemini-2.5-flash", "gemini-2.5-pro"];
+
+/**
+ * Lowercases a model name and strips any resource path (e.g. "models/").
+ */
+export function normalizeModelName(model?: string): string {
+  return model?.toLowerCase().split("/").pop() ?? "";
+}
+
+/**
+ * Returns true for Gemini 2.5 models that Google serves with a Gemini 3.x model.
+ * Only the Gemini API reroutes them; Vertex AI ("gcp") does not.
+ */
+function isReroutedGemini25Model(
+  model?: string,
+  platform?: GooglePlatformType
+): boolean {
+  return (
+    platform !== "gcp" &&
+    REROUTED_GEMINI_25_MODELS.includes(normalizeModelName(model))
+  );
+}
+
+/**
+ * Returns true if the model rejects function calls without a thought signature.
+ */
+export function requiresThoughtSignatures(
+  model?: string,
+  platform?: GooglePlatformType
+): boolean {
+  const name = normalizeModelName(model);
+  return (
+    (getModelFamily(name) === "gemini" && Number(getModelVersion(name)) >= 3) ||
+    isReroutedGemini25Model(name, platform)
+  );
+}
+
 /**
  * Returns the model level from a Gemini model name.
  * e.g. "gemini-2.5-flash" → "flash", "gemini-2.5-flash-lite" → "flash-lite"
