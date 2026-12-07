@@ -54,7 +54,7 @@ import {
   InteropZodType,
   isInteropZodSchema,
 } from "../utils/types/zod.js";
-import { ModelAbortError } from "../errors/index.js";
+import { IncompleteStreamError, ModelAbortError } from "../errors/index.js";
 import {
   callbackHandlerPrefersChatModelStreamEvents,
   callbackHandlerPrefersStreaming,
@@ -70,7 +70,11 @@ import { assembleStructuredOutputPipeline } from "./structured_output.js";
 import type { ChatModelStreamEvent } from "./event.js";
 import { ChatModelStream } from "./stream.js";
 import { convertChunksToEvents } from "./compat.js";
-import { correctFinishFields } from "./finish_reason.js";
+import {
+  correctFinishFields,
+  eventHasFinishSignal,
+  hasFinishSignal,
+} from "./finish_reason.js";
 import {
   EventStreamCallbackHandlerInput,
   StreamEvent,
@@ -113,6 +117,24 @@ export type BaseChatModelParams = BaseLanguageModelParams & {
    * - If false (default), will always use streaming case if available.
    */
   disableStreaming?: boolean;
+  /**
+   * Whether to throw when a streamed response ends without a finish signal.
+   *
+   * A provider can close a stream early without sending an error. Without
+   * this check, the chunks received so far are returned as a complete message.
+   *
+   * - If true, throw an `IncompleteStreamError` when a stream ends without any
+   *   chunk carrying `finish_reason`, `normalized_finish_reason` or
+   *   `finish_state` in its response metadata.
+   * - If false, never throw.
+   * - If unset (default), use the integration's default. Integrations whose
+   *   APIs always end a stream with a finish signal enable the check; others
+   *   leave it off.
+   *
+   * Set it to false for servers that do not send a finish reason, such as
+   * some OpenAI-compatible endpoints.
+   */
+  requireFinishSignal?: boolean;
   /**
    * Version of `AIMessage` output format to store in message content.
    *
@@ -250,6 +272,8 @@ export abstract class BaseChatModel<
 
   disableStreaming = false;
 
+  requireFinishSignal?: boolean;
+
   outputVersion?: MessageOutputVersion;
 
   get callKeys(): string[] {
@@ -258,6 +282,7 @@ export abstract class BaseChatModel<
 
   constructor(fields: BaseChatModelParams) {
     super(fields);
+    this.requireFinishSignal = fields.requireFinishSignal;
     this.outputVersion = iife(() => {
       const outputVersion =
         fields.outputVersion ?? getEnvironmentVariable("LC_OUTPUT_VERSION");
@@ -266,6 +291,60 @@ export abstract class BaseChatModel<
       }
       return "v0";
     });
+  }
+
+  /**
+   * Whether a stream must end with a finish signal.
+   *
+   * Integrations whose APIs always send a finish signal override this to
+   * return `this.requireFinishSignal !== false`.
+   */
+  protected _requiresFinishSignal(): boolean {
+    return this.requireFinishSignal === true;
+  }
+
+  /**
+   * Throws an `IncompleteStreamError` if the aggregated stream carried no
+   * finish signal.
+   * @internal
+   */
+  protected _throwIfStreamIncomplete(
+    aggregated: ChatGenerationChunk | undefined
+  ): void {
+    if (aggregated === undefined || !this._requiresFinishSignal()) return;
+    if (
+      hasFinishSignal(aggregated.message.response_metadata) ||
+      hasFinishSignal(aggregated.generationInfo)
+    ) {
+      return;
+    }
+    throw new IncompleteStreamError(this._incompleteStreamMessage(), {
+      rawMessage: aggregated.message,
+    });
+  }
+
+  /**
+   * Throws an `IncompleteStreamError` when a `message-finish` event carries
+   * no finish reason.
+   * @internal
+   */
+  protected async *_checkFinishEvents(
+    events: AsyncIterable<ChatModelStreamEvent>
+  ): AsyncGenerator<ChatModelStreamEvent> {
+    for await (const event of events) {
+      if (
+        event.event === "message-finish" &&
+        this._requiresFinishSignal() &&
+        !eventHasFinishSignal(event)
+      ) {
+        throw new IncompleteStreamError(this._incompleteStreamMessage());
+      }
+      yield event;
+    }
+  }
+
+  private _incompleteStreamMessage(): string {
+    return `${this.getName()} stream ended without a finish signal; the response is incomplete.`;
   }
 
   _combineLLMOutput?(
@@ -486,7 +565,9 @@ export abstract class BaseChatModel<
     const [, callOptions] =
       this._separateRunnableConfigFromCallOptionsCompat(options);
 
-    const generator = this._streamChatModelEvents(messages, callOptions);
+    const generator = this._checkFinishEvents(
+      this._streamChatModelEvents(messages, callOptions)
+    );
 
     return new ChatModelStream(generator);
   }
@@ -581,6 +662,7 @@ export abstract class BaseChatModel<
         // Throw error if stream ended due to abort (provider returned early)
         callOptions.signal?.throwIfAborted();
         generationChunk = aggregator.result();
+        this._throwIfStreamIncomplete(generationChunk);
       } catch (err) {
         await Promise.all(
           (runManagers ?? []).map((runManager) =>
@@ -722,9 +804,8 @@ export abstract class BaseChatModel<
       try {
         let sawEvent = false;
         const runManager = runManagers?.[0];
-        const events = this._streamChatModelEvents(
-          baseMessages[0],
-          parsedOptions
+        const events = this._checkFinishEvents(
+          this._streamChatModelEvents(baseMessages[0], parsedOptions)
         );
         const forwardedEvents = {
           async *[Symbol.asyncIterator]() {
@@ -813,6 +894,7 @@ export abstract class BaseChatModel<
         if (aggregated === undefined) {
           throw new Error("Received empty response from chat model call.");
         }
+        this._throwIfStreamIncomplete(aggregated);
         if (outputVersion === "v1") {
           aggregated.message = castStandardMessageContent(
             aggregated.message
