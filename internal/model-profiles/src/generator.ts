@@ -108,8 +108,18 @@ function hoistSharedArrayConstants(models: Record<string, ModelProfile>): {
  *
  * The output is assembled as text, not with the TypeScript compiler API,
  * because TypeScript 7 no longer ships that API. Oxfmt formats it afterwards.
+ *
+ * Models are sorted by ID so the output, including the names of shared
+ * constants, does not depend on the order models.dev returns them in.
  */
-function generateTypeScript(models: Record<string, ModelProfile>): string {
+function generateTypeScript(
+  unsortedModels: Record<string, ModelProfile>
+): string {
+  const models = Object.fromEntries(
+    Object.entries(unsortedModels).sort(([left], [right]) =>
+      left < right ? -1 : left > right ? 1 : 0
+    )
+  );
   const { declarations: sharedConstantDeclarations, identifierFor } =
     hoistSharedArrayConstants(models);
 
