@@ -1,6 +1,6 @@
 {
   "name": "langchain",
-  "version": "1.6.7",
+  "version": "1.6.10",
   "description": "Typescript bindings for langchain",
   "author": "LangChain",
   "license": "MIT",
@@ -47,15 +47,15 @@
     "@langchain/aws": "workspace:*",
     "@langchain/core": "workspace:^",
     "@langchain/fireworks": "workspace:*",
-    "@langchain/langgraph-api": "^1.7.0",
-    "@langchain/langgraph-sdk": "^1.15.0",
+    "@langchain/langgraph-api": "^1.8.1",
+    "@langchain/langgraph-sdk": "^1.17.0",
     "@langchain/openai": "workspace:*",
     "@langchain/tsconfig": "workspace:*",
-    "@tsconfig/recommended": "^1.0.2",
+    "@tsconfig/recommended": "^1.0.14",
     "@types/js-yaml": "^4",
     "@types/jsdom": "^30.0.0",
     "@types/ws": "^8",
-    "@vitest/coverage-v8": "^5.0.5",
+    "@vitest/coverage-v8": "^5.1.2",
     "cheerio": "1.2.0",
     "dotenv": "^18.0.9",
     "dpdm": "^4.3.0",
@@ -67,15 +67,15 @@
     "tinybench": "^6.2.2",
     "typeorm": "^1.1.2",
     "typescript": "~7.0.2",
-    "vitest": "^5.0.5",
+    "vitest": "^5.1.2",
     "yaml": "^2.9.1"
   },
   "peerDependencies": {
     "@langchain/core": "workspace:^"
   },
   "dependencies": {
-    "@langchain/langgraph": "^1.7.2",
-    "@langchain/langgraph-checkpoint": "^1.2.2",
+    "@langchain/langgraph": "^1.7.5",
+    "@langchain/langgraph-checkpoint": "^1.2.3",
     "langsmith": ">=0.11.0 <1.0.0",
     "zod": "^4.6.6"
   },
