@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "make": "tsx src/cli.ts",
+    "refresh": "tsx src/refresh-cli.ts",
     "test": "vitest run",
     "test:watch": "vitest"
   },
@@ -12,13 +13,12 @@
     "@iarna/toml": "^2.2.5",
     "@langchain/core": "workspace:^",
     "commander": "^15.0.0",
-    "typescript": "^7.0.2",
     "zod": "^4.6.6"
   },
   "devDependencies": {
     "@types/iarna__toml": "^2.0.5",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "tsx": "^4.23.15",
-    "vitest": "^5.0.5"
+    "vitest": "^5.1.2"
   }
 }

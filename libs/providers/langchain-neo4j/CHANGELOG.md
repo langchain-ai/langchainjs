@@ -1,5 +1,12 @@
 # @langchain/neo4j
 
+## 0.1.35
+
+### Patch Changes
+
+- Updated dependencies [[`befbaf7`](https://github.com/langchain-ai/langchainjs/commit/befbaf76c9c03597981a75771dbffd9544946d52)]:
+  - @langchain/classic@1.0.63
+
 ## 0.1.34
 
 ### Patch Changes
