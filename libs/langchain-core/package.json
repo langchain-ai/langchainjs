@@ -1,6 +1,6 @@
 {
   "name": "@langchain/core",
-  "version": "1.5.0",
+  "version": "1.5.2",
   "description": "Core LangChain.js abstractions and schemas",
   "type": "module",
   "engines": {
@@ -35,13 +35,13 @@
   "devDependencies": {
     "@langchain/tsconfig": "workspace:*",
     "@types/mustache": "^4",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "dotenv": "^18.0.9",
     "dpdm": "^4.3.0",
     "ml-matrix": "^6.15.1",
     "rimraf": "^6.1.4",
     "typescript": "~7.0.2",
-    "vitest": "^5.0.5",
+    "vitest": "^5.1.2",
     "web-streams-polyfill": "^4.3.0"
   },
   "publishConfig": {
@@ -974,7 +974,6 @@
     "caches.cjs",
     "caches.d.ts",
     "caches.js",
-    "testing",
     "agents.d.cts",
     "agents.cjs",
     "agents.d.ts",
