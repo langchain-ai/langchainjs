@@ -1,5 +1,19 @@
 # @langchain/core
 
+## 1.5.3
+
+### Patch Changes
+
+- [#12188](https://github.com/langchain-ai/langchainjs/pull/12188) [`ae8abbb`](https://github.com/langchain-ai/langchainjs/commit/ae8abbb8be9abb72525dd94db09ca788b7455b2e) Thanks [@KiewanVillatel](https://github.com/KiewanVillatel)! - feat(core): trace deliberate cancels as `cancelled` and LangGraph interrupts as `interrupted`
+
+  Aborting a run with the new `ExpectedCancellation` as the reason makes `LangChainTracer` send an explicit run `status` of `cancelled`; an error carrying `ls_run_status: "interrupted"` (as LangGraph interrupts do) sends `interrupted`. Unmarked aborts, timeouts and other errors stay `error`. Takes effect with a `langsmith` client that forwards `status`; older clients ignore it.
+
+- [#12471](https://github.com/langchain-ai/langchainjs/pull/12471) [`24c295c`](https://github.com/langchain-ai/langchainjs/commit/24c295cb1a1ac23bfe5ebe80ac6af284f23174ae) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - feat(core): describe supported reasoning-effort levels in model profiles
+
+  `ModelProfile` gains `reasoningEffortLevels` and `reasoningEffortDefault`, so chat models can tell which reasoning-effort levels a model accepts and which one it uses by default.
+
+- [#12443](https://github.com/langchain-ai/langchainjs/pull/12443) [`b55a6bc`](https://github.com/langchain-ai/langchainjs/commit/b55a6bc2d8bb600c978a2adac140a3a70553346c) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - fix(core,langchain,classic): `load()` no longer builds classes from optional entrypoints (such as `chat_models/universal`) unless they are passed in `optionalImportsMap`
+
 ## 1.5.2
 
 ### Patch Changes
