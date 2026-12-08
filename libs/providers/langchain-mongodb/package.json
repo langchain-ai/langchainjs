@@ -31,13 +31,13 @@
     "@langchain/core": "workspace:^",
     "@langchain/openai": "workspace:*",
     "@langchain/tsconfig": "workspace:*",
-    "@tsconfig/recommended": "^1.0.3",
-    "@vitest/coverage-v8": "^5.0.5",
+    "@tsconfig/recommended": "^1.0.14",
+    "@vitest/coverage-v8": "^5.1.2",
     "bson": "^7.3.3",
     "dotenv": "^18.0.9",
     "dpdm": "^4.3.0",
     "testcontainers": "^12.2.1",
-    "vitest": "^5.0.5",
+    "vitest": "^5.1.2",
     "typescript": "~7.0.2"
   },
   "publishConfig": {

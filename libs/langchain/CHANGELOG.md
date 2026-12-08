@@ -1,5 +1,23 @@
 # langchain
 
+## 1.6.10
+
+### Patch Changes
+
+- [#12422](https://github.com/langchain-ai/langchainjs/pull/12422) [`ecba987`](https://github.com/langchain-ai/langchainjs/commit/ecba98731aee52a4cf62e9f77767363c8291f65e) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - feat(langchain): add `anthropicPauseTurnMiddleware` to finish turns Anthropic pauses with `stop_reason: "pause_turn"` during server-tool use, instead of ending the agent run on the paused turn
+
+## 1.6.9
+
+### Patch Changes
+
+- [#12293](https://github.com/langchain-ai/langchainjs/pull/12293) [`befbaf7`](https://github.com/langchain-ai/langchainjs/commit/befbaf76c9c03597981a75771dbffd9544946d52) Thanks [@hntrl](https://github.com/hntrl)! - Replace retiring Claude Sonnet 4.5 and Opus 4.5 model IDs with Claude Sonnet 5.5 and Opus 5.5. `ChatAnthropic` now defaults to `claude-sonnet-4-6` instead of `claude-sonnet-4-5-20250929`. Claude Opus 5.5 and Sonnet 5.5 are treated as always-on thinking models: `withStructuredOutput` no longer forces a tool call for them, and an explicit `thinking: { type: "disabled" }` is rejected.
+
+## 1.6.8
+
+### Patch Changes
+
+- [#12290](https://github.com/langchain-ai/langchainjs/pull/12290) [`8650a5b`](https://github.com/langchain-ai/langchainjs/commit/8650a5b08490eb84b3ef396425dc5c954c8882ac) Thanks [@eliornl](https://github.com/eliornl)! - Deprecate content-block `streamEvents()` on chat models and `streamEvents(..., { version: "v3" })` on agents. `streamEvents` with `version: "v2"` on chat models is no longer marked deprecated.
+
 ## 1.6.7
 
 ### Patch Changes

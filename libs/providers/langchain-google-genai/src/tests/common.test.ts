@@ -2,7 +2,9 @@ import { describe, test, expect } from "vitest";
 import {
   convertResponseContentToChatGenerationChunk,
   convertMessageContentToParts,
+  convertUsageMetadata,
   mapGenerateContentResultToChatResult,
+  omitRejectedThinkingBudget,
 } from "../utils/common.js";
 import { EmptyContentError } from "../utils/errors.js";
 import { AIMessage } from "@langchain/core/messages";
@@ -493,5 +495,89 @@ describe("finish reason metadata", () => {
       finish_reason: "MAX_TOKENS",
       normalized_finish_reason: "length",
     });
+  });
+});
+
+describe("convertUsageMetadata", () => {
+  test("keeps cache_read within the prompt", () => {
+    const usage = convertUsageMetadata(
+      {
+        promptTokenCount: 53936,
+        cachedContentTokenCount: 24093,
+        candidatesTokenCount: 1591,
+        totalTokenCount: 55527,
+      },
+      "gemini-2.5-flash"
+    );
+    expect(usage.input_token_details?.cache_read).toBe(24093);
+  });
+
+  test("drops cache_read that exceeds the prompt", () => {
+    const usage = convertUsageMetadata(
+      {
+        promptTokenCount: 58700,
+        cachedContentTokenCount: 2916352,
+        candidatesTokenCount: 3776,
+        totalTokenCount: 62476,
+      },
+      "gemini-2.5-flash"
+    );
+    expect(usage.input_tokens).toBe(58700);
+    expect(usage.input_token_details?.cache_read).toBeUndefined();
+  });
+});
+
+describe("Gemini 2.5 reroute handling", () => {
+  const toolCallMessage = () =>
+    new AIMessage({
+      content: "",
+      tool_calls: [{ name: "get_weather", args: { city: "SF" }, id: "call_1" }],
+    });
+
+  test.each(["gemini-2.5-flash", "gemini-2.5-pro", "gemini-3-pro-preview"])(
+    "adds a placeholder signature to unsigned tool calls for %s",
+    (model) => {
+      const parts = convertMessageContentToParts(
+        toolCallMessage(),
+        false,
+        [],
+        model
+      );
+      expect(parts[0]).toHaveProperty("thoughtSignature");
+    }
+  );
+
+  test.each([
+    "gemini-2.5-flash-lite",
+    "gemini-2.5-flash-image",
+    "gemini-2.0-flash",
+  ])("leaves unsigned tool calls unchanged for %s", (model) => {
+    const parts = convertMessageContentToParts(
+      toolCallMessage(),
+      false,
+      [],
+      model
+    );
+    expect(parts[0]).not.toHaveProperty("thoughtSignature");
+  });
+
+  test("drops thinkingBudget 0 for gemini-2.5-flash", () => {
+    expect(
+      omitRejectedThinkingBudget("gemini-2.5-flash", { thinkingBudget: 0 })
+    ).toBeUndefined();
+    expect(
+      omitRejectedThinkingBudget("gemini-2.5-flash", {
+        thinkingBudget: 0,
+        includeThoughts: false,
+      })
+    ).toEqual({ includeThoughts: false });
+  });
+
+  test.each([
+    ["gemini-2.5-flash", { thinkingBudget: 1024 }],
+    ["gemini-2.5-flash-lite", { thinkingBudget: 0 }],
+    ["gemini-2.5-pro", { thinkingBudget: 128 }],
+  ])("keeps the thinking config for %s %o", (model, config) => {
+    expect(omitRejectedThinkingBudget(model, config)).toEqual(config);
   });
 });

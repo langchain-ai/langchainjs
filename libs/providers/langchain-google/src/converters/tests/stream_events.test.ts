@@ -1,6 +1,6 @@
 import { describe, test, expect } from "vitest";
 import { ModelRefusalError } from "@langchain/core/errors";
-import { AIMessage } from "@langchain/core/messages";
+import { ChatModelStream } from "@langchain/core/language_models/stream";
 import type { ChatModelStreamEvent } from "@langchain/core/language_models/event";
 import { convertGoogleGeminiStream } from "../generate_content/stream_events.js";
 
@@ -342,22 +342,25 @@ describe("refusals", () => {
     expect(ModelRefusalError.isInstance(error)).toBe(true);
   });
 
-  test("keeps the finish reason so the message gets a refusal block", async () => {
-    const events = await collectEvents([
-      { candidates: [{ content: { parts: [{ text: "Partial" }] } }] },
-      { candidates: [{ finishReason: "SAFETY" }] },
-    ]);
-    const finish = events.find((e) => e.event === "message-finish") as {
-      responseMetadata: Record<string, unknown>;
-    };
-
-    expect(finish.responseMetadata.finishReason).toBe("SAFETY");
-    const message = new AIMessage({
-      content: "Partial",
-      response_metadata: finish.responseMetadata,
-    });
-    expect(message.contentBlocks).toContainEqual(
-      expect.objectContaining({ type: "refusal" })
+  test("ends a streamed safety stop with a refusal block", async () => {
+    async function* source() {
+      yield { candidates: [{ content: { parts: [{ text: "Partial" }] } }] };
+      yield {
+        candidates: [{ finishReason: "SAFETY", finishMessage: "Blocked." }],
+      };
+    }
+    const message = await new ChatModelStream(
+      convertGoogleGeminiStream(source() as never)
     );
+
+    expect(message.response_metadata.finishReason).toBe("SAFETY");
+    expect(message.contentBlocks).toEqual([
+      { type: "text", text: "Partial" },
+      {
+        type: "refusal",
+        refusal: "Blocked.",
+        extras: { finishReason: "SAFETY" },
+      },
+    ]);
   });
 });
