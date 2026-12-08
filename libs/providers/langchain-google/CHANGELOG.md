@@ -1,5 +1,28 @@
 # @langchain/google
 
+## 0.2.19
+
+### Patch Changes
+
+- [#12367](https://github.com/langchain-ai/langchainjs/pull/12367) [`50dd27d`](https://github.com/langchain-ai/langchainjs/commit/50dd27d0f3788a97b122a63f5118484421dea9a6) Thanks [@jacoblee93](https://github.com/jacoblee93)! - fix(google): drop Gemini `cache_read` when it exceeds the prompt token count
+
+  With grounding (for example `googleSearch`) enabled, Gemini can report a
+  `cachedContentTokenCount` far larger than `promptTokenCount`. Cached tokens are
+  a subset of the prompt, so that value is impossible; passing it through as
+  `input_token_details.cache_read` inflated cache-read counts and cost in
+  LangSmith. The count is now dropped when it exceeds the prompt, matching
+  `langchain-google-genai` in Python.
+
+- [#12471](https://github.com/langchain-ai/langchainjs/pull/12471) [`24c295c`](https://github.com/langchain-ai/langchainjs/commit/24c295cb1a1ac23bfe5ebe80ac6af284f23174ae) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - feat(google): read supported thinking levels from model profiles
+
+  `ChatGoogle` now reads `reasoningEffortLevels` from the model profile to decide whether a model accepts the `minimal` and `xhigh` thinking levels, instead of two hardcoded model lists. Profiles for Gemini 3 and 4 models carry these fields.
+
+- [#12472](https://github.com/langchain-ai/langchainjs/pull/12472) [`99df176`](https://github.com/langchain-ai/langchainjs/commit/99df176477dc765e58844eea43796c7c1327f5b9) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - chore(google): refresh model profiles from models.dev
+
+  Removes profiles for retired models that models.dev no longer lists: `gemini-1.5-flash`, `gemini-1.5-flash-8b`, `gemini-1.5-pro`, `gemini-2.0-flash`, `gemini-2.0-flash-lite`, `gemini-2.5-flash-image-preview`, `gemini-2.5-flash-lite-preview-06-17`, `gemini-2.5-flash-lite-preview-09-2025`, `gemini-2.5-flash-preview-04-17`, `gemini-2.5-flash-preview-05-20`, `gemini-2.5-flash-preview-09-2025`, `gemini-2.5-pro-preview-05-06`, `gemini-2.5-pro-preview-06-05`, `gemini-3-pro-preview`, `gemini-live-2.5-flash`, `gemini-live-2.5-flash-preview-native-audio`. Their `profile` is now empty, so features that need profile data, such as fractional limits in `summarizationMiddleware`, no longer work with them.
+
+- [#12428](https://github.com/langchain-ai/langchainjs/pull/12428) [`2a61272`](https://github.com/langchain-ai/langchainjs/commit/2a61272004476b21dfb7e087db58dc60b6b7db6c) Thanks [@hntrl](https://github.com/hntrl)! - fix(openai,google): keep streamed refusals as a refusal content block
+
 ## 0.2.18
 
 ### Patch Changes
