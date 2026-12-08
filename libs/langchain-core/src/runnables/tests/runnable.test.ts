@@ -181,6 +181,54 @@ test("RunnableLambda that returns a runnable should invoke the runnable", async 
   expect(result).toEqual("testing");
 });
 
+test("RunnableLambda passes the original recursionLimit to its function", async () => {
+  let seenLimit: number | undefined;
+  const runnable = RunnableLambda.from(
+    (input: Record<string, unknown>, config?: { recursionLimit?: number }) => {
+      seenLimit = config?.recursionLimit;
+      return input;
+    }
+  );
+  await runnable.invoke({ x: 1 }, { recursionLimit: 25 });
+  expect(seenLimit).toBe(25);
+});
+
+test("RunnableLambda decrements recursionLimit only for a returned runnable", async () => {
+  let innerSeenLimit: number | undefined;
+  const inner = RunnableLambda.from(
+    (input: Record<string, unknown>, config?: { recursionLimit?: number }) => {
+      innerSeenLimit = config?.recursionLimit;
+      return input;
+    }
+  );
+  const outer = RunnableLambda.from(() => inner);
+  await outer.invoke({ x: 1 }, { recursionLimit: 25 });
+  expect(innerSeenLimit).toBe(24);
+});
+
+test("RunnableLambda throws when a returned runnable exceeds the recursion limit", async () => {
+  const inner = RunnableLambda.from(() => "testing");
+  const outer = RunnableLambda.from(() => inner);
+  await expect(outer.invoke({ x: 1 }, { recursionLimit: 0 })).rejects.toThrow(
+    "Recursion limit reached."
+  );
+});
+
+test("RunnableLambda stream passes the original recursionLimit to its function", async () => {
+  let seenLimit: number | undefined;
+  const runnable = RunnableLambda.from(
+    (input: Record<string, unknown>, config?: { recursionLimit?: number }) => {
+      seenLimit = config?.recursionLimit;
+      return input;
+    }
+  );
+  const stream = await runnable.stream({ x: 1 }, { recursionLimit: 25 });
+  for await (const _chunk of stream) {
+    // drain
+  }
+  expect(seenLimit).toBe(25);
+});
+
 test("RunnableLambda that returns an async iterator should consume it", async () => {
   const runnable = new RunnableLambda({
     async *func() {
