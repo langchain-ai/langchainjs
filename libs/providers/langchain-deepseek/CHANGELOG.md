@@ -1,5 +1,16 @@
 # @langchain/deepseek
 
+## 1.1.28
+
+### Patch Changes
+
+- [#12475](https://github.com/langchain-ai/langchainjs/pull/12475) [`22175c4`](https://github.com/langchain-ai/langchainjs/commit/22175c48796536e617d1bdf7cf37aefba9295a5d) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - chore(deepseek): refresh model profiles from models.dev
+
+  Removes profiles for retired models that models.dev no longer lists: `deepseek-chat`, `deepseek-reasoner`. Their `profile` is now empty, so features that need profile data, such as fractional limits in `summarizationMiddleware`, no longer work with them.
+
+- Updated dependencies [[`8dc483d`](https://github.com/langchain-ai/langchainjs/commit/8dc483d2769eadbfed855232e844d959649b9fae), [`2a61272`](https://github.com/langchain-ai/langchainjs/commit/2a61272004476b21dfb7e087db58dc60b6b7db6c)]:
+  - @langchain/openai@1.8.7
+
 ## 1.1.27
 
 ### Patch Changes
