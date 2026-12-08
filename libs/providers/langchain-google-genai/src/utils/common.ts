@@ -47,6 +47,7 @@ import {
 import {
   GoogleGenerativeAIPart,
   GoogleGenerativeAIToolType,
+  GoogleGenerativeAIThinkingConfig,
 } from "../types.js";
 import { assertNoEmptyStringEnums } from "./validate_schema.js";
 import { EmptyContentError } from "./errors.js";
@@ -61,6 +62,30 @@ const DUMMY_SIGNATURE =
   "ErYCCrMCAdHtim9kOoOkrPiCNVsmlpMIKd7ZMxgiFbVQOkgp7nlLcDMzVsZwIzvuT7nQROivoXA72ccC2lSDvR0Gh7dkWaGuj7ctv6t7ZceHnecx0QYa+ix8tYpRfjhyWozQ49lWiws6+YGjCt10KRTyWsZ2h6O7iHTYJwKIRwGUHRKy/qK/6kFxJm5ML00gLq4D8s5Z6DBpp2ZlR+uF4G8jJgeWQgyHWVdx2wGYElaceVAc66tZdPQRdOHpWtgYSI1YdaXgVI8KHY3/EfNc2YqqMIulvkDBAnuMhkAjV9xmBa54Tq+ih3Im4+r3DzqhGqYdsSkhS0kZMwte4Hjs65dZzCw9lANxIqYi1DJ639WNPYihp/DCJCos7o+/EeSPJaio5sgWDyUnMGkY1atsJZ+m7pj7DD5tvQ==";
 
 const iife = (fn: () => string) => fn();
+
+// From 2026-12-01 Google serves these with Gemini 3.x models
+// (2.5-pro -> 3.8-flash, 2.5-flash -> 3.5-flash-lite).
+const REROUTED_GEMINI_25_MODELS = ["gemini-2.5-flash", "gemini-2.5-pro"];
+
+function isReroutedGemini25Model(model?: string): boolean {
+  return model !== undefined && REROUTED_GEMINI_25_MODELS.includes(model);
+}
+
+/**
+ * gemini-2.5-flash is served by gemini-3.5-flash-lite, which rejects
+ * thinkingBudget 0 but already defaults to minimal thinking, so drop it.
+ */
+export function omitRejectedThinkingBudget(
+  model: string,
+  config?: GoogleGenerativeAIThinkingConfig
+): GoogleGenerativeAIThinkingConfig | undefined {
+  if (model !== "gemini-2.5-flash" || config?.thinkingBudget !== 0) {
+    return config;
+  }
+  const rest = { ...config };
+  delete rest.thinkingBudget;
+  return Object.keys(rest).length > 0 ? rest : undefined;
+}
 
 export function getMessageAuthor(message: BaseMessage) {
   if (ChatMessage.isInstance(message)) {
@@ -533,7 +558,7 @@ export function convertMessageContentToParts(
             return signature;
           }
         }
-        if (model?.includes("gemini-3")) {
+        if (model?.includes("gemini-3") || isReroutedGemini25Model(model)) {
           return DUMMY_SIGNATURE;
         }
         return "";
@@ -999,7 +1024,10 @@ export function convertUsageMetadata(
     output_tokens: usageMetadata?.candidatesTokenCount ?? 0,
     total_tokens: usageMetadata?.totalTokenCount ?? 0,
   };
-  if (usageMetadata?.cachedContentTokenCount) {
+  if (
+    usageMetadata?.cachedContentTokenCount &&
+    usageMetadata.cachedContentTokenCount <= output.input_tokens
+  ) {
     output.input_token_details ??= {};
     output.input_token_details.cache_read =
       usageMetadata.cachedContentTokenCount;

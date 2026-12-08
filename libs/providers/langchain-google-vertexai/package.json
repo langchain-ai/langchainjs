@@ -1,6 +1,6 @@
 {
   "name": "@langchain/google-vertexai",
-  "version": "2.3.7",
+  "version": "2.3.8",
   "description": "LangChain.js support for Google Vertex AI",
   "author": "LangChain",
   "license": "MIT",
@@ -29,12 +29,11 @@
     "@langchain/google-common": "workspace:*",
     "@langchain/standard-tests": "workspace:*",
     "@langchain/tsconfig": "workspace:*",
-    "@tsconfig/recommended": "^1.0.3",
-    "@types/node": "^26.6.3",
+    "@tsconfig/recommended": "^1.0.14",
     "dotenv": "^18.0.9",
     "dpdm": "^4.3.0",
     "typescript": "~7.0.2",
-    "vitest": "^5.0.5",
+    "vitest": "^5.1.2",
     "zod": "^3.25.76"
   },
   "publishConfig": {
