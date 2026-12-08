@@ -10,6 +10,7 @@ import {
   isAIMessage,
   MessageOutputVersion,
 } from "../messages/index.js";
+import { ChatGenerationChunkAggregator } from "./stream_aggregation.js";
 import {
   convertToOpenAIImageBlock,
   isURLContentBlock,
@@ -48,7 +49,6 @@ import {
   RunnableLambda,
   RunnableToolLike,
 } from "../runnables/base.js";
-import { concat } from "../utils/stream.js";
 import {
   getSchemaDescription,
   InteropZodType,
@@ -167,6 +167,22 @@ export type BaseChatModelCallOptions = BaseLanguageModelCallOptions & {
    */
   outputVersion?: MessageOutputVersion;
 };
+
+/**
+ * Builds the abort error for a model call. The signal's reason is kept as the
+ * `cause` so tracing can tell a deliberate cancel from any other abort.
+ */
+function abortError(
+  signal: AbortSignal | undefined,
+  partialOutput?: AIMessageChunk
+): ModelAbortError {
+  const error = new ModelAbortError(
+    "Model invocation was aborted.",
+    partialOutput
+  );
+  if (signal?.reason !== undefined) error.cause = signal.reason;
+  return error;
+}
 
 function _formatForTracing(messages: BaseMessage[]): BaseMessage[] {
   const messagesToTrace: BaseMessage[] = [];
@@ -536,6 +552,7 @@ export abstract class BaseChatModel<
         undefined,
         runnableConfig.runName
       );
+      const aggregator = new ChatGenerationChunkAggregator();
       let generationChunk: ChatGenerationChunk | undefined;
       try {
         for await (const chunk of this._streamResponseChunks(
@@ -559,14 +576,11 @@ export abstract class BaseChatModel<
           } else {
             yield chunk.message as OutputMessageType;
           }
-          if (!generationChunk) {
-            generationChunk = chunk;
-          } else {
-            generationChunk = generationChunk.concat(chunk);
-          }
+          aggregator.add(chunk);
         }
         // Throw error if stream ended due to abort (provider returned early)
         callOptions.signal?.throwIfAborted();
+        generationChunk = aggregator.result();
       } catch (err) {
         await Promise.all(
           (runManagers ?? []).map((runManager) =>
@@ -773,37 +787,28 @@ export abstract class BaseChatModel<
           parsedOptions,
           runManagers?.[0]
         );
-        let aggregated: ChatGenerationChunk | undefined;
+        const aggregator = new ChatGenerationChunkAggregator();
         for await (const chunk of stream) {
           // Check for abort signal - throw ModelAbortError with partial output
           if (parsedOptions.signal?.aborted) {
-            const partialMessage = aggregated?.message as
+            const partialMessage = aggregator.result()?.message as
               | AIMessageChunk
               | undefined;
-            throw new ModelAbortError(
-              "Model invocation was aborted.",
-              partialMessage
-            );
+            throw abortError(parsedOptions.signal, partialMessage);
           }
           if (chunk.message.id == null) {
             const runId = runManagers?.at(0)?.runId;
             if (runId != null) chunk.message._updateId(`run-${runId}`);
           }
-          if (aggregated === undefined) {
-            aggregated = chunk;
-          } else {
-            aggregated = concat(aggregated, chunk);
-          }
+          aggregator.add(chunk);
         }
+        const aggregated = aggregator.result();
         // Check if stream ended due to abort (provider returned early)
         if (parsedOptions.signal?.aborted) {
           const partialMessage = aggregated?.message as
             | AIMessageChunk
             | undefined;
-          throw new ModelAbortError(
-            "Model invocation was aborted.",
-            partialMessage
-          );
+          throw abortError(parsedOptions.signal, partialMessage);
         }
         if (aggregated === undefined) {
           throw new Error("Received empty response from chat model call.");

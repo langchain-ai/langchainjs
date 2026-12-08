@@ -2,6 +2,8 @@ import { describe, expect, test } from "vitest";
 import { AIMessage, HumanMessage, ToolMessage } from "@langchain/core/messages";
 import type { Gemini } from "../../chat_models/types.js";
 import {
+  addMissingThoughtSignatures,
+  convertGeminiGenerateContentResponseToUsageMetadata,
   convertGeminiPartsToToolCalls,
   convertMessagesToGeminiContents,
 } from "../generate_content/messages.js";
@@ -1499,5 +1501,127 @@ describe("executableCode and codeExecutionResult round-trip", () => {
       codeExecutionResult: { outcome: "OUTCOME_OK", output: "2\n" },
     });
     expect(parts[2]).not.toHaveProperty("type");
+  });
+});
+
+describe("convertGeminiGenerateContentResponseToUsageMetadata", () => {
+  test("keeps cache_read within the prompt", () => {
+    const usage = convertGeminiGenerateContentResponseToUsageMetadata({
+      usageMetadata: {
+        promptTokenCount: 53936,
+        cachedContentTokenCount: 24093,
+        candidatesTokenCount: 218,
+        thoughtsTokenCount: 1373,
+        totalTokenCount: 55527,
+      },
+    });
+    expect(usage.input_tokens).toBe(53936);
+    expect(usage.input_token_details?.cache_read).toBe(24093);
+  });
+
+  test("drops cache_read that exceeds the prompt", () => {
+    const usage = convertGeminiGenerateContentResponseToUsageMetadata({
+      usageMetadata: {
+        promptTokenCount: 58700,
+        cachedContentTokenCount: 2916352,
+        candidatesTokenCount: 14,
+        thoughtsTokenCount: 3762,
+        totalTokenCount: 62476,
+      },
+    });
+    expect(usage.input_tokens).toBe(58700);
+    expect(usage.total_tokens).toBe(62476);
+    expect(usage.input_token_details?.cache_read).toBe(0);
+  });
+});
+
+describe("addMissingThoughtSignatures", () => {
+  const call = (name: string): Gemini.Part.FunctionCall => ({
+    functionCall: { name, args: {} },
+  });
+  const response = (name: string): Gemini.Part => ({
+    functionResponse: { name, response: { result: "ok" } },
+  });
+  const unsignedTurn = (): Gemini.Content[] => [
+    { role: "user", parts: [{ text: "What's the weather in SF?" }] },
+    { role: "model", parts: [call("get_weather"), call("get_time")] },
+    { role: "user", parts: [response("get_weather"), response("get_time")] },
+  ];
+
+  const functionCallParts = (contents: Gemini.Content[]) =>
+    contents.flatMap((content) =>
+      (content.parts ?? []).filter(
+        (part): part is Gemini.Part.FunctionCall => "functionCall" in part
+      )
+    );
+
+  test.each([
+    "gemini-2.5-flash",
+    "gemini-2.5-pro",
+    "models/gemini-2.5-flash",
+    "gemini-3.5-flash-lite",
+  ])("adds the placeholder to the first call for %s", (model) => {
+    const [first, second] = functionCallParts(
+      addMissingThoughtSignatures(unsignedTurn(), model)
+    );
+    expect(first.thoughtSignature).toBe("skip_thought_signature_validator");
+    expect(second.thoughtSignature).toBeUndefined();
+  });
+
+  test.each(["gemini-2.5-flash-lite", "gemini-2.0-flash", undefined])(
+    "leaves %s unchanged",
+    (model) => {
+      for (const part of functionCallParts(
+        addMissingThoughtSignatures(unsignedTurn(), model)
+      )) {
+        expect(part.thoughtSignature).toBeUndefined();
+      }
+    }
+  );
+
+  test("skips rerouted 2.5 models on Vertex but not Gemini 3", () => {
+    const [vertex25] = functionCallParts(
+      addMissingThoughtSignatures(unsignedTurn(), "gemini-2.5-flash", "gcp")
+    );
+    expect(vertex25.thoughtSignature).toBeUndefined();
+    const [vertex3] = functionCallParts(
+      addMissingThoughtSignatures(unsignedTurn(), "gemini-3.8-flash", "gcp")
+    );
+    expect(vertex3.thoughtSignature).toBe("skip_thought_signature_validator");
+  });
+
+  test("does not mutate the original part", () => {
+    const contents = unsignedTurn();
+    const original = functionCallParts(contents)[0];
+    addMissingThoughtSignatures(contents, "gemini-2.5-flash");
+    expect(original.thoughtSignature).toBeUndefined();
+    expect(functionCallParts(contents)[0].thoughtSignature).toBe(
+      "skip_thought_signature_validator"
+    );
+  });
+
+  test("keeps existing signatures", () => {
+    const contents = unsignedTurn();
+    functionCallParts(contents)[0].thoughtSignature = "real-signature";
+    addMissingThoughtSignatures(contents, "gemini-2.5-flash");
+    expect(functionCallParts(contents)[0].thoughtSignature).toBe(
+      "real-signature"
+    );
+  });
+
+  test("only patches the current turn", () => {
+    const contents = addMissingThoughtSignatures(
+      [
+        ...unsignedTurn(),
+        { role: "model", parts: [{ text: "It's sunny." }] },
+        { role: "user", parts: [{ text: "And in LA?" }] },
+        { role: "model", parts: [call("get_weather")] },
+        { role: "user", parts: [response("get_weather")] },
+      ],
+      "gemini-2.5-flash"
+    );
+    const parts = functionCallParts(contents);
+    expect(parts[0].thoughtSignature).toBeUndefined();
+    expect(parts[2].thoughtSignature).toBe("skip_thought_signature_validator");
   });
 });

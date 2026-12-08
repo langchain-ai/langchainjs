@@ -1,0 +1,24 @@
+{
+  "candidates": [
+    {
+      "content": {
+        "role": "model",
+        "parts": [
+          {
+            "text": "OK"
+          }
+        ]
+      },
+      "finishReason": "STOP"
+    }
+  ],
+  "promptFeedback": {
+    "safetyRatings": []
+  },
+  "usageMetadata": {
+    "promptTokenCount": 30,
+    "cachedContentTokenCount": 900,
+    "candidatesTokenCount": 10,
+    "totalTokenCount": 40
+  }
+}
