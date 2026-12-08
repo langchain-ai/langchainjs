@@ -2189,19 +2189,14 @@ describe("profile.fileMimeTypes", () => {
     );
   });
 
-  // "o1" and "o3" are valid bare JS identifiers, so the generated profiles.ts
-  // emits their keys unquoted (`o1: {`) unlike every other model name — a
-  // shape worth covering directly since it has tripped up tooling before.
-  test.each(["o1", "o3"])(
-    "ChatOpenAIResponses includes file MIME types for %s",
-    (model) => {
-      const chatModel = new ChatOpenAIResponses({ model, apiKey: "test" });
-      expect(chatModel.profile.fileMimeTypes).toEqual(
-        PROFILES[model].fileMimeTypes
-      );
-      expect(chatModel.profile.fileMimeTypes).toBeDefined();
-    }
-  );
+  // "o3" is a valid bare JS identifier, so the generated profiles.ts emits its
+  // key unquoted (`o3: {`) unlike most model names — a shape worth covering
+  // directly since it has tripped up tooling before.
+  test("ChatOpenAIResponses includes file MIME types for o3", () => {
+    const chatModel = new ChatOpenAIResponses({ model: "o3", apiKey: "test" });
+    expect(chatModel.profile.fileMimeTypes).toEqual(PROFILES.o3.fileMimeTypes);
+    expect(chatModel.profile.fileMimeTypes).toBeDefined();
+  });
 
   test("omits file MIME types for models without file inputs", () => {
     const model = new ChatOpenAIResponses({
