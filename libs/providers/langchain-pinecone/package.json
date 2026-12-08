@@ -40,17 +40,16 @@
     "@langchain/openai": "workspace:*",
     "@pinecone-database/pinecone": "^9.1.0",
     "@langchain/tsconfig": "workspace:*",
-    "@tsconfig/recommended": "^1.0.3",
+    "@tsconfig/recommended": "^1.0.14",
     "@types/flat": "^6.0.1",
-    "@types/node": "^26.6.3",
-    "@vitest/coverage-v8": "^5.0.5",
+    "@vitest/coverage-v8": "^5.1.2",
     "dotenv": "^18.0.9",
     "dpdm": "^4.3.0",
     "eslint": "^9.39.5",
     "langchain": "workspace:*",
-    "prettier": "^3.9.10",
+    "prettier": "^3.10.1",
     "typescript": "~7.0.2",
-    "vitest": "^5.0.5"
+    "vitest": "^5.1.2"
   },
   "publishConfig": {
     "access": "public"
