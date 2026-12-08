@@ -1,5 +1,13 @@
 # @langchain/anthropic
 
+## 1.6.7
+
+### Patch Changes
+
+- [#12269](https://github.com/langchain-ai/langchainjs/pull/12269) [`e21b7a3`](https://github.com/langchain-ai/langchainjs/commit/e21b7a3ce33b635f700ea7e801c4bcecceb161e3) Thanks [@prassu017](https://github.com/prassu017)! - fix(anthropic): keep streamed refusals as a `refusal` content block on the native stream path
+
+- [#12293](https://github.com/langchain-ai/langchainjs/pull/12293) [`befbaf7`](https://github.com/langchain-ai/langchainjs/commit/befbaf76c9c03597981a75771dbffd9544946d52) Thanks [@hntrl](https://github.com/hntrl)! - Replace retiring Claude Sonnet 4.5 and Opus 4.5 model IDs with Claude Sonnet 5.5 and Opus 5.5. `ChatAnthropic` now defaults to `claude-sonnet-4-6` instead of `claude-sonnet-4-5-20250929`. Claude Opus 5.5 and Sonnet 5.5 are treated as always-on thinking models: `withStructuredOutput` no longer forces a tool call for them, and an explicit `thinking: { type: "disabled" }` is rejected.
+
 ## 1.6.6
 
 ### Patch Changes
