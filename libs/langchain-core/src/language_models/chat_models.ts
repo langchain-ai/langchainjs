@@ -131,6 +131,9 @@ export type BaseChatModelParams = BaseLanguageModelParams & {
    *   APIs always end a stream with a finish signal enable the check; others
    *   leave it off.
    *
+   * Only set it to true for models that always send a finish reason. On a
+   * model that never sends one, every stream throws.
+   *
    * Set it to false for servers that do not send a finish reason, such as
    * some OpenAI-compatible endpoints.
    */
