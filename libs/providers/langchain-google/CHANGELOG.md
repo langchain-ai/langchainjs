@@ -1,5 +1,15 @@
 # @langchain/google
 
+## 0.2.18
+
+### Patch Changes
+
+- [#11687](https://github.com/langchain-ai/langchainjs/pull/11687) [`37c7092`](https://github.com/langchain-ai/langchainjs/commit/37c70928dabc04df8a5fcb5694374d511ea8eaad) Thanks [@byhow](https://github.com/byhow)! - Ship declaration maps (`.d.ts.map`, `.d.cts.map`) like the other providers. The
+  package's tsconfig now matches its siblings; JavaScript and type declarations
+  are unchanged.
+
+- [#12354](https://github.com/langchain-ai/langchainjs/pull/12354) [`d1eb8dd`](https://github.com/langchain-ai/langchainjs/commit/d1eb8dd3d868442bccc66b247eb1e5a0c6d7fcb8) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - fix(google): handle the Gemini 2.5 reroute to Gemini 3.x models by adding placeholder thought signatures for `gemini-2.5-flash` / `gemini-2.5-pro` and omitting `thinkingBudget: 0` for `gemini-2.5-flash`
+
 ## 0.2.17
 
 ### Patch Changes
