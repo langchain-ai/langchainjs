@@ -132,6 +132,15 @@ export class ChatFireworks extends ChatOpenAICompletions<ChatFireworksCallOption
     return "fireworks";
   }
 
+  /**
+   * Require a finish signal by default. Fireworks ends every complete chat
+   * stream with a chunk that carries a `finish_reason`, so a stream without
+   * one was cut off.
+   */
+  protected override _requiresFinishSignal(): boolean {
+    return this.requireFinishSignal !== false;
+  }
+
   get lc_secrets(): { [key: string]: string } | undefined {
     return {
       fireworksApiKey: "FIREWORKS_API_KEY",
