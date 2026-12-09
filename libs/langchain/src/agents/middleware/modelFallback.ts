@@ -34,7 +34,7 @@ export interface ModelFallbackMiddlewareConfig {
  *
  * // Create middleware with fallback models (not including primary)
  * const fallback = modelFallbackMiddleware(
- *   "openai:gpt-4o-mini",  // First fallback
+ *   "openai:gpt-6.1-terra",  // First fallback
  *   "anthropic:claude-sonnet-5-5",  // Second fallback
  * );
  *
@@ -44,7 +44,7 @@ export interface ModelFallbackMiddlewareConfig {
  *   tools: [],
  * });
  *
- * // If gpt-4o fails, automatically tries gpt-4o-mini, then claude
+ * // If gpt-4o fails, automatically tries gpt-6.1-terra, then claude
  * const result = await agent.invoke({
  *   messages: [{ role: "user", content: "Hello" }]
  * });
@@ -53,7 +53,7 @@ export interface ModelFallbackMiddlewareConfig {
  * @example Only fall back on selected errors
  * ```ts
  * const fallback = modelFallbackMiddleware({
- *   fallbackModels: ["openai:gpt-4o-mini"],
+ *   fallbackModels: ["openai:gpt-6.1-terra"],
  *   fallbackOn: (error) => error.name === "TimeoutError",
  * });
  * ```
