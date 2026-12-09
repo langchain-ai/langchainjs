@@ -331,11 +331,13 @@ export const convertResponsesUsageToUsageMetadata: Converter<
     ...(usage?.input_tokens_details?.cache_write_tokens != null && {
       cache_creation: usage?.input_tokens_details?.cache_write_tokens,
     }),
-    ...(usage?.input_tokens_details?.cache_write_tokens_details?.ttl_30m_tokens != null && {
+    ...(usage?.input_tokens_details?.cache_write_tokens_details
+      ?.ttl_30m_tokens != null && {
       cache_creation_30m:
         usage.input_tokens_details.cache_write_tokens_details.ttl_30m_tokens,
     }),
-    ...(usage?.input_tokens_details?.cache_write_tokens_details?.ttl_12h_tokens != null && {
+    ...(usage?.input_tokens_details?.cache_write_tokens_details
+      ?.ttl_12h_tokens != null && {
       cache_creation_12h:
         usage.input_tokens_details.cache_write_tokens_details.ttl_12h_tokens,
     }),
