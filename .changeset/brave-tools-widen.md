@@ -1,5 +1,5 @@
 ---
-"@langchain/core": patch
+"@langchain/perplexity": patch
 ---
 
-Match the OpenAI SDK's tool-call delta type without changing how the stream converter handles custom calls.
+Enable declaration type-checking for Perplexity without changing its streaming behavior.
