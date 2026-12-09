@@ -1,5 +1,11 @@
 # @langchain/classic
 
+## 1.0.65
+
+### Patch Changes
+
+- [#12486](https://github.com/langchain-ai/langchainjs/pull/12486) [`ce940e2`](https://github.com/langchain-ai/langchainjs/commit/ce940e2363022945d8391d467d9f55446bafa366) Thanks [@jkennedyvz](https://github.com/jkennedyvz)! - Use the SQLite-specific prompt for SQL chains backed by TypeORM's `better-sqlite3` driver.
+
 ## 1.0.64
 
 ### Patch Changes
