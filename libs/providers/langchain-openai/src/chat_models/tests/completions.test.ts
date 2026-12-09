@@ -446,3 +446,88 @@ describe("ChatOpenAICompletions tool image errors", () => {
     expect(error.message).not.toContain("does not support images");
   });
 });
+
+describe("ChatOpenAICompletions streaming deltas without a role (LC-720)", () => {
+  // Some OpenAI-compatible proxies (e.g. LiteLLM with
+  // stream_options.include_usage) omit `role` from every delta.
+  const streamWith = async (deltas: Record<string, unknown>[]) => {
+    const chunk = (delta: Record<string, unknown>, finish: string | null) => ({
+      id: "chatcmpl-1",
+      object: "chat.completion.chunk",
+      created: 1,
+      model: "m",
+      choices: [{ index: 0, delta, finish_reason: finish }],
+    });
+    const events = [
+      ...deltas.map((d) => chunk(d, null)),
+      chunk({}, "stop"),
+      {
+        id: "chatcmpl-1",
+        object: "chat.completion.chunk",
+        created: 1,
+        model: "m",
+        choices: [],
+        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+      },
+    ];
+    const body = `${events
+      .map((e) => `data: ${JSON.stringify(e)}\n\n`)
+      .join("")}data: [DONE]\n\n`;
+    const fetch = vi.fn(
+      async () =>
+        new Response(body, {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        })
+    );
+    const model = new ChatOpenAICompletions({
+      model: "m",
+      apiKey: "test-key",
+      maxRetries: 0,
+      configuration: { fetch },
+    });
+    const chunks: AIMessageChunk[] = [];
+    for await (const c of await model.stream("hi")) chunks.push(c);
+    return chunks;
+  };
+
+  it.each([
+    ["empty content first", [{ content: "" }, { content: "hello" }]],
+    ["empty delta first", [{}, { content: "hello" }]],
+    ["reasoning first", [{ reasoning_content: "think" }, { content: "hello" }]],
+    ["empty reply", [{ content: "" }]],
+    ["empty-string role", [{ role: "", content: "" }, { content: "hello" }]],
+    [
+      "tool call first",
+      [
+        {
+          tool_calls: [
+            {
+              index: 0,
+              id: "call_1",
+              type: "function",
+              function: { name: "get_weather", arguments: "{}" },
+            },
+          ],
+        },
+      ],
+    ],
+  ])("treats a role-less %s stream as AI", async (_name, deltas) => {
+    const chunks = await streamWith(deltas);
+
+    expect(chunks.map((c) => c._getType())).toEqual(chunks.map(() => "ai"));
+    const aggregated = chunks.reduce((acc, c) => acc.concat(c));
+    expect(aggregated._getType()).toBe("ai");
+    expect(aggregated.id).toBe("chatcmpl-1");
+  });
+
+  it("still produces AI chunks when the first delta has role assistant", async () => {
+    const chunks = await streamWith([
+      { role: "assistant", content: "" },
+      { content: "hello" },
+    ]);
+    const aggregated = chunks.reduce((acc, c) => acc.concat(c));
+    expect(aggregated._getType()).toBe("ai");
+    expect(aggregated.id).toBe("chatcmpl-1");
+  });
+});
