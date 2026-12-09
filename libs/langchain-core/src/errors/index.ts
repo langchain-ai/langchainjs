@@ -324,3 +324,45 @@ export class ModelRefusalError extends ns.brand(
     return new ModelRefusalError(message, { rawMessage });
   }
 }
+
+/**
+ * Error thrown when a streamed model response ends without a finish signal.
+ *
+ * A provider can close a stream early without sending an error, for example
+ * when a connection drops partway through a response. The chunks received so
+ * far would otherwise be returned as a complete message, so an agent can
+ * mistake a truncated reply for a final answer.
+ *
+ * Chat models throw this when `requireFinishSignal` is enabled and no chunk
+ * carried a finish reason. Retrying the same request may succeed.
+ *
+ * @example
+ * ```typescript
+ * try {
+ *   await model.invoke(input);
+ * } catch (err) {
+ *   if (IncompleteStreamError.isInstance(err)) {
+ *     console.warn("Truncated response:", err.rawMessage?.text);
+ *   }
+ * }
+ * ```
+ */
+export class IncompleteStreamError extends ns.brand(
+  LangChainError,
+  "incomplete-stream"
+) {
+  readonly name = "IncompleteStreamError";
+
+  /**
+   * The partial message assembled from the chunks received before the stream
+   * ended, if any.
+   */
+  rawMessage?: BaseMessage;
+
+  constructor(message?: string, fields?: { rawMessage?: BaseMessage }) {
+    super(message ?? "Stream ended without a finish signal.");
+    this.rawMessage = fields?.rawMessage;
+    // The stream was cut off; a new request can complete.
+    stampRetryable(this, true);
+  }
+}

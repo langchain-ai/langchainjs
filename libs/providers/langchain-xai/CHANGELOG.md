@@ -1,5 +1,20 @@
 # @langchain/xai
 
+## 1.5.9
+
+### Patch Changes
+
+- [#12481](https://github.com/langchain-ai/langchainjs/pull/12481) [`56cfcf9`](https://github.com/langchain-ai/langchainjs/commit/56cfcf9a89f3764139bc059c2d38a2753fa1cd7e) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - chore(xai): refresh model profiles from models.dev
+
+  Removes profiles for retired models that models.dev no longer lists: `grok-2-latest`, `grok-2-vision`, `grok-2-vision-1212`, `grok-2-vision-latest`, `grok-3`, `grok-3-fast`, `grok-3-fast-latest`, `grok-3-latest`, `grok-3-mini`, `grok-3-mini-fast`, `grok-3-mini-fast-latest`, `grok-3-mini-latest`, `grok-4`, `grok-4-1-fast`, `grok-4-1-fast-non-reasoning`, `grok-4-fast`, `grok-4-fast-non-reasoning`, `grok-code-fast-1`, `grok-vision-beta`. Their `profile` is now empty, so features that need profile data, such as fractional limits in `summarizationMiddleware`, no longer work with them.
+
+- [#12481](https://github.com/langchain-ai/langchainjs/pull/12481) [`56cfcf9`](https://github.com/langchain-ai/langchainjs/commit/56cfcf9a89f3764139bc059c2d38a2753fa1cd7e) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - fix(xai): default `ChatXAI` and `ChatXAIResponses` to `grok-4.7`
+
+  The previous defaults, `grok-3-fast` and `grok-3`, are retired and no longer have model profiles. Pass `model` explicitly to keep using a different model.
+
+- Updated dependencies [[`8dc483d`](https://github.com/langchain-ai/langchainjs/commit/8dc483d2769eadbfed855232e844d959649b9fae), [`2a61272`](https://github.com/langchain-ai/langchainjs/commit/2a61272004476b21dfb7e087db58dc60b6b7db6c)]:
+  - @langchain/openai@1.8.7
+
 ## 1.5.8
 
 ### Patch Changes
