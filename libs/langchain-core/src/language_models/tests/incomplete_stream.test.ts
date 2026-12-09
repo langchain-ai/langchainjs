@@ -152,6 +152,9 @@ describe("requireFinishSignal", () => {
     expect(IncompleteStreamError.isInstance(error)).toBe(true);
     expect(getRetryable(error)).toBe(true);
     expect((error as IncompleteStreamError).rawMessage?.text).toBe("Hello");
+    expect((error as IncompleteStreamError).message).toContain(
+      "set `requireFinishSignal: false`"
+    );
   });
 
   test("a native producer that skips message-finish throws", async () => {
