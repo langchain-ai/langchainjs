@@ -6,9 +6,11 @@
  * @module
  */
 
-import { OpenAI as OpenAIClient } from "openai";
 import type { ChatModelStreamEvent } from "@langchain/core/language_models/event";
-import { convertOpenAIResponsesStream } from "@langchain/openai";
+import {
+  convertOpenAIResponsesStream,
+  type OpenAIClient,
+} from "@langchain/openai";
 import type { XAIResponsesStreamEvent } from "../chat_models/responses-types.js";
 
 export async function* convertXAIResponsesStream(
