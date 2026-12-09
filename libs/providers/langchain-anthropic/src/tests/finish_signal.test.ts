@@ -131,6 +131,18 @@ describe("ChatAnthropic finish signal", () => {
     });
   });
 
+  test("reports an abort during invoke as an abort", async () => {
+    const controller = new AbortController();
+    const error = await model(BODY)
+      .invoke("hi", {
+        signal: controller.signal,
+        callbacks: [{ handleLLMNewToken: () => controller.abort() }],
+      })
+      .catch((e) => e);
+    expect(controller.signal.aborted).toBe(true);
+    expect(error).not.toBeInstanceOf(IncompleteStreamError);
+  });
+
   test("keeps the partial message on the error", async () => {
     const error = await stream(model(BODY)).catch((e) => e);
     expect(error).toBeInstanceOf(IncompleteStreamError);
