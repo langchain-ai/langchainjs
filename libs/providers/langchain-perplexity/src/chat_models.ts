@@ -17,10 +17,7 @@ import {
 } from "@langchain/core/language_models/chat_models";
 import { CallbackManagerForLLMRun } from "@langchain/core/callbacks/manager";
 import type { ChatModelStreamEvent } from "@langchain/core/language_models/event";
-import {
-  convertOpenAICompletionsStream,
-  type OpenAICompletionsStreamChunk,
-} from "@langchain/core/language_models/openai_completions_stream";
+import { convertOpenAICompletionsStream } from "@langchain/core/language_models/openai_completions_stream";
 import {
   ChatGeneration,
   ChatGenerationChunk,
@@ -778,24 +775,12 @@ export class ChatPerplexity
     const abortableStream = async function* (
       source: AsyncIterable<OpenAI.Chat.Completions.ChatCompletionChunk>,
       signal?: AbortSignal
-    ): AsyncGenerator<OpenAICompletionsStreamChunk> {
+    ) {
       for await (const chunk of source) {
         if (signal?.aborted) {
           return;
         }
-        yield {
-          ...chunk,
-          choices: chunk.choices?.map((choice) => ({
-            ...choice,
-            delta: {
-              ...choice.delta,
-              tool_calls: choice.delta?.tool_calls?.map((call) => ({
-                ...call,
-                type: call.type === "function" ? call.type : undefined,
-              })),
-            },
-          })),
-        };
+        yield chunk;
       }
     };
     yield* convertOpenAICompletionsStream(
