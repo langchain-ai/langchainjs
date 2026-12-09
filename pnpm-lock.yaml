@@ -958,10 +958,10 @@ importers:
         version: 3.5.4
       mem0ai:
         specifier: ^3.3.1
-        version: 3.3.1(fac4e0ee8c1954b8cceb9ef7f528de32)
+        version: 3.3.1(dec12a99c79b5d8a58a6b0c5e9d8cc3f)
       mongodb:
-        specifier: ^6.17.0
-        version: 6.21.0(@aws-sdk/credential-providers@3.1034.0)(socks@2.8.10)
+        specifier: ^7.8.0
+        version: 7.9.1(@aws-sdk/credential-providers@3.1034.0)(socks@2.8.10)
       openai:
         specifier: ^7.47.0
         version: 7.48.0(@aws-sdk/credential-provider-node@3.972.100)(@smithy/hash-node@4.5.2)(@smithy/signature-v4@5.7.5)(google-auth-library@11.3.4)(undici@8.12.3)(ws@8.23.1(bufferutil@4.1.0))(zod@4.6.7)
@@ -991,7 +991,7 @@ importers:
         version: 6.1.4
       typeorm:
         specifier: ^1.1.2
-        version: 1.1.2(better-sqlite3@12.11.1)(ioredis@6.0.0)(mongodb@6.21.0(@aws-sdk/credential-providers@3.1034.0)(socks@2.8.10))(mysql2@3.24.6(@types/node@26.6.11))(pg@8.23.1)(redis@6.3.1(@opentelemetry/api@1.10.0))(ts-node@10.9.2(@swc/core@1.16.21(@swc/helpers@0.5.21))(@types/node@26.6.11)(typescript@7.0.2))
+        version: 1.1.2(better-sqlite3@12.11.1)(ioredis@6.0.0)(mongodb@7.9.1(@aws-sdk/credential-providers@3.1034.0)(socks@2.8.10))(mysql2@3.24.6(@types/node@26.6.11))(pg@8.23.1)(redis@6.3.1(@opentelemetry/api@1.10.0))(ts-node@10.9.2(@swc/core@1.16.21(@swc/helpers@0.5.21))(@types/node@26.6.11)(typescript@7.0.2))
       typescript:
         specifier: ~7.0.2
         version: 7.0.2
@@ -13620,7 +13620,6 @@ snapshots:
   '@mongodb-js/saslprep@1.6.3':
     dependencies:
       sparse-bitfield: 3.0.3
-    optional: true
 
   '@napi-rs/wasm-runtime@1.2.6(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)':
     dependencies:
@@ -16005,8 +16004,7 @@ snapshots:
 
   bson@7.3.3: {}
 
-  bson@7.3.4:
-    optional: true
+  bson@7.3.4: {}
 
   buffer-crc32@1.0.0: {}
 
@@ -18602,7 +18600,7 @@ snapshots:
       - supports-color
       - ws
 
-  mem0ai@3.3.1(fac4e0ee8c1954b8cceb9ef7f528de32):
+  mem0ai@3.3.1(dec12a99c79b5d8a58a6b0c5e9d8cc3f):
     dependencies:
       '@cloudflare/workers-types': 5.20261031.1
       axios: 1.21.0(debug@4.4.3)
@@ -18628,7 +18626,7 @@ snapshots:
       chromadb: 3.5.0
       cloudflare: 4.5.0(encoding@0.1.13)
       cohere-ai: 8.3.0(@aws-crypto/sha256-js@5.2.0)(@aws-sdk/credential-providers@3.1034.0)(@smithy/protocol-http@5.3.14)(@smithy/signature-v4@5.7.5)
-      mongodb: 6.21.0(@aws-sdk/credential-providers@3.1034.0)(socks@2.8.10)
+      mongodb: 7.9.1(@aws-sdk/credential-providers@3.1034.0)(socks@2.8.10)
       mysql2: 3.24.6(@types/node@26.6.11)
       natural: 8.1.1(@aws-sdk/credential-providers@3.1034.0)(@opentelemetry/api@1.10.0)(socks@2.8.10)
       pg: 8.23.1
@@ -18745,7 +18743,6 @@ snapshots:
     dependencies:
       '@types/whatwg-url': 13.0.0
       whatwg-url: 15.1.0
-    optional: true
 
   mongodb@6.21.0(@aws-sdk/credential-providers@3.1034.0)(socks@2.8.10):
     dependencies:
@@ -18773,7 +18770,6 @@ snapshots:
     optionalDependencies:
       '@aws-sdk/credential-providers': 3.1034.0
       socks: 2.8.10
-    optional: true
 
   mongoose@9.13.2(@aws-sdk/credential-providers@3.1034.0)(socks@2.8.10):
     dependencies:
@@ -20513,7 +20509,6 @@ snapshots:
   tr46@6.0.0:
     dependencies:
       punycode: 2.3.1
-    optional: true
 
   triple-beam@1.4.1: {}
 
@@ -20701,7 +20696,7 @@ snapshots:
       - babel-plugin-macros
       - supports-color
 
-  typeorm@1.1.2(better-sqlite3@12.11.1)(ioredis@6.0.0)(mongodb@6.21.0(@aws-sdk/credential-providers@3.1034.0)(socks@2.8.10))(mysql2@3.24.6(@types/node@26.6.11))(pg@8.23.1)(redis@6.3.1(@opentelemetry/api@1.10.0))(ts-node@10.9.2(@swc/core@1.16.21(@swc/helpers@0.5.21))(@types/node@26.6.11)(typescript@7.0.2)):
+  typeorm@1.1.2(better-sqlite3@12.11.1)(ioredis@6.0.0)(mongodb@7.9.1(@aws-sdk/credential-providers@3.1034.0)(socks@2.8.10))(mysql2@3.24.6(@types/node@26.6.11))(pg@8.23.1)(redis@6.3.1(@opentelemetry/api@1.10.0))(ts-node@10.9.2(@swc/core@1.16.21(@swc/helpers@0.5.21))(@types/node@26.6.11)(typescript@7.0.2)):
     dependencies:
       '@sqltools/formatter': 1.2.5
       ansis: 4.5.0
@@ -20716,7 +20711,7 @@ snapshots:
     optionalDependencies:
       better-sqlite3: 12.11.1
       ioredis: 6.0.0
-      mongodb: 6.21.0(@aws-sdk/credential-providers@3.1034.0)(socks@2.8.10)
+      mongodb: 7.9.1(@aws-sdk/credential-providers@3.1034.0)(socks@2.8.10)
       mysql2: 3.24.6(@types/node@26.6.11)
       pg: 8.23.1
       redis: 6.3.1(@opentelemetry/api@1.10.0)
@@ -21096,8 +21091,7 @@ snapshots:
 
   webidl-conversions@7.0.0: {}
 
-  webidl-conversions@8.0.1:
-    optional: true
+  webidl-conversions@8.0.1: {}
 
   webpack-virtual-modules@0.6.2: {}
 
@@ -21126,7 +21120,6 @@ snapshots:
     dependencies:
       tr46: 6.0.0
       webidl-conversions: 8.0.1
-    optional: true
 
   whatwg-url@5.0.0:
     dependencies:
