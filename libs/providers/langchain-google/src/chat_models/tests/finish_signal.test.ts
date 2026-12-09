@@ -3,6 +3,7 @@ import { IncompleteStreamError } from "@langchain/core/errors";
 import { ApiClient } from "../../clients/index.js";
 import { PromptBlockedError } from "../../utils/errors.js";
 import { ChatGoogle, type ChatGoogleParams } from "../index.js";
+import { ChatGoogle as ChatGoogleNode } from "../node.js";
 
 const MODEL = "gemini-2.5-flash";
 
@@ -69,6 +70,30 @@ const IA_COMPLETE = [
   },
 ];
 
+// The event names the Interactions API documents today.
+const IA_DOC_BODY = [
+  {
+    event_type: "interaction.created",
+    interaction: { ...INTERACTION, status: "in_progress" },
+  },
+  { event_type: "step.start", index: 0, step: { type: "model_output" } },
+  { event_type: "step.delta", index: 0, delta: { type: "text", text: "Hel" } },
+  { event_type: "step.delta", index: 0, delta: { type: "text", text: "lo" } },
+  { event_type: "step.stop", index: 0 },
+  {
+    event_type: "interaction.status_update",
+    interaction_id: INTERACTION.id,
+    status: "in_progress",
+  },
+];
+const iaDocComplete = (status: string) => [
+  ...IA_DOC_BODY,
+  {
+    event_type: "interaction.completed",
+    interaction: { ...INTERACTION, status },
+  },
+];
+
 const HANDLERS = {
   generateContent: {
     complete: GC_COMPLETE,
@@ -79,6 +104,12 @@ const HANDLERS = {
     complete: IA_COMPLETE,
     // Stops while the interaction is still `in_progress`.
     truncated: IA_BODY,
+    fields: { apiHandler: "interactions" },
+  },
+  "interactions (documented events)": {
+    complete: iaDocComplete("completed"),
+    // Stops after a status update that says the interaction is still running.
+    truncated: IA_DOC_BODY,
     fields: { apiHandler: "interactions" },
   },
 } as const;
@@ -166,6 +197,20 @@ describe("ChatGoogle finish signal", () => {
     }
   );
 
+  test.each(["incomplete", "requires_action", "requires_continuation"])(
+    "passes an Interactions stream that ends with status %s",
+    async (status) => {
+      const llm = model(iaDocComplete(status), { apiHandler: "interactions" });
+      expect(await stream(llm)).toBe("Hello");
+    }
+  );
+
+  test("throws when an Interactions stream ends before any event", async () => {
+    await expect(
+      stream(model([], { apiHandler: "interactions" }))
+    ).rejects.toBeInstanceOf(IncompleteStreamError);
+  });
+
   test("keeps the partial message on the error", async () => {
     const error = await stream(model(GC_BODY)).catch((e) => e);
     expect(error).toBeInstanceOf(IncompleteStreamError);
@@ -194,6 +239,28 @@ describe("ChatGoogle finish signal", () => {
     [{ endpoint: "localhost:8080", requireFinishSignal: true }, true],
   ] as const)("default for %o is %s", (fields, expected) => {
     expect(requiresFinishSignal(model([], fields))).toBe(expected);
+  });
+
+  test.each([
+    [{}, true],
+    [{ endpoint: "localhost:8080" }, false],
+  ] as const)("Node default for %o is %s", (fields, expected) => {
+    const llm = new ChatGoogleNode({
+      model: MODEL,
+      apiClient: new SseApiClient([]),
+      ...fields,
+    });
+    expect(requiresFinishSignal(llm as unknown as ChatGoogle)).toBe(expected);
+  });
+
+  test("Node default is on through the LangSmith gateway", () => {
+    vi.stubEnv("LANGSMITH_GATEWAY", "true");
+    vi.stubEnv("LANGSMITH_GATEWAY_API_KEY", "lsv2_pt_example");
+    const llm = new ChatGoogleNode({
+      model: MODEL,
+      apiClient: new SseApiClient([]),
+    });
+    expect(requiresFinishSignal(llm as unknown as ChatGoogle)).toBe(true);
   });
 
   test("default is on through the LangSmith gateway", () => {
