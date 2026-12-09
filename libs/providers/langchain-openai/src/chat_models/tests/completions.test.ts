@@ -530,4 +530,40 @@ describe("ChatOpenAICompletions streaming deltas without a role (LC-720)", () =>
     expect(aggregated._getType()).toBe("ai");
     expect(aggregated.id).toBe("chatcmpl-1");
   });
+
+  // https://github.com/langchain-ai/langchainjs/issues/11468
+  it("keeps streamed tool calls when the server sends an empty-string role", async () => {
+    const chunks = await streamWith([
+      {
+        role: "",
+        tool_calls: [
+          {
+            index: 0,
+            id: "call_1",
+            type: "function",
+            function: { name: "get_weather", arguments: '{"city":"BJ"}' },
+          },
+        ],
+      },
+    ]);
+
+    expect(chunks[0].tool_call_chunks).toEqual([
+      {
+        name: "get_weather",
+        args: '{"city":"BJ"}',
+        id: "call_1",
+        index: 0,
+        type: "tool_call_chunk",
+      },
+    ]);
+    const aggregated = chunks.reduce((acc, c) => acc.concat(c));
+    expect(aggregated.tool_calls).toEqual([
+      {
+        name: "get_weather",
+        args: { city: "BJ" },
+        id: "call_1",
+        type: "tool_call",
+      },
+    ]);
+  });
 });
