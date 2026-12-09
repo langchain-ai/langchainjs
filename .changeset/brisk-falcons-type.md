@@ -1,5 +1,6 @@
 ---
 "@langchain/groq": patch
+"@langchain/core": patch
 ---
 
-Fix TypeScript compatibility with Groq SDK 1.x and re-enable build type-checking. `ChatGroq` now forwards `reasoningFormat` and `topLogprobs` set in its constructor to Groq.
+Re-enable Groq SDK 1.x type-checking and accept nullable Groq stream fields without changing request behavior.
