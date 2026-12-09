@@ -653,10 +653,6 @@ export abstract class BaseChatOpenAI<
   }
 
   /**
-   * Returns backwards compatible reasoning parameters from constructor params and call options
-   * @internal
-   */
-  /**
    * Require a finish signal by default only on OpenAI's own API.
    *
    * OpenAI always ends a stream with a `finish_reason` (Chat Completions) or a
@@ -667,6 +663,10 @@ export abstract class BaseChatOpenAI<
     return this.requireFinishSignal ?? this.openAIApiDefault;
   }
 
+  /**
+   * Returns backwards compatible reasoning parameters from constructor params and call options
+   * @internal
+   */
   protected _getReasoningParams(
     options?: this["ParsedCallOptions"]
   ): OpenAIClient.Reasoning | undefined {
