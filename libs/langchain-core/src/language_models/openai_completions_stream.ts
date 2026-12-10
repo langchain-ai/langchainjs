@@ -54,7 +54,7 @@ export interface OpenAICompletionsDelta {
   role?: string;
   content?: string | null;
   reasoning_content?: string;
-  reasoning?: string;
+  reasoning?: string | null;
   refusal?: string | null;
   tool_calls?: OpenAICompletionsToolCallDelta[];
   function_call?: unknown;
@@ -83,7 +83,7 @@ export interface OpenAICompletionsStreamChunk {
       prompt_tokens?: number;
       completion_tokens?: number;
       total_tokens?: number;
-    };
+    } | null;
   };
   choices?: OpenAICompletionsStreamChoice[];
 }
