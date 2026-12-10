@@ -1,5 +1,13 @@
 # @langchain/anthropic
 
+## 1.6.9
+
+### Patch Changes
+
+- [#12503](https://github.com/langchain-ai/langchainjs/pull/12503) [`ed9b2e5`](https://github.com/langchain-ai/langchainjs/commit/ed9b2e5c2c9196005ddf8a8d816f5e63d98859a1) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - feat(anthropic): require a finish signal by default on Anthropic's own API
+
+  `ChatAnthropic` now throws a retryable `IncompleteStreamError` when a stream from Anthropic's own API ends without a stop reason, instead of returning the partial reply as complete. It stays off with a custom base URL or client. Set `requireFinishSignal: false` to turn it off.
+
 ## 1.6.8
 
 ### Patch Changes
