@@ -1,5 +1,4 @@
 import { getEnv } from "@langchain/core/utils/env";
-import { iife } from "./misc.js";
 
 export interface OpenAIEndpointConfig {
   azureOpenAIApiDeploymentName?: string;
@@ -129,35 +128,43 @@ export function isHeaders(headers: unknown): headers is Headers {
 export function normalizeHeaders(
   headers: HeadersLike
 ): Record<string, HeaderValue | readonly HeaderValue[]> {
-  const output = iife(() => {
-    // If headers is a Headers instance
-    if (isHeaders(headers)) {
-      return headers;
+  // If headers is a Headers instance
+  if (isHeaders(headers)) {
+    return Object.fromEntries(headers.entries());
+  }
+  // If headers is an array of [key, value] pairs
+  else if (Array.isArray(headers)) {
+    const output: Record<string, HeaderValue> = {};
+    for (const [key, value] of headers) {
+      const normalizedKey = key.toLowerCase();
+      const previous = output[normalizedKey];
+      output[normalizedKey] =
+        typeof previous === "string" && typeof value === "string"
+          ? `${previous}, ${value}`
+          : value;
     }
-    // If headers is an array of [key, value] pairs
-    else if (Array.isArray(headers)) {
-      return new Headers(headers);
+    return output;
+  }
+  // If headers is a NullableHeaders-like object (has 'values' property that is a Headers)
+  else if (
+    typeof headers === "object" &&
+    headers !== null &&
+    "values" in headers &&
+    isHeaders(headers.values)
+  ) {
+    return Object.fromEntries(headers.values.entries());
+  }
+  // If headers is a plain object
+  else if (typeof headers === "object" && headers !== null) {
+    const output: Record<string, HeaderValue | readonly HeaderValue[]> = {};
+    for (const [key, value] of Object.entries(headers)) {
+      if (value === null || typeof value === "string" || Array.isArray(value)) {
+        output[key.toLowerCase()] = value;
+      }
     }
-    // If headers is a NullableHeaders-like object (has 'values' property that is a Headers)
-    else if (
-      typeof headers === "object" &&
-      headers !== null &&
-      "values" in headers &&
-      isHeaders(headers.values)
-    ) {
-      return headers.values;
-    }
-    // If headers is a plain object
-    else if (typeof headers === "object" && headers !== null) {
-      const entries: [string, string][] = Object.entries(headers)
-        .filter(([, v]) => typeof v === "string")
-        .map(([k, v]) => [k, v as string]);
-      return new Headers(entries);
-    }
-    return new Headers();
-  });
-
-  return Object.fromEntries(output.entries());
+    return output;
+  }
+  return {};
 }
 
 export function getFormattedEnv() {
@@ -174,7 +181,7 @@ export function getHeadersWithUserAgent(
   headers: HeadersLike,
   isAzure = false,
   version = "1.0.0"
-): Record<string, string> {
+): Record<string, HeaderValue | readonly HeaderValue[]> {
   const normalizedHeaders = normalizeHeaders(headers);
   const env = getFormattedEnv();
   const library = `langchainjs${isAzure ? "-azure" : ""}-openai`;
