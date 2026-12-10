@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { IncompleteStreamError } from "@langchain/core/errors";
 import { ApiClient } from "../../clients/index.js";
 import { PromptBlockedError } from "../../utils/errors.js";
+import { GenerateContentApiHandler } from "../handlers/index.js";
 import { ChatGoogle, type ChatGoogleParams } from "../index.js";
 import { ChatGoogle as ChatGoogleNode } from "../node.js";
 
@@ -239,6 +240,21 @@ describe("ChatGoogle finish signal", () => {
     [{ endpoint: "localhost:8080", requireFinishSignal: true }, true],
   ] as const)("default for %o is %s", (fields, expected) => {
     expect(requiresFinishSignal(model([], fields))).toBe(expected);
+  });
+
+  describe("custom apiHandler factory", () => {
+    const apiHandler: ChatGoogleParams["apiHandler"] = (params) =>
+      new GenerateContentApiHandler(params);
+
+    test("returns a stream without a finish reason by default", async () => {
+      expect(await stream(model(GC_BODY, { apiHandler }))).toBe("Hello");
+    });
+
+    test("throws when turned on", async () => {
+      await expect(
+        stream(model(GC_BODY, { apiHandler, requireFinishSignal: true }))
+      ).rejects.toBeInstanceOf(IncompleteStreamError);
+    });
   });
 
   test.each([

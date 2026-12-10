@@ -262,10 +262,14 @@ export abstract class BaseChatGoogle<
    *
    * Gemini ends every complete `generateContent` stream with a candidate that
    * carries a `finishReason`, and every complete Interactions stream with a
-   * terminal status. A custom endpoint may not.
+   * terminal status. A custom endpoint may not, and neither may a custom
+   * `apiHandler` factory, which builds its own chunks.
    */
   protected override _requiresFinishSignal(): boolean {
-    return this.requireFinishSignal ?? this.googleApiDefault;
+    return (
+      this.requireFinishSignal ??
+      (this.googleApiDefault && typeof this.params.apiHandler !== "function")
+    );
   }
 
   async _generate(
