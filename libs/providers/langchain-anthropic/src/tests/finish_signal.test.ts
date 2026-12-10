@@ -131,6 +131,12 @@ describe("ChatAnthropic finish signal", () => {
     });
   });
 
+  test("throws IncompleteStreamError when streaming invoke receives no chunks", async () => {
+    await expect(invoke(model([]))).rejects.toBeInstanceOf(
+      IncompleteStreamError
+    );
+  });
+
   test("reports an abort during invoke as an abort", async () => {
     const controller = new AbortController();
     const error = await model(BODY)

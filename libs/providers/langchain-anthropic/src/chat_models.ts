@@ -1653,14 +1653,14 @@ export class ChatAnthropicMessages<
           finalChunk = finalChunk.concat(chunk);
         }
       }
-      if (finalChunk === undefined) {
-        throw new Error("No chunks returned from Anthropic API.");
-      }
       // This path aggregates the stream itself, so run the checks that the
       // base class runs on its own streaming paths. `_streamResponseChunks`
       // returns quietly on abort, so report that as an abort first.
       options.signal?.throwIfAborted();
       this._throwIfStreamIncomplete(finalChunk);
+      if (finalChunk === undefined) {
+        throw new Error("No chunks returned from Anthropic API.");
+      }
       return {
         generations: [
           {
