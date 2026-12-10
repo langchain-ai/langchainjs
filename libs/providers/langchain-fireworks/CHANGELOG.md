@@ -1,5 +1,29 @@
 # @langchain/fireworks
 
+## 0.2.29
+
+### Patch Changes
+
+- [#12496](https://github.com/langchain-ai/langchainjs/pull/12496) [`304b245`](https://github.com/langchain-ai/langchainjs/commit/304b2453d972ed5e290639e3c2ec012fa7916f14) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - feat(fireworks): require a finish signal by default
+
+  `ChatFireworks` now throws a retryable `IncompleteStreamError` when a stream ends without a finish reason, instead of returning the partial reply as complete. Set `requireFinishSignal: false` to turn it off.
+
+- [#11693](https://github.com/langchain-ai/langchainjs/pull/11693) [`53fbc61`](https://github.com/langchain-ai/langchainjs/commit/53fbc61e8c0fc20e459d028c8fa0b3de7e4a07b8) Thanks [@byhow](https://github.com/byhow)! - Restore the `configuration` option on the input types
+
+  `configuration` moved from `OpenAIChatInput` to `BaseChatOpenAIFields` in
+  `@langchain/openai`, so these packages' input interfaces lost the field while
+  their constructors still read `fields.configuration`. It is now picked up from
+  the constructor or interface that owns it.
+
+  OpenAI completion methods now accept streaming-or-non-streaming request unions
+  while preserving their specific return types for callers that know the mode.
+
+  `ChatTogetherAI.lc_aliases` is now typed `Record<string, string>`, matching
+  the `@langchain/openai` class it overrides.
+
+- Updated dependencies [[`50e9468`](https://github.com/langchain-ai/langchainjs/commit/50e9468a68b46e0f0f88a36db8c9f399d3a13845), [`38ee96f`](https://github.com/langchain-ai/langchainjs/commit/38ee96fcab1dc1931169f445944291cf80aaf66a), [`53fbc61`](https://github.com/langchain-ai/langchainjs/commit/53fbc61e8c0fc20e459d028c8fa0b3de7e4a07b8)]:
+  - @langchain/openai@1.8.8
+
 ## 0.2.28
 
 ### Patch Changes

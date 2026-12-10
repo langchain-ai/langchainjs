@@ -1,5 +1,13 @@
 # @langchain/google
 
+## 0.2.20
+
+### Patch Changes
+
+- [#12504](https://github.com/langchain-ai/langchainjs/pull/12504) [`30724dd`](https://github.com/langchain-ai/langchainjs/commit/30724dd535ff967a6f64230420fd0c9124e23a47) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - fix(google): raise `IncompleteStreamError` when a Gemini stream ends without a finish signal
+
+  Streams from Google's own API (Gemini API, Vertex AI, or through the LangSmith gateway) that end without a `finishReason` or a terminal Interactions status now throw `IncompleteStreamError`, which is retryable. A custom `endpoint` leaves the check off; set `requireFinishSignal` to override either way. An Interactions stream that stops while still `in_progress` no longer counts as finished.
+
 ## 0.2.19
 
 ### Patch Changes

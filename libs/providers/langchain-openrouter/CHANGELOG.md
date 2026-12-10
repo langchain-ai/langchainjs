@@ -1,5 +1,25 @@
 # @langchain/openrouter
 
+## 0.4.29
+
+### Patch Changes
+
+- [#11808](https://github.com/langchain-ai/langchainjs/pull/11808) [`82f6e60`](https://github.com/langchain-ai/langchainjs/commit/82f6e60c4e638d4e20fbd55804de9e84a87dc329) Thanks [@byhow](https://github.com/byhow)! - Remove dead code from the `streamEvents` path
+
+  - `_streamChatModelEvents` read `options.streamUsage`, which no call-options
+    type declares. The read was also dead: the constructor always sets
+    `this.streamUsage` to a boolean (default `true`), so the per-call value was
+    never consulted. It now reads `this.streamUsage` alone.
+  - The stream converter copied `delta.reasoning` into `delta.reasoning_content`,
+    a field OpenRouter does not send in responses. The core converter already
+    reads `reasoning_content ?? reasoning`, so the copy changed nothing and is
+    removed.
+
+  No behaviour change.
+
+- Updated dependencies [[`50e9468`](https://github.com/langchain-ai/langchainjs/commit/50e9468a68b46e0f0f88a36db8c9f399d3a13845), [`38ee96f`](https://github.com/langchain-ai/langchainjs/commit/38ee96fcab1dc1931169f445944291cf80aaf66a), [`53fbc61`](https://github.com/langchain-ai/langchainjs/commit/53fbc61e8c0fc20e459d028c8fa0b3de7e4a07b8)]:
+  - @langchain/openai@1.8.8
+
 ## 0.4.28
 
 ### Patch Changes
