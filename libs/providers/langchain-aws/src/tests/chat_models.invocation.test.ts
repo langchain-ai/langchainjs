@@ -496,6 +496,86 @@ describe("ChatBedrockConverse invocationParams", () => {
         { cachePoint: { type: "default" } },
       ]);
     });
+
+    test.each([
+      [
+        "document",
+        {
+          type: "file",
+          source_type: "base64",
+          mime_type: "application/pdf",
+          data: "JVBERi0xLjQ=",
+          metadata: { filename: "report.pdf" },
+        },
+      ],
+      [
+        "image",
+        {
+          type: "image_url",
+          image_url: "data:image/png;base64,iVBORw0KGgo=",
+        },
+      ],
+    ])(
+      "skips the message cachePoint when the last block is a %s",
+      async (kind, mediaBlock) => {
+        const model = new ChatBedrockConverse(baseConstructorArgs);
+        await model.invoke(
+          [
+            new SystemMessage("System prompt"),
+            new HumanMessage({
+              content: [{ type: "text", text: "handle it" }, mediaBlock],
+            }),
+          ],
+          { cache_control: { type: "ephemeral" } }
+        );
+
+        const input = Reflect.get(
+          ConverseCommand,
+          "lastInput"
+        ) as ConverseCommandInput;
+
+        const content = input.messages?.[0].content ?? [];
+        expect(content).toHaveLength(2);
+        expect(content[1]).toHaveProperty(kind);
+        expect(content.some((block) => "cachePoint" in block)).toBe(false);
+        expect(input.system).toEqual([
+          { text: "System prompt" },
+          { cachePoint: { type: "default" } },
+        ]);
+      }
+    );
+
+    test("adds the message cachePoint when text follows a media block", async () => {
+      const model = new ChatBedrockConverse(baseConstructorArgs);
+      await model.invoke(
+        [
+          new HumanMessage({
+            content: [
+              {
+                type: "file",
+                source_type: "base64",
+                mime_type: "application/pdf",
+                data: "JVBERi0xLjQ=",
+                metadata: { filename: "report.pdf" },
+              },
+              { type: "text", text: "summarize this" },
+            ],
+          }),
+        ],
+        { cache_control: { type: "ephemeral" } }
+      );
+
+      const input = Reflect.get(
+        ConverseCommand,
+        "lastInput"
+      ) as ConverseCommandInput;
+
+      const content = input.messages?.[0].content ?? [];
+      expect(content).toHaveLength(3);
+      expect(content[0]).toHaveProperty("document");
+      expect(content[1]).toEqual({ text: "summarize this" });
+      expect(content[2]).toEqual({ cachePoint: { type: "default" } });
+    });
   });
 
   describe("defaultHeaders middleware", () => {
