@@ -1,6 +1,6 @@
 {
   "name": "@langchain/classic",
-  "version": "1.0.64",
+  "version": "1.0.65",
   "description": "Old abstractions from LangChain.js",
   "author": "LangChain",
   "license": "MIT",
@@ -120,6 +120,7 @@
     "@langchain/anthropic": "workspace:*",
     "@langchain/aws": "workspace:*",
     "@langchain/cloudflare": "workspace:*",
+    "@langchain/cohere": "workspace:*",
     "@langchain/core": "workspace:^",
     "@langchain/deepseek": "workspace:*",
     "@langchain/fireworks": "workspace:*",

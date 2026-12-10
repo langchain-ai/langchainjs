@@ -2,14 +2,11 @@ import type { Ai } from "@cloudflare/workers-types";
 import { Embeddings, EmbeddingsParams } from "@langchain/core/embeddings";
 import { chunkArray } from "@langchain/core/utils/chunk_array";
 
-type AiTextEmbeddingsInput = {
-  text: string | string[];
-};
-
-type AiTextEmbeddingsOutput = {
-  shape: number[];
-  data: number[][];
-};
+const isEmbeddingMatrix = (value: unknown): value is number[][] =>
+  Array.isArray(value) &&
+  value.every(
+    (row) => Array.isArray(row) && row.every((n) => typeof n === "number")
+  );
 
 export interface CloudflareWorkersAIEmbeddingsParams extends EmbeddingsParams {
   /** Binding */
@@ -90,15 +87,14 @@ export class CloudflareWorkersAIEmbeddings extends Embeddings {
   }
 
   private async runEmbedding(texts: string[]) {
-    return this.caller.call(async () => {
-      const response: AiTextEmbeddingsOutput = await this.ai.run(
-        // oxlint-disable-next-line @typescript-eslint/no-explicit-any
-        this.model as any,
-        {
-          text: texts,
-        } as AiTextEmbeddingsInput
+    const { data } = await this.caller.call(() =>
+      this.ai.run(this.model, { text: texts })
+    );
+    if (!isEmbeddingMatrix(data)) {
+      throw new Error(
+        `Unexpected embeddings response from Workers AI model "${this.model}"`
       );
-      return response.data;
-    });
+    }
+    return data;
   }
 }

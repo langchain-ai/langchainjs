@@ -30,6 +30,7 @@
     "google-auth-library": "^11.3.4"
   },
   "devDependencies": {
+    "@langchain/core": "workspace:^",
     "@langchain/tsconfig": "workspace:*",
     "@tsconfig/recommended": "^1.0.14",
     "dotenv": "^18.0.9",
