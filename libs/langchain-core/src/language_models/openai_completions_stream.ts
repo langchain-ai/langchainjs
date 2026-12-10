@@ -50,11 +50,11 @@ export interface OpenAICompletionsToolCallDelta {
   };
 }
 
-export interface OpenAICompletionsDelta<Nullable extends null = never> {
+export interface OpenAICompletionsDelta {
   role?: string;
   content?: string | null;
   reasoning_content?: string;
-  reasoning?: string | Nullable;
+  reasoning?: string;
   refusal?: string | null;
   tool_calls?: OpenAICompletionsToolCallDelta[];
   function_call?: unknown;
@@ -65,41 +65,37 @@ export interface OpenAICompletionsDelta<Nullable extends null = never> {
   };
 }
 
-export interface OpenAICompletionsStreamChoice<Nullable extends null = never> {
+export interface OpenAICompletionsStreamChoice {
   index?: number;
   finish_reason?: OpenAICompletionsFinishReason;
   logprobs?: unknown;
-  delta?: OpenAICompletionsDelta<Nullable>;
+  delta?: OpenAICompletionsDelta;
 }
 
-export interface OpenAICompletionsStreamChunk<Nullable extends null = never> {
+export interface OpenAICompletionsStreamChunk {
   id?: string;
   model?: string;
   service_tier?: string | null;
   system_fingerprint?: string | null;
   usage?: OpenAICompletionsUsage | null;
   x_groq?: {
-    usage?:
-      | {
-          prompt_tokens?: number;
-          completion_tokens?: number;
-          total_tokens?: number;
-        }
-      | Nullable;
+    usage?: {
+      prompt_tokens?: number;
+      completion_tokens?: number;
+      total_tokens?: number;
+    };
   };
-  choices?: OpenAICompletionsStreamChoice<Nullable>[];
+  choices?: OpenAICompletionsStreamChoice[];
 }
 
-export interface ConvertOpenAICompletionsStreamOptions<
-  Nullable extends null = never,
-> {
+export interface ConvertOpenAICompletionsStreamOptions {
   streamUsage?: boolean;
   /** Provider id for passthrough events (default `"openai"`). */
   provider?: string;
   /** Optional per-chunk transform before conversion. */
   mapChunk?: (
-    chunk: OpenAICompletionsStreamChunk<Nullable>
-  ) => OpenAICompletionsStreamChunk<Nullable>;
+    chunk: OpenAICompletionsStreamChunk
+  ) => OpenAICompletionsStreamChunk;
 }
 
 type BlockKey = "text" | "reasoning" | "audio" | `tool:${number}`;
@@ -108,11 +104,9 @@ type BlockKey = "text" | "reasoning" | "audio" | `tool:${number}`;
  * Convert an async iterable of OpenAI Chat Completions-shaped stream chunks into
  * LangChain `ChatModelStreamEvent`s with typed deltas.
  */
-export async function* convertOpenAICompletionsStream<
-  Nullable extends null = never,
->(
-  source: AsyncIterable<OpenAICompletionsStreamChunk<Nullable>>,
-  options: ConvertOpenAICompletionsStreamOptions<NoInfer<Nullable>> = {}
+export async function* convertOpenAICompletionsStream(
+  source: AsyncIterable<OpenAICompletionsStreamChunk>,
+  options: ConvertOpenAICompletionsStreamOptions = {}
 ): AsyncGenerator<ChatModelStreamEvent> {
   const shouldStreamUsage = options.streamUsage ?? true;
   const provider = options.provider ?? "openai";
@@ -395,7 +389,7 @@ export async function* convertOpenAICompletionsStream<
 }
 
 function getReasoningDeltaText(
-  delta: OpenAICompletionsDelta<null>
+  delta: OpenAICompletionsDelta
 ): string | undefined {
   const reasoning = delta.reasoning_content ?? delta.reasoning;
   return typeof reasoning === "string" && reasoning.length > 0
@@ -466,8 +460,8 @@ function buildUsageSnapshot(usage: OpenAICompletionsUsage): UsageMetadata {
 }
 
 function buildResponseMetadata(
-  data: OpenAICompletionsStreamChunk<null>,
-  choice: OpenAICompletionsStreamChoice<null>
+  data: OpenAICompletionsStreamChunk,
+  choice: OpenAICompletionsStreamChoice
 ): Record<string, unknown> {
   return {
     model_provider: "openai",
