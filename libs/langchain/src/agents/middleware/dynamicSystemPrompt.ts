@@ -25,12 +25,12 @@ export type DynamicSystemPromptMiddlewareConfig<TContextSchema> = (
  * @example Basic usage with typed context
  * ```ts
  * import { z } from "zod";
- * import { dynamicSystemPrompt } from "langchain";
+ * import { dynamicSystemPromptMiddleware } from "langchain";
  * import { createAgent, SystemMessage } from "langchain";
  *
  * const contextSchema = z.object({ region: z.string().optional() });
  *
- * const middleware = dynamicSystemPrompt<z.infer<typeof contextSchema>>(
+ * const middleware = dynamicSystemPromptMiddleware<z.infer<typeof contextSchema>>(
  *   (_state, runtime) => `You are a helpful assistant. Region: ${runtime.context.region ?? "n/a"}`
  * );
  *
