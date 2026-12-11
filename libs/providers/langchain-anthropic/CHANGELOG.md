@@ -1,5 +1,21 @@
 # @langchain/anthropic
 
+## 1.6.9
+
+### Patch Changes
+
+- [#12503](https://github.com/langchain-ai/langchainjs/pull/12503) [`ed9b2e5`](https://github.com/langchain-ai/langchainjs/commit/ed9b2e5c2c9196005ddf8a8d816f5e63d98859a1) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - feat(anthropic): require a finish signal by default on Anthropic's own API
+
+  `ChatAnthropic` now throws a retryable `IncompleteStreamError` when a stream from Anthropic's own API ends without a stop reason, instead of returning the partial reply as complete. It stays off with a custom base URL or client. Set `requireFinishSignal: false` to turn it off.
+
+## 1.6.8
+
+### Patch Changes
+
+- [#12474](https://github.com/langchain-ai/langchainjs/pull/12474) [`ee7b3e9`](https://github.com/langchain-ai/langchainjs/commit/ee7b3e9d91ec53ccd9aee2acf7aac88fe61db9ef) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - chore(anthropic): refresh model profiles from models.dev
+
+  Removes profiles for retired models that models.dev no longer lists: `claude-sonnet-4-5`, `claude-sonnet-4-5-20250929`. Their `profile` is now empty, so features that need profile data, such as fractional limits in `summarizationMiddleware`, no longer work with them.
+
 ## 1.6.7
 
 ### Patch Changes

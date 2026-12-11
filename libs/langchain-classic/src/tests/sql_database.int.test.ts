@@ -7,7 +7,7 @@ let datasource: DataSource;
 
 beforeEach(async () => {
   datasource = new DataSource({
-    type: "sqlite",
+    type: "better-sqlite3",
     database: ":memory:",
     synchronize: true,
   });
@@ -142,7 +142,7 @@ test("Test run with error", async () => {
       appDataSource: datasource,
     });
     await db.run("SELECT * FROM userss");
-  }).rejects.toThrow("SQLITE_ERROR: no such table: userss");
+  }).rejects.toThrow("no such table: userss");
 });
 
 test("Test customDescription initialization from DataSourceParams", async () => {
