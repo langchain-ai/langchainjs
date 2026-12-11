@@ -24,6 +24,7 @@ type RawEvent = OpenAIClient.Responses.ResponseStreamEvent;
 type BlockKey =
   | `text:${number}:${number}`
   | `reasoning:${number}:${number}`
+  | `reasoning_text:${number}:${number}`
   | `refusal:${number}:${number}`
   | `tool:${number}`;
 
@@ -157,6 +158,35 @@ export async function* convertOpenAIResponsesStream(
           event: "content-block-start" as const,
           index,
           content: { type: "reasoning", reasoning: "" } as ContentBlock,
+        };
+      }
+      const acc = blockAccumulators.get(index)!;
+      acc.reasoning = (acc.reasoning ?? "") + event.delta;
+      yield {
+        event: "content-block-delta" as const,
+        index,
+        delta: { type: "reasoning-delta" as const, reasoning: event.delta },
+      };
+      continue;
+    }
+
+    if (event.type === "response.reasoning_text.delta") {
+      yield* ensureMessageStart();
+      const key: BlockKey = `reasoning_text:${event.output_index}:${event.content_index}`;
+      const { index, isNew } = getOrCreateBlockIndex(key, {
+        type: "reasoning",
+        reasoning: "",
+        extras: { reasoning_text: true },
+      });
+      if (isNew) {
+        yield {
+          event: "content-block-start" as const,
+          index,
+          content: {
+            type: "reasoning",
+            reasoning: "",
+            extras: { reasoning_text: true },
+          } as ContentBlock,
         };
       }
       const acc = blockAccumulators.get(index)!;

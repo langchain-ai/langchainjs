@@ -127,4 +127,27 @@ describe("deepseekTranslator", () => {
 
     expect(message.contentBlocks).toEqual(expected);
   });
+
+  it("preserves existing reasoning blocks from Responses API messages", () => {
+    const message = new AIMessage({
+      content: [
+        {
+          type: "reasoning",
+          reasoning: "Responses chain of thought",
+          extras: { reasoning_text: true },
+        },
+        { type: "text", text: "Final answer" },
+      ],
+      response_metadata: { model_provider: "deepseek" },
+    });
+
+    expect(message.contentBlocks).toEqual([
+      {
+        type: "reasoning",
+        reasoning: "Responses chain of thought",
+        extras: { reasoning_text: true },
+      },
+      { type: "text", text: "Final answer" },
+    ]);
+  });
 });

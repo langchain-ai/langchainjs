@@ -492,14 +492,22 @@ export const convertResponsesMessageToAIMessage: Converter<
     } else if (item.type === "reasoning") {
       additional_kwargs.reasoning = item;
       // Also elevate reasoning to content for UI rendering
-      const reasoningText = item.summary
+      const summaryText = item.summary
         ?.map((s) => s.text)
         .filter(Boolean)
         .join("");
+      const rawReasoningText = item.content
+        ?.map((c) => c.text)
+        .filter(Boolean)
+        .join("");
+      const reasoningText = summaryText || rawReasoningText;
       if (reasoningText) {
         content.push({
           type: "reasoning",
           reasoning: reasoningText,
+          ...(!summaryText && rawReasoningText
+            ? { extras: { reasoning_text: true } }
+            : {}),
         });
       }
     } else if (item.type === "custom_tool_call") {
@@ -633,30 +641,45 @@ export const convertReasoningSummaryToResponsesReasoningItem: Converter<
   ChatOpenAIReasoningSummary,
   OpenAIClient.Responses.ResponseReasoningItem
 > = (reasoning) => {
-  // combine summary parts that have the same index and then remove the indexes
-  const summary = (
-    reasoning.summary.length > 1
-      ? reasoning.summary.reduce(
+  const mergeIndexedParts = <T extends { text: string; index?: number }>(
+    parts: T[]
+  ) =>
+    (parts.length > 1
+      ? parts.reduce(
           (acc, curr) => {
             const last = acc[acc.length - 1];
-
             if (last!.index === curr.index) {
               last!.text += curr.text;
             } else {
-              acc.push(curr);
+              acc.push({ ...curr });
             }
             return acc;
           },
-          [{ ...reasoning.summary[0] }]
+          [{ ...parts[0]! }]
         )
-      : reasoning.summary
-  ).map((s) =>
-    Object.fromEntries(Object.entries(s).filter(([k]) => k !== "index"))
+      : parts
+    ).map((part) =>
+      Object.fromEntries(Object.entries(part).filter(([k]) => k !== "index"))
+    );
+
+  const summaryParts = Array.isArray(reasoning.summary)
+    ? reasoning.summary
+    : [];
+  const summary = mergeIndexedParts(
+    summaryParts
   ) as OpenAIClient.Responses.ResponseReasoningItem.Summary[];
+
+  const content =
+    Array.isArray(reasoning.content) && reasoning.content.length > 0
+      ? (mergeIndexedParts(
+          reasoning.content
+        ) as OpenAIClient.Responses.ResponseReasoningItem.Content[])
+      : undefined;
 
   return {
     ...reasoning,
     summary,
+    ...(content ? { content } : {}),
   } as OpenAIClient.Responses.ResponseReasoningItem;
 };
 
@@ -940,6 +963,13 @@ export const convertResponsesDeltaToChatGenerationChunk: Converter<
           index,
         }))
       : undefined;
+    const reasoningContent: ChatOpenAIReasoningSummary["content"] | undefined =
+      event.item.content
+        ? event.item.content.map((c, index) => ({
+            ...c,
+            index,
+          }))
+        : undefined;
 
     additional_kwargs.reasoning = {
       // We only capture ID in the first event or else the concatenated result of all chunks will
@@ -948,17 +978,58 @@ export const convertResponsesDeltaToChatGenerationChunk: Converter<
       id: event.item.id,
       type: event.item.type,
       ...(summary ? { summary } : {}),
+      ...(reasoningContent ? { content: reasoningContent } : {}),
     };
 
     // Also elevate reasoning to content for UI rendering
-    const reasoningText = event.item.summary
+    const summaryText = event.item.summary
       ?.map((s) => s.text)
       .filter(Boolean)
       .join("");
+    const rawReasoningText = event.item.content
+      ?.map((c) => c.text)
+      .filter(Boolean)
+      .join("");
+    const reasoningText = summaryText || rawReasoningText;
     if (reasoningText) {
       content.push({
         type: "reasoning",
         reasoning: reasoningText,
+      });
+    }
+  } else if (
+    event.type === "response.content_part.added" &&
+    event.part.type === "reasoning_text"
+  ) {
+    additional_kwargs.reasoning = {
+      type: "reasoning",
+      summary: [],
+      content: [{ ...event.part, index: event.content_index }],
+    };
+    if (event.part.text) {
+      content.push({
+        type: "reasoning",
+        reasoning: event.part.text,
+        index: event.content_index,
+      });
+    }
+  } else if (event.type === "response.reasoning_text.delta") {
+    additional_kwargs.reasoning = {
+      type: "reasoning",
+      summary: [],
+      content: [
+        {
+          text: event.delta,
+          type: "reasoning_text",
+          index: event.content_index,
+        },
+      ],
+    };
+    if (event.delta) {
+      content.push({
+        type: "reasoning",
+        reasoning: event.delta,
+        index: event.content_index,
       });
     }
   } else if (event.type === "response.reasoning_summary_part.added") {
@@ -1305,6 +1376,23 @@ export const convertStandardContentMessageToResponsesInput: Converter<
       // Retention, so forward it when the block carries one.
       const encryptedContent = (block as { encrypted_content?: unknown })
         .encrypted_content;
+      const usesReasoningText =
+        (block.extras as { reasoning_text?: unknown } | undefined)
+          ?.reasoning_text === true ||
+        message.response_metadata?.model_provider === "deepseek";
+      if (usesReasoningText) {
+        return {
+          type: "reasoning",
+          ...(block.id ? { id: block.id } : {}),
+          summary: [],
+          content: block.reasoning
+            ? [{ type: "reasoning_text" as const, text: block.reasoning }]
+            : [],
+          ...(typeof encryptedContent === "string"
+            ? { encrypted_content: encryptedContent }
+            : {}),
+        } as OpenAIClient.Responses.ResponseReasoningItem;
+      }
       return {
         type: "reasoning",
         ...(block.id ? { id: block.id } : {}),
@@ -1695,6 +1783,21 @@ export const convertMessagesToResponsesInput: Converter<
           const reasoningItem =
             convertReasoningSummaryToResponsesReasoningItem(reasoning);
           input.push(reasoningItem);
+        } else if (
+          typeof additional_kwargs?.reasoning_content === "string" &&
+          additional_kwargs.reasoning_content.length > 0 &&
+          !zdrEnabled
+        ) {
+          input.push({
+            type: "reasoning",
+            summary: [],
+            content: [
+              {
+                type: "reasoning_text",
+                text: additional_kwargs.reasoning_content,
+              },
+            ],
+          } as OpenAIClient.Responses.ResponseReasoningItem);
         }
 
         // ai content
