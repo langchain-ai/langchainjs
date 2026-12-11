@@ -770,6 +770,14 @@ export declare namespace Gemini {
       content?: Array<Content> | string;
     };
 
+    export type SystemInputStep = Omit<
+      InteractionsNamespace.SystemInputStep,
+      "type" | "content"
+    > & {
+      type: "system_input";
+      content?: TextContent[];
+    };
+
     // Narrowed from InteractionsNamespace.ModelOutputStep because
     // interactions-openapi.json uses `"const": "model_output"`, which sparktype outputs as `unknown`.
     export type ModelOutputStep = Omit<
@@ -940,6 +948,7 @@ export declare namespace Gemini {
 
     // Narrowed union of Step types with literal `type` discriminators.
     export type Step =
+      | SystemInputStep
       | UserInputStep
       | ModelOutputStep
       | ThoughtStep

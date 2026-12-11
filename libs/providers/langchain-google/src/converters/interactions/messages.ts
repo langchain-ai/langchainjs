@@ -2,7 +2,6 @@ import {
   AIMessage,
   BaseMessage,
   ContentBlock,
-  HumanMessage,
   SystemMessage,
   ToolMessage,
   UsageMetadata,
@@ -326,14 +325,6 @@ export function convertMessagesToInteractionsInput(
         messages.slice(start, i + 1)
       );
       if (!text) continue;
-      if (
-        i + 1 >= messages.length ||
-        !HumanMessage.isInstance(messages[i + 1])
-      ) {
-        throw new Error(
-          "Gemini Interactions requires a user message immediately after a mid-conversation system instruction."
-        );
-      }
       steps.push({ type: "system_input", content: [{ type: "text", text }] });
       continue;
     }
@@ -634,6 +625,17 @@ export function convertMessagesToInteractionsInput(
     }
   }
 
+  if (
+    systemInput &&
+    steps.some(
+      (step, index) =>
+        step.type === "system_input" && steps[index + 1]?.type !== "user_input"
+    )
+  ) {
+    throw new Error(
+      "Gemini Interactions requires a user message immediately after a mid-conversation system instruction."
+    );
+  }
   return steps;
 }
 
