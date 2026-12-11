@@ -381,5 +381,101 @@ describe("ConnectionManager", () => {
         /Forking stdio transport is not supported/
       );
     });
+
+    test("forwards fetch to HTTP and SSE transports and isolates distinct fetch functions", async () => {
+      const fetchA = vi.fn<typeof fetch>();
+      const fetchB = vi.fn<typeof fetch>();
+      const mgr = new ConnectionManager();
+
+      const httpClientA = await mgr.createClient("http", "svc", {
+        mode: "auto",
+        transport: "http",
+        url: "http://localhost:8000/mcp",
+        headers: { Authorization: "Bearer tok" },
+        elicitation: true,
+        fetch: fetchA,
+      });
+
+      const httpClientB = await mgr.createClient("http", "svc", {
+        mode: "auto",
+        transport: "http",
+        url: "http://localhost:8000/mcp",
+        headers: { Authorization: "Bearer tok" },
+        elicitation: true,
+        fetch: fetchB,
+      });
+
+      expect(httpClientB).not.toBe(httpClientA);
+      expect(mgr.get({ serverName: "svc", headers: { Authorization: "Bearer tok" }, fetch: fetchA })).toBe(httpClientA);
+      expect(mgr.get({ serverName: "svc", headers: { Authorization: "Bearer tok" }, fetch: fetchB })).toBe(httpClientB);
+      expect(StreamableHTTPClientTransport).toHaveBeenNthCalledWith(
+        1,
+        new URL("http://localhost:8000/mcp"),
+        expect.objectContaining({ fetch: fetchA })
+      );
+      expect(StreamableHTTPClientTransport).toHaveBeenNthCalledWith(
+        2,
+        new URL("http://localhost:8000/mcp"),
+        expect.objectContaining({ fetch: fetchB })
+      );
+
+      // Forking preserves the connection's fetch function.
+      await httpClientA.fork({ "X-Tenant": "t1" });
+      expect(StreamableHTTPClientTransport).toHaveBeenNthCalledWith(
+        3,
+        new URL("http://localhost:8000/mcp"),
+        expect.objectContaining({ fetch: fetchA })
+      );
+
+      await mgr.createClient("sse", "legacy-sse", {
+        mode: "legacy",
+        transport: "sse",
+        url: "http://localhost:8000/sse",
+        automaticSSEFallback: false,
+        fetch: fetchA,
+      });
+      expect(SSEClientTransport).toHaveBeenCalledWith(
+        new URL("http://localhost:8000/sse"),
+        expect.objectContaining({ fetch: fetchA })
+      );
+    });
+
+    test("forwards maxBufferSize to stdio transport when set and omits it when unset", async () => {
+      const mgr = new ConnectionManager();
+
+      await mgr.createClient("stdio", "bounded", {
+        mode: "auto",
+        transport: "stdio",
+        command: "node",
+        args: ["server.js"],
+        stderr: "inherit",
+        elicitation: true,
+        maxBufferSize: 1024 * 1024,
+      });
+      expect(StdioClientTransport).toHaveBeenLastCalledWith({
+        command: "node",
+        args: ["server.js"],
+        env: undefined,
+        stderr: "inherit",
+        cwd: undefined,
+        maxBufferSize: 1024 * 1024,
+      });
+
+      await mgr.createClient("stdio", "default-buffer", {
+        mode: "auto",
+        transport: "stdio",
+        command: "node",
+        args: ["server.js"],
+        stderr: "inherit",
+        elicitation: true,
+      });
+      expect(StdioClientTransport).toHaveBeenLastCalledWith({
+        command: "node",
+        args: ["server.js"],
+        env: undefined,
+        stderr: "inherit",
+        cwd: undefined,
+      });
+    });
   });
 });

@@ -7,6 +7,7 @@ import {
 import type {
   AuthProvider,
   CacheMode,
+  FetchLike,
   ListResourcesResult,
   ListResourceTemplatesResult,
   ReadResourceResult,
@@ -208,6 +209,15 @@ const stdioOptionsSchema = z
       .describe("The working directory to use when spawning the process")
       .optional(),
     /**
+     * Maximum buffer size in bytes for the transport read buffer.
+     */
+    maxBufferSize: z
+      .number()
+      .int()
+      .positive()
+      .describe("Maximum buffer size in bytes for the transport read buffer")
+      .optional(),
+    /**
      * Additional restart settings
      */
     restart: stdioRestartSchema.optional(),
@@ -280,6 +290,16 @@ const httpOptionsSchema = z
      * header; until then the header is sent (SDK >= 2.1.0).
      */
     authProvider: authProviderSchema.optional(),
+    /**
+     * Custom fetch implementation handed to the SDK transport as-is.
+     */
+    fetch: z
+      .custom<FetchLike>(
+        (value) => typeof value === "function",
+        "Expected a fetch function"
+      )
+      .describe("Custom fetch implementation used for HTTP requests")
+      .optional(),
     /**
      * Additional reconnection settings.
      */
@@ -956,7 +976,7 @@ export const loadMcpToolsOptionsSchema = clientOptionsSchema
 export type LoadMcpToolsOptions = z.input<typeof loadMcpToolsOptionsSchema>;
 
 export const customHTTPTransportOptionsSchema = httpOptionsSchema
-  .pick({ authProvider: true, headers: true })
+  .pick({ authProvider: true, headers: true, fetch: true })
   .strict();
 
 export type CustomHTTPTransportOptions = z.input<
