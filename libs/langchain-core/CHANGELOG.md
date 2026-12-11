@@ -1,5 +1,13 @@
 # @langchain/core
 
+## 1.5.5
+
+### Patch Changes
+
+- [#11772](https://github.com/langchain-ai/langchainjs/pull/11772) [`fea8f4b`](https://github.com/langchain-ai/langchainjs/commit/fea8f4bb4f2c52fb73dba173c1b4661b971681ee) Thanks [@byhow](https://github.com/byhow)! - Match the OpenAI SDK's tool-call delta type without changing how the stream converter handles custom calls.
+
+- [#11817](https://github.com/langchain-ai/langchainjs/pull/11817) [`dd885fb`](https://github.com/langchain-ai/langchainjs/commit/dd885fb9e6aa626756369e670f0e41bc83db6639) Thanks [@byhow](https://github.com/byhow)! - Re-enable Groq SDK 1.x type-checking. `OpenAICompletionsDelta.reasoning` and `OpenAICompletionsStreamChunk.x_groq.usage` are now typed as nullable, like the chunk's other nullable fields, so Groq's stream chunks pass to the converter unchanged; the converter already treated `null` as missing, so runtime behavior does not change. `mapChunk` callbacks that read `delta.reasoning` or `x_groq.usage` may now need a null check.
+
 ## 1.5.4
 
 ### Patch Changes
