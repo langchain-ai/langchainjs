@@ -1,5 +1,12 @@
 # @langchain/google-webauth
 
+## 2.3.9
+
+### Patch Changes
+
+- Updated dependencies [[`50dd27d`](https://github.com/langchain-ai/langchainjs/commit/50dd27d0f3788a97b122a63f5118484421dea9a6), [`425cf17`](https://github.com/langchain-ai/langchainjs/commit/425cf175729aad11ddf273ad39d33d1b28c097c1)]:
+  - @langchain/google-common@2.3.9
+
 ## 2.3.8
 
 ### Patch Changes

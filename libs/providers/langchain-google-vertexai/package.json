@@ -1,6 +1,6 @@
 {
   "name": "@langchain/google-vertexai",
-  "version": "2.3.8",
+  "version": "2.3.9",
   "description": "LangChain.js support for Google Vertex AI",
   "author": "LangChain",
   "license": "MIT",
@@ -26,6 +26,7 @@
     "@langchain/google-gauth": "workspace:*"
   },
   "devDependencies": {
+    "@langchain/core": "workspace:^",
     "@langchain/google-common": "workspace:*",
     "@langchain/standard-tests": "workspace:*",
     "@langchain/tsconfig": "workspace:*",

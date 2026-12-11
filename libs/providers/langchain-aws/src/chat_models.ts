@@ -748,7 +748,7 @@ export interface ChatBedrockConverseCallOptions
  */
 export class ChatBedrockConverse
   extends BaseChatModel<ChatBedrockConverseCallOptions, AIMessageChunk>
-  implements ChatBedrockConverseInput
+  implements Omit<ChatBedrockConverseInput, "profile">
 {
   // Used for tracing, replace with the same name as your class
   static lc_name() {

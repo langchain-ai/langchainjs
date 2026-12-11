@@ -350,7 +350,8 @@ export const convertCompletionsMessageToBaseMessage: Converter<
  * @param params.includeRawResponse - Optional flag to include the raw OpenAI response in the
  *   message chunk's additional_kwargs. Useful for debugging or accessing provider-specific data
  * @param params.defaultRole - Optional default role to use if the delta doesn't specify one.
- *   Typically used to maintain role consistency across chunks in a streaming response
+ *   Typically used to maintain role consistency across chunks in a streaming response.
+ *   If neither the delta nor `defaultRole` gives a role, "assistant" is used.
  *
  * @returns A BaseMessageChunk subclass appropriate for the message role:
  *   - HumanMessageChunk for "user" role
@@ -404,7 +405,10 @@ export const convertCompletionsDeltaToBaseMessageChunk: Converter<
   },
   BaseMessageChunk
 > = ({ delta, rawResponse, includeRawResponse, defaultRole }) => {
-  const role = delta.role ?? defaultRole;
+  // A Chat Completions stream only carries the assistant's reply. Some
+  // OpenAI-compatible servers (e.g. LiteLLM with include_usage) omit `role`
+  // or send `""`, so fall back to "assistant" rather than a generic chunk.
+  const role = delta.role || defaultRole || "assistant";
   const content = delta.content ?? "";
   let additional_kwargs: Record<string, unknown>;
   if (delta.function_call) {
