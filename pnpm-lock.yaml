@@ -2135,8 +2135,8 @@ importers:
   libs/providers/langchain-pinecone:
     dependencies:
       flat:
-        specifier: ^6.0.1
-        version: 6.0.1
+        specifier: ^5.0.2
+        version: 5.0.2
     devDependencies:
       '@faker-js/faker':
         specifier: ^10.6.0
@@ -2154,14 +2154,14 @@ importers:
         specifier: workspace:*
         version: link:../../../internal/tsconfig
       '@pinecone-database/pinecone':
-        specifier: ^9.1.0
-        version: 9.1.0
+        specifier: ^5.0.2
+        version: 5.1.2
       '@tsconfig/recommended':
         specifier: ^1.0.14
         version: 1.0.14
       '@types/flat':
-        specifier: ^6.0.1
-        version: 6.0.1
+        specifier: ^5.0.5
+        version: 5.0.5
       '@vitest/coverage-v8':
         specifier: ^5.1.2
         version: 5.1.2(vitest@5.1.2)
@@ -4528,6 +4528,10 @@ packages:
     resolution: {integrity: sha512-oeQJs1aa8Ghke8JIK9yuq/+KjMiaYeDZ38jx7MhkXncXlUKjqQ3wEm2X3qCKyjo+ZZofZj+WsEEiqkTtRuE2xQ==}
     engines: {node: ^20.9.0 || >=22.0.0, npm: '>=10.8.2'}
 
+  '@pinecone-database/pinecone@5.1.2':
+    resolution: {integrity: sha512-z7737KUA1hXwd508q1+o4bnRxj0NpMmzA2beyaFm7Y+EC2TYLT5ABuYsn/qhiwiEsYp8v1qS596eBhhvgNagig==}
+    engines: {node: '>=18.0.0'}
+
   '@pinecone-database/pinecone@9.1.0':
     resolution: {integrity: sha512-+lFTXKgvVc28w83WN7ipcxkxr+MxQaxLhN7ICr7/J+eZ/Uw3/lZ8wMpub3CgpC4gHCY+Gmli2n25JgGGDdnHoA==}
     engines: {node: '>=22.0.0'}
@@ -5801,9 +5805,8 @@ packages:
   '@types/express@5.0.6':
     resolution: {integrity: sha512-sKYVuV7Sv9fbPIt/442koC7+IIwK5olP1KWeD88e/idgoJqDm3JV/YUiPwkoKK92ylff2MGxSz1CSjsXelx0YA==}
 
-  '@types/flat@6.0.1':
-    resolution: {integrity: sha512-gbCQ9uq4joBt2StDLinB8u8kEo2RkVf1MqCGJYqVXrZwfBMy86i4RzW7hH6Hp5c1ymB1ZrA+SJx2NyQuGqtEqg==}
-    deprecated: This is a stub types definition. flat provides its own type definitions, so you do not need this installed.
+  '@types/flat@5.0.5':
+    resolution: {integrity: sha512-nPLljZQKSnac53KDUDzuzdRfGI0TDb5qPrb+SrQyN3MtdQrOnGsKniHN1iYZsJEBIVQve94Y6gNz22sgISZq+Q==}
 
   '@types/geojson@7946.0.16':
     resolution: {integrity: sha512-6C8nqWur3j98U6+lXDfTUWIfgvZU+EumvpHKcYjujKH7woYyLj2sUmff0tRhrqM7BohUw7Pz3ZB1jj2gW9Fvmg==}
@@ -7850,9 +7853,8 @@ packages:
     resolution: {integrity: sha512-f7ccFPK3SXFHpx15UIGyRJ/FJQctuKZ0zVuN3frBo4HnK3cay9VEW0R6yPYFHC0AgqhukPzKjq22t5DmAyqGyw==}
     engines: {node: '>=16'}
 
-  flat@6.0.1:
-    resolution: {integrity: sha512-/3FfIa8mbrg3xE7+wAhWeV+bd7L2Mof+xtZb5dRDKZ+wDvYJK4WDYeIOuOhre5Yv5aQObZrlbRmk3RTSiuQBtw==}
-    engines: {node: '>=18'}
+  flat@5.0.2:
+    resolution: {integrity: sha512-b6suED+5/3rTpUBdG1gupIl8MPFCAMA0QXwmljLhvCUKcUvdE4gWky9zpuGCcXHOsz4J9wPGNWq6OKpmIzz3hQ==}
     hasBin: true
 
   flatbuffers@25.9.23:
@@ -13915,6 +13917,8 @@ snapshots:
 
   '@phun-ky/typeof@2.0.3': {}
 
+  '@pinecone-database/pinecone@5.1.2': {}
+
   '@pinecone-database/pinecone@9.1.0': {}
 
   '@pkgr/core@0.3.6': {}
@@ -15016,9 +15020,7 @@ snapshots:
       '@types/express-serve-static-core': 5.1.1
       '@types/serve-static': 2.2.0
 
-  '@types/flat@6.0.1':
-    dependencies:
-      flat: 6.0.1
+  '@types/flat@5.0.5': {}
 
   '@types/geojson@7946.0.16': {}
 
@@ -17184,7 +17186,7 @@ snapshots:
       flatted: 3.4.4
       keyv: 4.5.4
 
-  flat@6.0.1: {}
+  flat@5.0.2: {}
 
   flatbuffers@25.9.23: {}
 
