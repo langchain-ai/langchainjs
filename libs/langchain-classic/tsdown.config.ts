@@ -1,7 +1,6 @@
 import {
   getBuildConfig,
   cjsCompatPlugin,
-  lcSecretsPlugin,
   importMapPlugin,
   importConstantsPlugin,
 } from "@langchain/build";
@@ -38,7 +37,6 @@ const optionalEntrypoints = [
 export default getBuildConfig({
   dts: { typecheck: false },
   external: ["langsmith", "eventemitter3"],
-  inlineOnly: false,
   entry: [
     "./src/index.ts",
     "./src/load/index.ts",
@@ -139,7 +137,6 @@ export default getBuildConfig({
     cjsCompatPlugin({
       files: ["dist/", "CHANGELOG.md", "README.md", "LICENSE"],
     }),
-    lcSecretsPlugin(),
     importMapPlugin({
       importsOptionalDependencies: optionalEntrypoints,
       omitFromImportMap: ["hub/index", "hub/node", "load/index"],
