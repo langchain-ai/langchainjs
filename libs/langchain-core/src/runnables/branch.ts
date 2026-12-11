@@ -149,6 +149,10 @@ export class RunnableBranch<RunInput = any, RunOutput = any> extends Runnable<
     runManager?: CallbackManagerForChainRun
   ): Promise<RunOutput> {
     let result;
+    // Which branch ran is not the same as what it returned: a branch that answers `0`,
+    // `""`, `false` or `null` did run, and falling through to the default on that value
+    // replaced its answer with the fallback.
+    let matched = false;
     for (let i = 0; i < this.branches.length; i += 1) {
       const [condition, branchRunnable] = this.branches[i];
       const conditionValue = await condition.invoke(
@@ -164,10 +168,11 @@ export class RunnableBranch<RunInput = any, RunOutput = any> extends Runnable<
             callbacks: runManager?.getChild(`branch:${i + 1}`),
           })
         );
+        matched = true;
         break;
       }
     }
-    if (!result) {
+    if (!matched) {
       result = await this.default.invoke(
         input,
         patchConfig(config, {
