@@ -1,5 +1,11 @@
 # @langchain/google
 
+## 0.2.21
+
+### Patch Changes
+
+- [#12487](https://github.com/langchain-ai/langchainjs/pull/12487) [`3c80026`](https://github.com/langchain-ai/langchainjs/commit/3c800266a21f9ca9f3fd2bf90c16116faaec1ed0) Thanks [@markmcd](https://github.com/markmcd)! - fix(google,google-genai): send client telemetry headers on Gemini & Decisions API requests
+
 ## 0.2.20
 
 ### Patch Changes
