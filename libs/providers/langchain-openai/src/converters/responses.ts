@@ -1342,6 +1342,69 @@ export const convertStandardContentMessageToResponsesInput: Converter<
       };
     };
 
+    // Built-in (server) tool calls are replayed as their native items, never
+    // as `function_call`s to a function tool that doesn't exist. Prefer the
+    // raw item from `response_metadata.output`, which is lossless; otherwise
+    // rebuild it from the call and its result blocks (like Python's
+    // `_consolidate_calls`).
+    const rawOutputItems = new Map<string, Record<string, unknown>>();
+    const rawOutput = (
+      message.response_metadata as { output?: unknown } | undefined
+    )?.output;
+    if (isResponsesMessage && Array.isArray(rawOutput)) {
+      for (const item of rawOutput) {
+        if (typeof item?.id === "string") rawOutputItems.set(item.id, item);
+      }
+    }
+    const serverToolResults = new Map<
+      string,
+      ContentBlock.Tools.ServerToolCallResult[]
+    >();
+    const replayedServerToolCallIds = new Set<string>();
+
+    const convertBuiltInToolCall = (
+      block: ContentBlock.Tools.ServerToolCall
+    ): Record<string, unknown> | undefined => {
+      const id = block.id ?? "";
+      const raw = rawOutputItems.get(id);
+      if (raw && raw.type !== "function_call") return raw;
+      const results = serverToolResults.get(id) ?? [];
+      const result = results[0];
+      const args = (block.args ?? {}) as Record<string, unknown>;
+      const status = result?.status === "error" ? "failed" : "completed";
+      if (block.name === "web_search") {
+        // OpenAI rejects `sources` on replayed web_search_call actions.
+        const { sources: _sources, ...action } = (result?.output?.action ?? {
+          type: "search",
+          ...args,
+        }) as Record<string, unknown>;
+        return {
+          type: "web_search_call",
+          id,
+          status,
+          action,
+        };
+      }
+      if (block.name === "file_search") {
+        return {
+          type: "file_search_call",
+          id,
+          status,
+          queries: Array.isArray(args.queries) ? args.queries : [],
+          results: result?.output?.results ?? null,
+        };
+      }
+      if (block.name === "tool_search") {
+        return {
+          type: "tool_search_call",
+          id,
+          arguments: args,
+          ...(block.extras as Record<string, unknown> | undefined),
+        };
+      }
+      return undefined;
+    };
+
     // Hoisted items are emitted ahead of the message rather than at their
     // position within it, matching the non-v1 branch, so a message produces the
     // same input however its content was written. Assistant content is replayed
@@ -1354,6 +1417,14 @@ export const convertStandardContentMessageToResponsesInput: Converter<
         yield hoisted;
       } else {
         contentBlocks.push(block);
+      }
+    }
+
+    for (const block of contentBlocks) {
+      if (block.type === "server_tool_call_result" && block.toolCallId) {
+        const results = serverToolResults.get(block.toolCallId) ?? [];
+        results.push(block);
+        serverToolResults.set(block.toolCallId, results);
       }
     }
 
@@ -1420,7 +1491,13 @@ export const convertStandardContentMessageToResponsesInput: Converter<
           serverFunctionCallIdsWithBlocks.add(id);
           pendingServerFunctionChunks.delete(id);
         }
-        yield convertFunctionCall(block);
+        const builtIn = convertBuiltInToolCall(block);
+        if (builtIn) {
+          replayedServerToolCallIds.add(id);
+          yield builtIn as unknown as ResponsesInputItem;
+        } else {
+          yield convertFunctionCall(block);
+        }
       } else if (block.type === "server_tool_call_chunk") {
         if (block.id) {
           const existing = pendingServerFunctionChunks.get(block.id) ?? {
@@ -1432,8 +1509,21 @@ export const convertStandardContentMessageToResponsesInput: Converter<
           pendingServerFunctionChunks.set(block.id, existing);
         }
       } else if (block.type === "server_tool_call_result") {
-        yield* flushMessage();
-        yield convertFunctionCallOutput(block);
+        const extras = (block.extras ?? {}) as Record<string, unknown>;
+        if (extras.name === "tool_search") {
+          yield* flushMessage();
+          const { name: _name, ...rest } = extras;
+          yield (rawOutputItems.get(block.toolCallId) ?? {
+            type: "tool_search_output",
+            id: block.toolCallId,
+            status: block.status === "error" ? "failed" : "completed",
+            tools: block.output?.tools ?? [],
+            ...rest,
+          }) as unknown as ResponsesInputItem;
+        } else if (!replayedServerToolCallIds.has(block.toolCallId)) {
+          yield* flushMessage();
+          yield convertFunctionCallOutput(block);
+        }
       } else if (block.type === "audio") {
         // no-op
       } else if (block.type === "file") {
@@ -1530,7 +1620,14 @@ export const convertMessagesToResponsesInput: Converter<
         | Record<string, unknown>
         | undefined;
       if (responseMetadata?.output_version === "v1") {
-        return convertStandardContentMessageToResponsesInput(lcMsg);
+        const items = convertStandardContentMessageToResponsesInput(lcMsg);
+        // Same rule as the legacy branch below: with ZDR, reasoning items
+        // aren't stored, so only replay ones that carry encrypted_content.
+        return zdrEnabled
+          ? items.filter(
+              (item) => item.type !== "reasoning" || !!item.encrypted_content
+            )
+          : items;
       }
       assertAdditionalToolsPlacement(lcMsg, "responses");
 
