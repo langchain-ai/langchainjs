@@ -1,6 +1,10 @@
 import { getEnvironmentVariable } from "@langchain/core/utils/env";
 import { ChatGoogleParams } from "./index.js";
-import { applyGeminiGatewayParams, BaseChatGoogle } from "./base.js";
+import {
+  applyGeminiGatewayParams,
+  BaseChatGoogle,
+  isGoogleApiEndpoint,
+} from "./base.js";
 import { getGoogleChatModelParams } from "../converters/shared/params.js";
 import { getRequiredAuthScopes } from "../utils/connection.js";
 import {
@@ -19,6 +23,7 @@ class ChatGoogleNode extends BaseChatGoogle {
     paramsArg?: Omit<ChatGoogleNodeParams, "model">
   ) {
     let params = getGoogleChatModelParams(modelOrParams, paramsArg);
+    const callerEndpoint = params.endpoint;
     params = applyGeminiGatewayParams(params);
     params.apiKey = params.apiKey ?? getEnvironmentVariable("GOOGLE_API_KEY");
     const requiredScopes: string[] = getRequiredAuthScopes(params);
@@ -35,6 +40,8 @@ class ChatGoogleNode extends BaseChatGoogle {
     }
     const apiClient = params?.apiClient ?? new NodeApiClient(params);
     super({ ...params, apiClient });
+    // The gateway rewrites `endpoint`, so judge the caller's own value.
+    this.googleApiDefault = isGoogleApiEndpoint(callerEndpoint);
   }
 }
 

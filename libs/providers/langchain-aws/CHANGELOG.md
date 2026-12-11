@@ -1,5 +1,13 @@
 # @langchain/aws
 
+## 1.5.4
+
+### Patch Changes
+
+- [#12507](https://github.com/langchain-ai/langchainjs/pull/12507) [`023ea4f`](https://github.com/langchain-ai/langchainjs/commit/023ea4f79a1be380d38da8dce5a2b121d2a27f94) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - fix(aws): skip the message cachePoint when the last block is a document, image, video or audio block
+
+  `ChatBedrockConverse` no longer appends a `cachePoint` to the last message when that message ends in a media block, which Bedrock rejects with `ValidationException: ... type: Field required`. The system and tools cache points are still added.
+
 ## 1.5.3
 
 ### Patch Changes

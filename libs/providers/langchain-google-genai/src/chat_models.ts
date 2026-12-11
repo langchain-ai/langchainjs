@@ -80,6 +80,33 @@ export type BaseMessageExamplePair = {
   output: BaseMessage;
 };
 
+const GOOGLE_GENAI_CLIENT_HEADER = `langchainjs-google-genai/${__PKG_VERSION__}`;
+
+const DEFAULT_CLIENT_HEADERS: Record<string, string> = {
+  "User-Agent": GOOGLE_GENAI_CLIENT_HEADER,
+};
+
+function mergeClientHeaders(
+  ...headerSets: Array<HeadersInit | undefined>
+): Record<string, string> {
+  const merged: Record<string, string> = { ...DEFAULT_CLIENT_HEADERS };
+  for (const headerSet of headerSets) {
+    if (!headerSet) continue;
+    if (headerSet instanceof Headers) {
+      headerSet.forEach((value, key) => {
+        merged[key] = value;
+      });
+    } else if (Array.isArray(headerSet)) {
+      for (const [key, value] of headerSet) {
+        merged[key] = value;
+      }
+    } else {
+      Object.assign(merged, headerSet);
+    }
+  }
+  return merged;
+}
+
 export interface GoogleGenerativeAIChatCallOptions extends BaseChatModelCallOptions {
   tools?: GoogleGenerativeAIToolType[];
   /**
@@ -638,6 +665,8 @@ export class ChatGoogleGenerativeAI
 
   baseUrl?: string;
 
+  customHeaders?: Record<string, string>;
+
   streaming = false;
 
   json?: boolean;
@@ -746,6 +775,8 @@ export class ChatGoogleGenerativeAI
       fields.thinkingConfig ?? this.thinkingConfig
     );
 
+    this.customHeaders = fields.customHeaders;
+
     this.client = new GenerativeAI(this.apiKey).getGenerativeModel(
       {
         model: this.model,
@@ -765,7 +796,8 @@ export class ChatGoogleGenerativeAI
       {
         apiVersion: fields.apiVersion,
         baseUrl: this.baseUrl,
-        customHeaders: fields.customHeaders,
+        apiClient: GOOGLE_GENAI_CLIENT_HEADER,
+        customHeaders: mergeClientHeaders(this.customHeaders),
       }
     );
     this.streamUsage = fields.streamUsage ?? this.streamUsage;
@@ -784,6 +816,13 @@ export class ChatGoogleGenerativeAI
     const resolvedRequestOptions: RequestOptions = {
       baseUrl: this.baseUrl,
       ...requestOptions,
+      apiClient: requestOptions?.apiClient
+        ? `${GOOGLE_GENAI_CLIENT_HEADER} ${requestOptions.apiClient}`
+        : GOOGLE_GENAI_CLIENT_HEADER,
+      customHeaders: mergeClientHeaders(
+        this.customHeaders,
+        requestOptions?.customHeaders
+      ),
     };
     this.client = new GenerativeAI(
       this.apiKey
