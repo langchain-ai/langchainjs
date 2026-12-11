@@ -137,7 +137,9 @@ export const parseMustache = (template: string) => {
 export const interpolateFString = (template: string, values: InputValues) => {
   return parseFString(template).reduce((res, node) => {
     if (node.type === "variable") {
-      if (node.name in values) {
+      // `in` walks the prototype chain, so "{constructor}" would be treated as
+      // a provided variable and stringified to "undefined".
+      if (Object.hasOwn(values, node.name)) {
         const stringValue =
           typeof values[node.name] === "string"
             ? values[node.name]
