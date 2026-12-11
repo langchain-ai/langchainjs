@@ -5782,6 +5782,9 @@
             "$ref": "#/components/schemas/UrlContextResultStep"
           },
           {
+            "$ref": "#/components/schemas/SystemInputStep"
+          },
+          {
             "$ref": "#/components/schemas/UserInputStep"
           }
         ],
@@ -5993,6 +5996,56 @@
         "required": [
           "event_type",
           "index"
+        ],
+        "type": "object",
+        "x-speakeasy-model-namespace": "interactions"
+      },
+      "SystemInputStep": {
+        "description": "A step representing mid-conversation developer instructions.",
+        "examples": [
+          {
+            "system_input": {
+              "summary": "SystemInputStep",
+              "value": {
+                "content": [
+                  {
+                    "text": "Respond in French.",
+                    "type": "text"
+                  }
+                ],
+                "type": "system_input"
+              }
+            }
+          }
+        ],
+        "properties": {
+          "added_tools": {
+            "description": "Optional. Tools dynamically added at this point in the conversation.",
+            "items": {
+              "$ref": "#/components/schemas/Tool"
+            },
+            "type": "array"
+          },
+          "content": {
+            "description": "The content of the system input step.",
+            "items": {
+              "$ref": "#/components/schemas/Content"
+            },
+            "type": "array"
+          },
+          "removed_tools": {
+            "description": "Optional. Tools dynamically removed at this point in the conversation.",
+            "items": {
+              "$ref": "#/components/schemas/Tool"
+            },
+            "type": "array"
+          },
+          "type": {
+            "const": "system_input"
+          }
+        },
+        "required": [
+          "type"
         ],
         "type": "object",
         "x-speakeasy-model-namespace": "interactions"

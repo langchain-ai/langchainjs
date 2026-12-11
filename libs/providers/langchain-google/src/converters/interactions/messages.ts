@@ -2,6 +2,7 @@ import {
   AIMessage,
   BaseMessage,
   ContentBlock,
+  HumanMessage,
   SystemMessage,
   ToolMessage,
   UsageMetadata,
@@ -298,10 +299,11 @@ export function convertInteractionsContentToGeminiPart(
  */
 export function convertMessagesToInteractionsInput(
   messages: BaseMessage[],
-  defaultMediaResolution?: Gemini.Interactions.MediaResolution
+  defaultMediaResolution?: Gemini.Interactions.MediaResolution,
+  systemInput?: { continuation: boolean }
 ): Gemini.Interactions.Step[] {
   const steps: Gemini.Interactions.Step[] = [];
-  let isLeadingSystemMessages = true;
+  let isLeadingSystemMessages = !systemInput?.continuation;
 
   for (let i = 0; i < messages.length; i++) {
     const message = messages[i];
@@ -311,6 +313,30 @@ export function convertMessagesToInteractionsInput(
       continue;
     }
     isLeadingSystemMessages = false;
+
+    if (systemInput && SystemMessage.isInstance(message)) {
+      const start = i;
+      while (
+        i + 1 < messages.length &&
+        SystemMessage.isInstance(messages[i + 1])
+      ) {
+        i++;
+      }
+      const text = convertMessagesToInteractionsSystemInstruction(
+        messages.slice(start, i + 1)
+      );
+      if (!text) continue;
+      if (
+        i + 1 >= messages.length ||
+        !HumanMessage.isInstance(messages[i + 1])
+      ) {
+        throw new Error(
+          "Gemini Interactions requires a user message immediately after a mid-conversation system instruction."
+        );
+      }
+      steps.push({ type: "system_input", content: [{ type: "text", text }] });
+      continue;
+    }
 
     if (AIMessage.isInstance(message)) {
       const parts = convertSingleMessageToGeminiParts(message);
