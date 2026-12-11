@@ -1,6 +1,6 @@
 {
   "name": "@langchain/google-gauth",
-  "version": "2.3.8",
+  "version": "2.3.9",
   "description": "Google auth based authentication support for Google services",
   "author": "LangChain",
   "license": "MIT",
@@ -30,6 +30,7 @@
     "google-auth-library": "^11.3.4"
   },
   "devDependencies": {
+    "@langchain/core": "workspace:^",
     "@langchain/tsconfig": "workspace:*",
     "@tsconfig/recommended": "^1.0.14",
     "dotenv": "^18.0.9",
