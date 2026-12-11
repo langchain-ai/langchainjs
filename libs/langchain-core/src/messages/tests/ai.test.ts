@@ -2,6 +2,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AIMessage, AIMessageChunk } from "../ai.js";
 import { ToolCallChunk } from "../tool.js";
 import * as json from "../../utils/json.js";
+import { load } from "../../load/index.js";
+import {
+  coerceMessageLikeToMessage,
+  mapStoredMessagesToChatMessages,
+} from "../utils.js";
 
 describe("AIMessage", () => {
   it("can be constructed with tool calls", () => {
@@ -143,6 +148,30 @@ describe("AIMessage", () => {
         },
       },
     ]);
+  });
+
+  it("serializes v1 content once when output version is v1", async () => {
+    const message = new AIMessage({
+      content: [{ type: "text", text: "hello" }],
+      response_metadata: { output_version: "v1" },
+    });
+
+    const serialized = message.toJSON();
+    if (serialized.type !== "constructor") throw new Error("not serialized");
+    expect(serialized.kwargs.content).toEqual([
+      { type: "text", text: "hello" },
+    ]);
+    expect(serialized.kwargs).not.toHaveProperty("content_blocks");
+
+    const loaded = await load<AIMessage>(JSON.stringify(serialized));
+    expect(loaded.content).toEqual(message.content);
+    expect(loaded.contentBlocks).toEqual(message.contentBlocks);
+    expect(
+      mapStoredMessagesToChatMessages([message.toDict()])[0].content
+    ).toEqual(message.content);
+    expect(
+      coerceMessageLikeToMessage({ type: "ai", ...serialized.kwargs }).content
+    ).toEqual(message.content);
   });
 
   describe(".contentBlocks", () => {
