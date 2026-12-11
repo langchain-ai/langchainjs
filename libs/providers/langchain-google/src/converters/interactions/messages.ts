@@ -307,13 +307,15 @@ export function convertMessagesToInteractionsInput(
   for (let i = 0; i < messages.length; i++) {
     const message = messages[i];
 
-    // Leading SystemMessages are handled via `system_instruction`
+    // On a fresh interaction, leading system messages supply the top-level instruction.
     if (isLeadingSystemMessages && SystemMessage.isInstance(message)) {
       continue;
     }
     isLeadingSystemMessages = false;
 
     if (systemInput && SystemMessage.isInstance(message)) {
+      // Gemini accepts one system_input immediately before the user input for a turn.
+      // Consume consecutive system messages together to keep every instruction in order.
       const start = i;
       while (
         i + 1 < messages.length &&
@@ -604,7 +606,7 @@ export function convertMessagesToInteractionsInput(
         result,
       });
     } else {
-      // HumanMessage, mid-conversation SystemMessage, or generic BaseMessage -> UserInputStep
+      // Models without system_input support also send mid-conversation system messages as user input.
       const parts = convertSingleMessageToGeminiParts(message);
       const contents: Gemini.Interactions.Content[] = [];
       for (const part of parts) {
