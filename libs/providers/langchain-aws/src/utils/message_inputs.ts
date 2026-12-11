@@ -599,7 +599,10 @@ function convertAIMessageToConverseMessage(msg: AIMessage): Bedrock.Message {
     content: [],
   };
 
-  if (typeof msg.content === "string" && msg.content !== "") {
+  // Whitespace-only text is skipped like an empty string: Bedrock rejects text
+  // blocks that hold nothing but whitespace, and a streamed turn can aggregate
+  // the "\n\n" delta that precedes a toolUse into string content.
+  if (typeof msg.content === "string" && msg.content.trim() !== "") {
     assistantMsg.content?.push({
       text: msg.content,
     });
