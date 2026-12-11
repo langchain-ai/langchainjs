@@ -906,3 +906,28 @@ describe("AIMessageChunk", () => {
     ]);
   });
 });
+
+describe("AIMessageChunk content blocks with output_version v1", () => {
+  it("should coerce string content to a text block like AIMessage does", () => {
+    const fields = {
+      content: "Hello",
+      response_metadata: { output_version: "v1" },
+    };
+    const chunk = new AIMessageChunk(fields);
+
+    expect(chunk.contentBlocks).toEqual([{ type: "text", text: "Hello" }]);
+    expect(chunk.text).toBe("Hello");
+    expect(chunk.contentBlocks).toEqual(new AIMessage(fields).contentBlocks);
+  });
+
+  it("should keep an array content untouched", () => {
+    const fields = {
+      content: [{ type: "text", text: "Hello" }],
+      response_metadata: { output_version: "v1" },
+    };
+    const chunk = new AIMessageChunk(fields);
+
+    expect(chunk.contentBlocks).toEqual([{ type: "text", text: "Hello" }]);
+    expect(chunk.text).toBe("Hello");
+  });
+});
