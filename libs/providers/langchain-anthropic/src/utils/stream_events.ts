@@ -43,6 +43,35 @@ export async function* convertAnthropicStream(
   let stopReason: string | null = null;
   let stopDetails: unknown;
   let nextIndex = 0;
+  let finished = false;
+
+  // Native stream messages skip the block translator, so the refusal block
+  // that `invoke` gets from stop_details has to be emitted here.
+  function* finishMessage(): Generator<ChatModelStreamEvent> {
+    finished = true;
+    if (stopReason === "refusal") {
+      const content = refusalFromStopDetails(stopDetails);
+      yield {
+        event: "content-block-start" as const,
+        index: nextIndex,
+        content,
+      };
+      yield {
+        event: "content-block-finish" as const,
+        index: nextIndex,
+        content,
+      };
+    }
+    yield {
+      event: "message-finish" as const,
+      ...mapStopReason(stopReason),
+      ...(usageSnapshot ? { usage: usageSnapshot } : {}),
+      responseMetadata: {
+        ...responseMetadata,
+        model_provider: "anthropic",
+      },
+    };
+  }
 
   for await (const data of source) {
     switch (data.type) {
@@ -103,30 +132,7 @@ export async function* convertAnthropicStream(
       }
 
       case "message_stop": {
-        // Native stream messages skip the block translator, so the refusal
-        // block that `invoke` gets from stop_details has to be emitted here.
-        if (stopReason === "refusal") {
-          const content = refusalFromStopDetails(stopDetails);
-          yield {
-            event: "content-block-start" as const,
-            index: nextIndex,
-            content,
-          };
-          yield {
-            event: "content-block-finish" as const,
-            index: nextIndex,
-            content,
-          };
-        }
-        yield {
-          event: "message-finish" as const,
-          ...mapStopReason(stopReason),
-          ...(usageSnapshot ? { usage: usageSnapshot } : {}),
-          responseMetadata: {
-            ...responseMetadata,
-            model_provider: "anthropic",
-          },
-        };
+        yield* finishMessage();
         break;
       }
 
@@ -191,6 +197,12 @@ export async function* convertAnthropicStream(
         break;
       }
     }
+  }
+
+  // `message_delta` carries the stop reason, so a stream that loses only the
+  // closing `message_stop` after it still finished.
+  if (!finished && stopReason !== null) {
+    yield* finishMessage();
   }
 }
 

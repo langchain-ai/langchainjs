@@ -1,5 +1,26 @@
 # @langchain/classic
 
+## 1.0.66
+
+### Patch Changes
+
+- Updated dependencies [[`50e9468`](https://github.com/langchain-ai/langchainjs/commit/50e9468a68b46e0f0f88a36db8c9f399d3a13845), [`38ee96f`](https://github.com/langchain-ai/langchainjs/commit/38ee96fcab1dc1931169f445944291cf80aaf66a), [`53fbc61`](https://github.com/langchain-ai/langchainjs/commit/53fbc61e8c0fc20e459d028c8fa0b3de7e4a07b8)]:
+  - @langchain/openai@1.8.8
+
+## 1.0.65
+
+### Patch Changes
+
+- [#12486](https://github.com/langchain-ai/langchainjs/pull/12486) [`ce940e2`](https://github.com/langchain-ai/langchainjs/commit/ce940e2363022945d8391d467d9f55446bafa366) Thanks [@jkennedyvz](https://github.com/jkennedyvz)! - Use the SQLite-specific prompt for SQL chains backed by TypeORM's `better-sqlite3` driver.
+
+## 1.0.64
+
+### Patch Changes
+
+- [#12443](https://github.com/langchain-ai/langchainjs/pull/12443) [`b55a6bc`](https://github.com/langchain-ai/langchainjs/commit/b55a6bc2d8bb600c978a2adac140a3a70553346c) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - fix(core,langchain,classic): `load()` no longer builds classes from optional entrypoints (such as `chat_models/universal`) unless they are passed in `optionalImportsMap`
+- Updated dependencies [[`8dc483d`](https://github.com/langchain-ai/langchainjs/commit/8dc483d2769eadbfed855232e844d959649b9fae), [`2a61272`](https://github.com/langchain-ai/langchainjs/commit/2a61272004476b21dfb7e087db58dc60b6b7db6c)]:
+  - @langchain/openai@1.8.7
+
 ## 1.0.63
 
 ### Patch Changes

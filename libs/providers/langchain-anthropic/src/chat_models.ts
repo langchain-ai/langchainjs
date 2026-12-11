@@ -68,6 +68,8 @@ import {
 } from "./types.js";
 import { wrapAnthropicClientError } from "./utils/errors.js";
 import PROFILES from "./profiles.js";
+
+const ANTHROPIC_API_URL = "https://api.anthropic.com";
 import { AnthropicBeta } from "@anthropic-ai/sdk/resources";
 import {
   isSerializableSchema,
@@ -1081,6 +1083,13 @@ export class ChatAnthropicMessages<
   // Used for streaming requests
   protected streamingClient: Anthropic;
 
+  /**
+   * Whether requests go to Anthropic's own API, directly or through the
+   * LangSmith gateway, with the default client.
+   * @internal
+   */
+  protected anthropicApiDefault = false;
+
   streamUsage = true;
 
   betas?: AnthropicBeta[];
@@ -1108,13 +1117,22 @@ export class ChatAnthropicMessages<
     super(fields ?? {});
     this._addVersion("@langchain/anthropic", __PKG_VERSION__);
 
+    const customBaseURL =
+      fields.anthropicApiUrl ??
+      fields.clientOptions?.baseURL ??
+      (getEnvironmentVariable("ANTHROPIC_API_URL") ||
+        getEnvironmentVariable("ANTHROPIC_BASE_URL") ||
+        undefined);
+    // Without a custom base URL, requests go to Anthropic or, when enabled, to
+    // the LangSmith gateway, which proxies to Anthropic. A custom client may
+    // send them anywhere, such as Bedrock or Vertex.
+    this.anthropicApiDefault =
+      fields.createClient === undefined &&
+      (customBaseURL === undefined ||
+        customBaseURL === ANTHROPIC_API_URL ||
+        customBaseURL === `${ANTHROPIC_API_URL}/`);
     const gatewayConfig = resolveLangSmithGatewayConfig({
-      baseURL:
-        fields.anthropicApiUrl ??
-        fields.clientOptions?.baseURL ??
-        (getEnvironmentVariable("ANTHROPIC_API_URL") ||
-          getEnvironmentVariable("ANTHROPIC_BASE_URL") ||
-          undefined),
+      baseURL: customBaseURL,
       providerPath: "anthropic",
     });
     this.anthropicApiKey =
@@ -1447,6 +1465,22 @@ export class ChatAnthropicMessages<
     };
   }
 
+  /**
+   * Require a finish signal by default only on Anthropic's own API.
+   *
+   * The Claude API always ends a complete stream with a `message_delta` event
+   * that carries a `stop_reason`. Servers behind a custom base URL or client,
+   * or a subclass that sends requests its own way, may not.
+   */
+  protected override _requiresFinishSignal(): boolean {
+    return (
+      this.requireFinishSignal ??
+      (this.anthropicApiDefault &&
+        this.createStreamWithRetry ===
+          ChatAnthropicMessages.prototype.createStreamWithRetry)
+    );
+  }
+
   async *_streamResponseChunks(
     messages: BaseMessage[],
     options: this["ParsedCallOptions"],
@@ -1622,6 +1656,11 @@ export class ChatAnthropicMessages<
           finalChunk = finalChunk.concat(chunk);
         }
       }
+      // This path aggregates the stream itself, so run the checks that the
+      // base class runs on its own streaming paths. `_streamResponseChunks`
+      // returns quietly on abort, so report that as an abort first.
+      options.signal?.throwIfAborted();
+      this._throwIfStreamIncomplete(finalChunk);
       if (finalChunk === undefined) {
         throw new Error("No chunks returned from Anthropic API.");
       }

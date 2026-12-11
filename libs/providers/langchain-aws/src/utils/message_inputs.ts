@@ -123,8 +123,18 @@ export function applyCachePointsToConversePayload(fields: {
           block !== null &&
           ("toolResult" in block || "toolUse" in block)
       );
+    // Bedrock rejects a cachePoint that directly follows a media block.
+    const tailBlock = lastContent[lastContent.length - 1];
+    const hasMediaTail =
+      typeof tailBlock === "object" &&
+      tailBlock !== null &&
+      ("document" in tailBlock ||
+        "image" in tailBlock ||
+        "video" in tailBlock ||
+        "audio" in tailBlock);
     if (
       !hasNovaToolBlock &&
+      !hasMediaTail &&
       !lastContent.some((block) => isConverseCachePoint(block))
     ) {
       lastContent.push(cacheBlock);

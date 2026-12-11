@@ -43,7 +43,8 @@ export interface OpenAICompletionsUsage {
 export interface OpenAICompletionsToolCallDelta {
   index?: number;
   id?: string;
-  type?: "function";
+  /** Accepts custom deltas without interpreting their payloads. */
+  type?: "function" | "custom";
   function?: {
     name?: string;
     arguments?: string;
@@ -54,7 +55,7 @@ export interface OpenAICompletionsDelta {
   role?: string;
   content?: string | null;
   reasoning_content?: string;
-  reasoning?: string;
+  reasoning?: string | null;
   refusal?: string | null;
   tool_calls?: OpenAICompletionsToolCallDelta[];
   function_call?: unknown;
@@ -83,7 +84,7 @@ export interface OpenAICompletionsStreamChunk {
       prompt_tokens?: number;
       completion_tokens?: number;
       total_tokens?: number;
-    };
+    } | null;
   };
   choices?: OpenAICompletionsStreamChoice[];
 }
