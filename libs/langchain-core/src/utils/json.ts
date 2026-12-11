@@ -9,12 +9,9 @@ export function parseJsonMarkdown(s: string, parser = parsePartialJson) {
 
   let contentAfterFence = s.substring(firstFenceIndex + 3);
 
-  if (contentAfterFence.startsWith("json\n")) {
-    contentAfterFence = contentAfterFence.substring(5);
-  } else if (contentAfterFence.startsWith("json")) {
-    contentAfterFence = contentAfterFence.substring(4);
-  } else if (contentAfterFence.startsWith("\n")) {
-    contentAfterFence = contentAfterFence.substring(1);
+  const langMatch = contentAfterFence.match(/^(?:json)?[ \t]*\r?\n?/i);
+  if (langMatch && langMatch[0].length > 0) {
+    contentAfterFence = contentAfterFence.substring(langMatch[0].length);
   }
 
   const closingFenceIndex = contentAfterFence.indexOf("```");
