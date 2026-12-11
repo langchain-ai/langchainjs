@@ -179,7 +179,7 @@ export const iife = <T>(fn: () => T) => fn();
 
 function _coerceToolCall(
   toolCall: ToolCall | Record<string, unknown>
-): ToolCall {
+): ToolCall | InvalidToolCall {
   if (_isToolCall(toolCall)) {
     return toolCall;
   } else if (
@@ -192,17 +192,33 @@ function _coerceToolCall(
     "name" in toolCall.function &&
     typeof toolCall.function.name === "string"
   ) {
-    // Handle OpenAI tool call format
-    return {
-      id: toolCall.id,
-      args: JSON.parse(toolCall.function.arguments),
-      name: toolCall.function.name,
-      type: "tool_call",
-    };
+    // Handle OpenAI tool call format. Malformed arguments are reported the same
+    // way defaultToolCallParser reports them instead of failing the whole batch.
+    try {
+      return {
+        id: toolCall.id,
+        args: JSON.parse(toolCall.function.arguments),
+        name: toolCall.function.name,
+        type: "tool_call",
+      };
+    } catch {
+      return {
+        id: toolCall.id,
+        name: toolCall.function.name,
+        args: toolCall.function.arguments,
+        error: "Malformed args.",
+      };
+    }
   } else {
     // TODO: Throw an error?
     return toolCall as unknown as ToolCall;
   }
+}
+
+function _isInvalidToolCall(
+  value: ToolCall | InvalidToolCall
+): value is InvalidToolCall {
+  return "error" in value;
 }
 
 function isSerializedConstructor(x: unknown): x is SerializedConstructor {
@@ -261,8 +277,12 @@ function _constructMessageFromParams(
     if (!Array.isArray(rawToolCalls)) {
       return new AIMessage(rest);
     }
-    const tool_calls = rawToolCalls.map(_coerceToolCall);
-    return new AIMessage({ ...other, tool_calls });
+    const coerced = rawToolCalls.map(_coerceToolCall);
+    return new AIMessage({
+      ...other,
+      tool_calls: coerced.filter((call) => !_isInvalidToolCall(call)) as ToolCall[],
+      invalid_tool_calls: coerced.filter(_isInvalidToolCall),
+    });
   } else if (type === "system") {
     return new SystemMessage(rest);
   } else if (type === "developer") {

@@ -12,6 +12,7 @@ import {
   trimMessages,
 } from "../transformers.js";
 import {
+  coerceMessageLikeToMessage,
   getBufferString,
   mapChatMessagesToStoredMessages,
   mapStoredMessagesToChatMessages,
@@ -839,4 +840,31 @@ describe("chat message conversions", () => {
 
     expect(convertedBackMessages).toEqual(originalMessages);
   });
+});
+
+test("coerceMessageLikeToMessage records a malformed tool call instead of throwing", () => {
+  const message = coerceMessageLikeToMessage({
+    role: "assistant",
+    content: "",
+    tool_calls: [
+      {
+        id: "ok",
+        type: "function",
+        function: { name: "a", arguments: '{"x":1}' },
+      },
+      {
+        id: "bad",
+        type: "function",
+        function: { name: "b", arguments: "{oops" },
+      },
+    ],
+  } as never);
+
+  const aiMessage = message as AIMessage;
+  expect(aiMessage.tool_calls).toEqual([
+    { id: "ok", name: "a", args: { x: 1 }, type: "tool_call" },
+  ]);
+  expect(aiMessage.invalid_tool_calls).toEqual([
+    { id: "bad", name: "b", args: "{oops", error: "Malformed args." },
+  ]);
 });
