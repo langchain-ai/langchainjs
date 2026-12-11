@@ -286,7 +286,7 @@ export namespace Interactions {
   export type ServiceTier = "flex" | "standard" | "priority" | (string & {});
 
   /** A step in the interaction. */
-  export type Step = CodeExecutionCallStep | CodeExecutionResultStep | FileSearchCallStep | FileSearchResultStep | FunctionCallStep | FunctionResultStep | GoogleMapsCallStep | GoogleMapsResultStep | GoogleSearchCallStep | GoogleSearchResultStep | McpServerToolCallStep | McpServerToolResultStep | ModelOutputStep | ProcessingCallStep | ProcessingResultStep | ThoughtStep | UrlContextCallStep | UrlContextResultStep | UserInputStep;
+  export type Step = CodeExecutionCallStep | CodeExecutionResultStep | FileSearchCallStep | FileSearchResultStep | FunctionCallStep | FunctionResultStep | GoogleMapsCallStep | GoogleMapsResultStep | GoogleSearchCallStep | GoogleSearchResultStep | McpServerToolCallStep | McpServerToolResultStep | ModelOutputStep | ProcessingCallStep | ProcessingResultStep | ThoughtStep | UrlContextCallStep | UrlContextResultStep | SystemInputStep | UserInputStep;
 
   /** Statistics on the interaction request's token usage. */
   export interface Usage {
@@ -1190,6 +1190,23 @@ export namespace Interactions {
 
     /** A signature hash for backend validation. */
     signature?: string;
+    type: unknown;
+  }
+
+  /** A step representing mid-conversation developer instructions. */
+  export interface SystemInputStep {
+    /**
+     * Optional. Tools dynamically added at this point in the conversation.
+     */
+    added_tools?: Array<Interactions.Tools.Tool>;
+
+    /** The content of the system input step. */
+    content?: Array<Content>;
+
+    /**
+     * Optional. Tools dynamically removed at this point in the conversation.
+     */
+    removed_tools?: Array<Interactions.Tools.Tool>;
     type: unknown;
   }
 
