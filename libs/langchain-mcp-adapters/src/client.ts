@@ -339,7 +339,11 @@ export class MCPAdapter {
     const catalog = await this.#discoverToolsets(options);
     const selectedServers = servers.length ? servers : Object.keys(catalog);
 
-    assertNoToolNameCollisions(catalog, selectedServers);
+    assertNoToolNameCollisions(
+      catalog,
+      selectedServers,
+      this.#config.prefixToolNameWithServerName ?? true
+    );
 
     return selectedServers.flatMap((name) => catalog[name] ?? []);
   }
@@ -1203,7 +1207,8 @@ function sseAttemptCause(error: unknown): unknown {
  */
 function assertNoToolNameCollisions(
   catalog: Record<string, DynamicStructuredTool[]>,
-  servers: string[]
+  servers: string[],
+  prefixToolNameWithServerName: boolean
 ): void {
   const serverNameByToolName = new Map<string, string>();
 
@@ -1213,6 +1218,12 @@ function assertNoToolNameCollisions(
       if (firstServer === serverName) {
         throw new MCPClientError(
           `Tool name collision: server "${serverName}" lists a tool named "${tool.name}" more than once, and prefixing can't separate them. Remove the duplicate on the server, or pick tools from listToolsets() instead.`
+        );
+      }
+      if (firstServer !== undefined && prefixToolNameWithServerName) {
+        // Server names can contain "_", so "a" + "b_c" and "a_b" + "c" both become "a_b_c".
+        throw new MCPClientError(
+          `Tool name collision: servers "${firstServer}" and "${serverName}" both expose a tool named "${tool.name}" after the "<server>_" prefix is added, because server names can contain "_". Rename one of the servers, or pick tools from listToolsets() instead.`
         );
       }
       if (firstServer !== undefined) {
