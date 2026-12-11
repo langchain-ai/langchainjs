@@ -4,7 +4,7 @@ import { StructuredTool, ToolParams } from "@langchain/core/tools";
 import { InferInteropZodOutput } from "@langchain/core/utils/types";
 import { TavilySearchAPIWrapper, type TavilySearchResponse } from "./utils.js";
 
-export type SearchDepth = "basic" | "advanced";
+export type SearchDepth = "basic" | "advanced" | "fast" | "ultra-fast";
 export type TimeRange = "day" | "week" | "month" | "year";
 export type TopicType = "general" | "news" | "finance";
 
@@ -22,7 +22,7 @@ export type TavilySearchAPIRetrieverFields = ToolParams & {
   /**
    * The maximum number of search results to return.
    *
-   * @default 5
+   * Omitted by this wrapper unless configured; the API applies its default.
    */
   maxResults?: number;
 
@@ -51,7 +51,7 @@ export type TavilySearchAPIRetrieverFields = ToolParams & {
    *
    * @default false
    */
-  includeAnswer?: boolean;
+  includeAnswer?: boolean | "basic" | "advanced";
 
   /**
    * Include the cleaned and parsed HTML content of each search result.
@@ -78,7 +78,7 @@ export type TavilySearchAPIRetrieverFields = ToolParams & {
   excludeDomains?: string[];
 
   /**
-   * The depth of the search. It can be "basic" or "advanced".
+   * The search depth: basic, advanced, fast or ultra-fast.
    *
    * @default "basic"
    */
@@ -111,6 +111,23 @@ export type TavilySearchAPIRetrieverFields = ToolParams & {
    * @default false
    */
   includeUsage?: boolean;
+
+  /** Lower date bound, YYYY-MM-DD. */
+  startDate?: string;
+  /** Upper date bound, YYYY-MM-DD. */
+  endDate?: string;
+  /** Include best-estimate published or last-updated dates (beta; adds latency). */
+  includePublishedDate?: boolean;
+  /** Filter the active date window using best-estimate published or last-updated dates (beta). */
+  filterByPublishedDate?: boolean;
+  /** Restrict to or prefer includeDomains; requires includeDomains. */
+  includeDomainsMode?: "restrict" | "prefer";
+  /** Preferred language, for example english. */
+  language?: string;
+  /** Enforce the specified language; requires language. */
+  filterByLanguage?: boolean;
+  /** Filter adult content; supported with basic or advanced depth. */
+  safeSearch?: boolean;
 
   /**
    * The name of the tool.
@@ -166,7 +183,93 @@ export type TavilySearchAPIRetrieverFields = ToolParams & {
    * @default false
    */
   autoParameters?: boolean;
+
+  /**
+   * Whether to only return results that contain the exact phrase(s) in
+   * quotes in the query, for example `"John Smith" CEO`. A search can then
+   * return fewer results than `maxResults`.
+   * This can only be set during tool instantiation, not at invocation time.
+   *
+   * @default false
+   */
+  exactMatch?: boolean;
+
+  /**
+   * The maximum age, in hours, of Tavily's cached copy of each result. Use `1`
+   * to `720` to only return a copy fetched within that many hours, `0` to
+   * always fetch the page live, or `-1` to never fetch live. Live fetching
+   * adds latency, and a result that cannot be refreshed is left out.
+   * This can only be set during tool instantiation, not at invocation time.
+   *
+   * Omitted by this wrapper unless configured; the API then serves cached
+   * copies and fetches pages live as needed.
+   */
+  maxAgeHours?: number;
+
+  /**
+   * The time budget, in seconds, for fetching pages live. Must be greater
+   * than 0; the API enforces the upper limit.
+   * This can only be set during tool instantiation, not at invocation time.
+   *
+   * Omitted by this wrapper unless configured; the API applies its default.
+   */
+  fetchTimeout?: number;
+
+  /**
+   * Whether to return the older cached copy of a page when a live fetch
+   * fails, instead of leaving that result out.
+   * This can only be set during tool instantiation, not at invocation time.
+   *
+   * @default false
+   */
+  cacheFallback?: boolean;
 };
+
+// exactMatch and the content-freshness options (maxAgeHours, fetchTimeout,
+// cacheFallback) never pass through the tool's input schema, so the helpers
+// below validate them when the tool is created. An invalid value then fails
+// once, in the caller's code, instead of as an API error on every search.
+// `null` counts as "not configured" and is left out of the request.
+
+function invalidOption(name: string, expected: string, value: unknown): Error {
+  const received = typeof value === "string" ? JSON.stringify(value) : value;
+  return new Error(
+    `TavilySearch ${name} must be ${expected}. Received: ${String(received)}`
+  );
+}
+
+function resolveMaxAgeHours(value: unknown): number | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (
+    typeof value !== "number" ||
+    !Number.isInteger(value) ||
+    value < -1 ||
+    value > 720
+  ) {
+    throw invalidOption(
+      "maxAgeHours",
+      "an integer from 0 to 720, or -1 to never fetch live",
+      value
+    );
+  }
+  return value;
+}
+
+function resolveFetchTimeout(value: unknown): number | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+    throw invalidOption("fetchTimeout", "a number of seconds above 0", value);
+  }
+  return value;
+}
+
+function resolveBoolean(name: string, value: unknown): boolean | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "boolean") {
+    throw invalidOption(name, "a boolean", value);
+  }
+  return value;
+}
 
 function generateSuggestions(params: Record<string, unknown>): string[] {
   const suggestions: string[] = [];
@@ -204,6 +307,36 @@ function generateSuggestions(params: Record<string, unknown>): string[] {
 }
 
 const inputSchema = z.object({
+  startDate: z.string().optional().describe("Lower date bound, YYYY-MM-DD."),
+  endDate: z.string().optional().describe("Upper date bound, YYYY-MM-DD."),
+  includePublishedDate: z
+    .boolean()
+    .optional()
+    .describe(
+      "Include best-estimate published or last-updated dates (beta; adds latency)."
+    ),
+  filterByPublishedDate: z
+    .boolean()
+    .optional()
+    .describe(
+      "Filter the active date window using best-estimate published or last-updated dates (beta)."
+    ),
+  includeDomainsMode: z
+    .enum(["restrict", "prefer"])
+    .optional()
+    .describe("Restrict to or prefer includeDomains; requires includeDomains."),
+  language: z
+    .string()
+    .optional()
+    .describe("Preferred language, for example english."),
+  filterByLanguage: z
+    .boolean()
+    .optional()
+    .describe("Enforce the specified language; requires language."),
+  safeSearch: z
+    .boolean()
+    .optional()
+    .describe("Filter adult content; supported with basic or advanced depth."),
   query: z.string().describe("Search query to look up"),
   includeDomains: z
     .array(z.string())
@@ -217,7 +350,7 @@ Use this parameter when:
 
 In both cases, you should determine the appropriate domains (e.g., ["nasa.gov"] or ["apple.com"]) and set this parameter.
 
-Results will ONLY come from the specified domains - no other sources will be included.
+By default results come only from these domains. Set includeDomainsMode to "prefer" to allow other sources.
 Default is None (no domain restriction).`
     ),
   excludeDomains: z
@@ -236,7 +369,7 @@ Results will filter out all content from the specified domains.
 Default is None (no domain exclusion).`
     ),
   searchDepth: z
-    .enum(["basic", "advanced"])
+    .enum(["basic", "advanced", "fast", "ultra-fast"])
     .optional()
     .describe(
       `Controls search thoroughness and result comprehensiveness.
@@ -244,7 +377,7 @@ Default is None (no domain exclusion).`
 Use "basic" (default) for simple queries requiring quick, straightforward answers.
 
 Use "advanced" for complex queries, specialized topics, 
-rare information, or when in-depth analysis is needed.`
+rare information, or when in-depth analysis is needed. Use "fast" or "ultra-fast" for lower latency; safeSearch is not supported at those depths.`
     ),
   includeImages: z
     .boolean()
@@ -331,7 +464,7 @@ export class TavilySearch extends StructuredTool<typeof inputSchema> {
 
   includeImageDescriptions?: boolean;
 
-  includeAnswer?: boolean;
+  includeAnswer?: boolean | "basic" | "advanced";
 
   includeRawContent?: boolean | "markdown" | "text";
 
@@ -356,6 +489,32 @@ export class TavilySearch extends StructuredTool<typeof inputSchema> {
   includeFavicon?: boolean;
 
   includeUsage?: boolean;
+
+  /** Lower date bound, YYYY-MM-DD. */
+  startDate?: string;
+  /** Upper date bound, YYYY-MM-DD. */
+  endDate?: string;
+  /** Include best-estimate published or last-updated dates (beta; adds latency). */
+  includePublishedDate?: boolean;
+  /** Filter the active date window using best-estimate published or last-updated dates (beta). */
+  filterByPublishedDate?: boolean;
+  /** Restrict to or prefer includeDomains; requires includeDomains. */
+  includeDomainsMode?: "restrict" | "prefer";
+  /** Preferred language, for example english. */
+  language?: string;
+  /** Enforce the specified language; requires language. */
+  filterByLanguage?: boolean;
+  /** Filter adult content; supported with basic or advanced depth. */
+  safeSearch?: boolean;
+
+  /** Only return results that contain the quoted phrase(s) in the query. Constructor-only. */
+  exactMatch?: boolean;
+  /** Maximum cached-copy age in hours: 1–720, 0 for always live, -1 for never live. Constructor-only. */
+  maxAgeHours?: number;
+  /** Live-fetch time budget in seconds. Constructor-only. */
+  fetchTimeout?: number;
+  /** Return the older cached copy when a live fetch fails. Constructor-only. */
+  cacheFallback?: boolean;
 
   handleToolError = true;
 
@@ -408,6 +567,18 @@ export class TavilySearch extends StructuredTool<typeof inputSchema> {
     this.autoParameters = params.autoParameters;
     this.includeFavicon = params.includeFavicon;
     this.includeUsage = params.includeUsage;
+    this.startDate = params.startDate;
+    this.endDate = params.endDate;
+    this.includePublishedDate = params.includePublishedDate;
+    this.filterByPublishedDate = params.filterByPublishedDate;
+    this.includeDomainsMode = params.includeDomainsMode;
+    this.language = params.language;
+    this.filterByLanguage = params.filterByLanguage;
+    this.safeSearch = params.safeSearch;
+    this.exactMatch = resolveBoolean("exactMatch", params.exactMatch);
+    this.maxAgeHours = resolveMaxAgeHours(params.maxAgeHours);
+    this.fetchTimeout = resolveFetchTimeout(params.fetchTimeout);
+    this.cacheFallback = resolveBoolean("cacheFallback", params.cacheFallback);
   }
 
   async _call(
@@ -450,6 +621,23 @@ export class TavilySearch extends StructuredTool<typeof inputSchema> {
         autoParameters: this.autoParameters,
         includeFavicon: this.includeFavicon,
         includeUsage: this.includeUsage,
+        startDate: this.startDate ?? input.startDate,
+        endDate: this.endDate ?? input.endDate,
+        includePublishedDate:
+          this.includePublishedDate ?? input.includePublishedDate,
+        filterByPublishedDate:
+          this.filterByPublishedDate ?? input.filterByPublishedDate,
+        includeDomainsMode: this.includeDomainsMode ?? input.includeDomainsMode,
+        language: this.language ?? input.language,
+        filterByLanguage: this.filterByLanguage ?? input.filterByLanguage,
+        safeSearch: this.safeSearch ?? input.safeSearch,
+        // Constructor-only: a model cannot override it.
+        exactMatch: this.exactMatch,
+        // Constructor-only: these trade latency for freshness, so they are
+        // application settings and a model cannot override them.
+        maxAgeHours: this.maxAgeHours,
+        fetchTimeout: this.fetchTimeout,
+        cacheFallback: this.cacheFallback,
       });
 
       if (
@@ -457,7 +645,7 @@ export class TavilySearch extends StructuredTool<typeof inputSchema> {
         typeof rawResults !== "object" ||
         !("results" in rawResults) ||
         !Array.isArray(rawResults.results) ||
-        rawResults.results.length === 0
+        (rawResults.results.length === 0 && this.maxResults !== 0)
       ) {
         const searchParams = {
           timeRange: effectiveTimeRange,
