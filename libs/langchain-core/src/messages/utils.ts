@@ -19,7 +19,7 @@ import {
   FunctionMessageFields,
 } from "./function.js";
 import { HumanMessage, HumanMessageChunk } from "./human.js";
-import { RemoveMessage } from "./modifier.js";
+import { RemoveMessage, RemoveMessageFields } from "./modifier.js";
 import { SystemMessage, SystemMessageChunk } from "./system.js";
 import {
   InvalidToolCall,
@@ -489,6 +489,10 @@ export function mapStoredMessageToChatMessage(message: StoredMessage) {
       }
       return new ChatMessage(storedMessage.data as ChatMessageFields);
     }
+    case "remove":
+      return new RemoveMessage(
+        storedMessage.data as unknown as RemoveMessageFields
+      );
     default:
       throw new Error(`Got unexpected type: ${storedMessage.type}`);
   }

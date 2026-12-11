@@ -16,6 +16,7 @@ import {
   mapChatMessagesToStoredMessages,
   mapStoredMessagesToChatMessages,
 } from "../utils.js";
+import { RemoveMessage } from "../modifier.js";
 
 describe("filterMessage", () => {
   const getMessages = () => [
@@ -839,4 +840,16 @@ describe("chat message conversions", () => {
 
     expect(convertedBackMessages).toEqual(originalMessages);
   });
+});
+
+test("a RemoveMessage survives a stored round trip", () => {
+  const messages = [new RemoveMessage({ id: "msg_1" })];
+
+  const stored = mapChatMessagesToStoredMessages(messages);
+  expect(stored[0].type).toBe("remove");
+
+  const restored = mapStoredMessagesToChatMessages(stored);
+  expect(restored).toHaveLength(1);
+  expect(restored[0]).toBeInstanceOf(RemoveMessage);
+  expect(restored[0].id).toBe("msg_1");
 });
