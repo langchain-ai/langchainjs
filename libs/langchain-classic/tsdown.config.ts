@@ -142,7 +142,7 @@ export default getBuildConfig({
     lcSecretsPlugin(),
     importMapPlugin({
       importsOptionalDependencies: optionalEntrypoints,
-      omitFromImportMap: ["hub/index", "hub/node", "load/index"],
+      omitFromImportMap: ["index", "hub/index", "hub/node", "load/index"],
       extraEntries: [
         {
           modules: ["StringOutputParser"],
