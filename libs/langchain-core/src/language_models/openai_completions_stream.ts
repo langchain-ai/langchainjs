@@ -43,7 +43,8 @@ export interface OpenAICompletionsUsage {
 export interface OpenAICompletionsToolCallDelta {
   index?: number;
   id?: string;
-  type?: "function";
+  /** Accepts custom deltas without interpreting their payloads. */
+  type?: "function" | "custom";
   function?: {
     name?: string;
     arguments?: string;
