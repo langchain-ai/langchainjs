@@ -454,11 +454,11 @@ export class ClearToolUsesEdit implements ContextEdit {
         }
       }
 
-      /**
-       * Recalculate tokens
-       */
-      const newTokenCount = await countTokens(messages);
-      clearedTokens = Math.max(0, currentTokens - newTokenCount);
+      // Only the deprecated minimum needs the token savings from this clear.
+      if (this.clearAtLeast > 0) {
+        const remainingTokens = await countTokens(messages);
+        clearedTokens = Math.max(0, currentTokens - remainingTokens);
+      }
     }
 
     /**
