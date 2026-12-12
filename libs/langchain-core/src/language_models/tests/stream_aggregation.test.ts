@@ -264,6 +264,31 @@ const fixtures: Record<string, () => ChatGenerationChunk[]> = {
 };
 
 describe("mergeChatGenerationChunks", () => {
+  test("keeps a message name from the first chunk", () => {
+    const chunks = [
+      gen({ content: "a", name: "planner" }),
+      gen({ content: "b" }),
+      gen({ content: "c", name: "other" }),
+    ];
+
+    expect((fold(chunks).message as AIMessageChunk).name).toBe("planner");
+    expect(
+      (mergeChatGenerationChunks(chunks)?.message as AIMessageChunk).name
+    ).toBe("planner");
+  });
+
+  test("keeps a message name that arrives after the first chunk", () => {
+    const chunks = [
+      gen({ content: "a" }),
+      gen({ content: "b", name: "planner" }),
+    ];
+
+    expect((fold(chunks).message as AIMessageChunk).name).toBe("planner");
+    expect(
+      (mergeChatGenerationChunks(chunks)?.message as AIMessageChunk).name
+    ).toBe("planner");
+  });
+
   test.each(Object.entries(fixtures))(
     "matches the concat fold: %s",
     (_name, make) => {

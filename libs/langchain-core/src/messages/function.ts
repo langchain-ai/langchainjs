@@ -70,7 +70,7 @@ export class FunctionMessageChunk<
         this.response_metadata,
         chunk.response_metadata
       ),
-      name: this.name ?? "",
+      name: this.name ?? chunk.name ?? "",
       id: this.id ?? chunk.id,
     });
   }

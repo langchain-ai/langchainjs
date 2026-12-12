@@ -19,6 +19,7 @@ interface MessageState {
   tool_call_chunks: ToolCallChunk[] | undefined;
   tool_calls: ToolCall[] | undefined;
   id: string | undefined;
+  name: string | undefined;
   usage_metadata: AIMessageChunk["usage_metadata"];
 }
 
@@ -148,6 +149,7 @@ function stateOf(message: AIMessageChunk): MessageState {
         ? []
         : message.tool_calls,
     id: message.id,
+    name: message.name,
     usage_metadata: message.usage_metadata,
   };
 }
@@ -181,6 +183,7 @@ function cloneIncoming(
     tool_call_chunks: toolCallChunks,
     tool_calls: keepsToolCalls ? _cloneForMerge(message.tool_calls) : [],
     id: message.id,
+    name: message.name,
     usage_metadata: message.usage_metadata,
   };
 }
@@ -234,6 +237,7 @@ function mergeState(state: MessageState, incoming: MessageState): void {
   state.tool_call_chunks = toolCallChunks;
   state.tool_calls = toolCalls;
   state.id = state.id ?? incoming.id;
+  state.name = state.name ?? incoming.name;
   if (
     state.usage_metadata !== undefined ||
     incoming.usage_metadata !== undefined
@@ -253,6 +257,7 @@ function fieldsOf(state: MessageState): AIMessageChunkFields {
     tool_call_chunks: state.tool_call_chunks ?? [],
     tool_calls: state.tool_calls ?? [],
     id: state.id,
+    name: state.name,
   };
   if (state.usage_metadata !== undefined) {
     fields.usage_metadata = state.usage_metadata;

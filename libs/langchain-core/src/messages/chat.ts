@@ -120,6 +120,7 @@ export class ChatMessageChunk<
       ),
       role: this.role,
       id: this.id ?? chunk.id,
+      name: this.name ?? chunk.name,
     });
   }
 
