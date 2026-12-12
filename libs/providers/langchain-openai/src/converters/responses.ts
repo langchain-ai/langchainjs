@@ -1491,6 +1491,43 @@ export const convertStandardContentMessageToResponsesInput: Converter<
 };
 
 /**
+ * Validates that `additional_kwargs.reasoning` matches the OpenAI Responses API
+ * reasoning item shape before passing it to `convertReasoningSummaryToResponsesReasoningItem`.
+ * Other providers store different shapes under the same key (for example,
+ * `ChatXAIResponses` stores `{ effort, summary: "detailed" }` and core's Groq
+ * translator expects a plain string).
+ */
+function isResponsesReasoningSummary(
+  value: unknown
+): value is ChatOpenAIReasoningSummary {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const candidate = value as Record<string, unknown>;
+  if (candidate.type !== "reasoning" || !Array.isArray(candidate.summary)) {
+    return false;
+  }
+  if (
+    candidate.encrypted_content !== undefined &&
+    candidate.encrypted_content !== null &&
+    typeof candidate.encrypted_content !== "string"
+  ) {
+    return false;
+  }
+  return candidate.summary.every((item) => {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) {
+      return false;
+    }
+    const entry = item as Record<string, unknown>;
+    return (
+      entry.type === "summary_text" &&
+      typeof entry.text === "string" &&
+      (entry.index === undefined || typeof entry.index === "number")
+    );
+  });
+}
+
+/**
  * - MCP (Model Context Protocol) approval responses
  * - Zero Data Retention (ZDR) mode handling
  *
@@ -1683,7 +1720,10 @@ export const convertMessagesToResponsesInput: Converter<
         const input: ResponsesInputItem[] = [];
 
         // reasoning items
-        const reasoning = additional_kwargs?.reasoning;
+        const rawReasoning: unknown = additional_kwargs?.reasoning;
+        const reasoning = isResponsesReasoningSummary(rawReasoning)
+          ? rawReasoning
+          : undefined;
         const hasEncryptedContent = !!reasoning?.encrypted_content;
         /**
          * With ZDR enabled, OpenAI returns encrypted reasoning content for stateless
