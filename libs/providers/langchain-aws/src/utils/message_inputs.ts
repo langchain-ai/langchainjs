@@ -783,7 +783,9 @@ export function convertToConverseMessages(messages: BaseMessage[]): {
       }
     });
 
-  // Combine consecutive user tool result messages into a single message
+  // Combine a user turn with the tool results before it. Converse requires user
+  // and assistant turns to alternate, so a human message that follows tool
+  // results has to join that same user turn instead of opening a second one.
   const combinedConverseMessages = converseMessages.reduce<Bedrock.Message[]>(
     (acc, curr) => {
       const lastMessage = acc[acc.length - 1];
@@ -792,8 +794,7 @@ export function convertToConverseMessages(messages: BaseMessage[]): {
         lastMessage &&
         lastMessage.role === "user" &&
         lastMessage.content?.some((c) => "toolResult" in c) &&
-        curr.role === "user" &&
-        curr.content?.some((c) => "toolResult" in c)
+        curr.role === "user"
       ) {
         lastMessage.content = lastMessage.content.concat(curr.content);
       } else {
