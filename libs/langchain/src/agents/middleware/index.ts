@@ -59,7 +59,10 @@ export {
   modelCallLimitMiddleware,
   type ModelCallLimitMiddlewareConfig,
 } from "./modelCallLimit.js";
-export { modelFallbackMiddleware } from "./modelFallback.js";
+export {
+  modelFallbackMiddleware,
+  type ModelFallbackMiddlewareConfig,
+} from "./modelFallback.js";
 export { modelRefusalMiddleware } from "./modelRefusal.js";
 export {
   modelRetryMiddleware,
