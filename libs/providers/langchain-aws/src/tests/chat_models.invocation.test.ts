@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi, afterEach } from "vitest";
 import { HumanMessage, SystemMessage } from "@langchain/core/messages";
 import { ChatBedrockConverse } from "../chat_models.js";
 import type {
@@ -25,11 +25,15 @@ vi.mock("@aws-sdk/client-bedrock-runtime", () => {
   }
   class BedrockRuntimeClient {
     static lastConfig: unknown;
+    static mockSend?: (command: unknown, options?: unknown) => Promise<unknown>;
     middlewareStack = { add: vi.fn() };
     constructor(config: unknown) {
       BedrockRuntimeClient.lastConfig = config;
     }
-    async send(command: unknown) {
+    async send(command: unknown, options?: unknown) {
+      if (BedrockRuntimeClient.mockSend) {
+        return BedrockRuntimeClient.mockSend(command, options);
+      }
       // Non-stream path
       if (
         (command as { constructor?: unknown })?.constructor === ConverseCommand
@@ -492,6 +496,86 @@ describe("ChatBedrockConverse invocationParams", () => {
         { cachePoint: { type: "default" } },
       ]);
     });
+
+    test.each([
+      [
+        "document",
+        {
+          type: "file",
+          source_type: "base64",
+          mime_type: "application/pdf",
+          data: "JVBERi0xLjQ=",
+          metadata: { filename: "report.pdf" },
+        },
+      ],
+      [
+        "image",
+        {
+          type: "image_url",
+          image_url: "data:image/png;base64,iVBORw0KGgo=",
+        },
+      ],
+    ])(
+      "skips the message cachePoint when the last block is a %s",
+      async (kind, mediaBlock) => {
+        const model = new ChatBedrockConverse(baseConstructorArgs);
+        await model.invoke(
+          [
+            new SystemMessage("System prompt"),
+            new HumanMessage({
+              content: [{ type: "text", text: "handle it" }, mediaBlock],
+            }),
+          ],
+          { cache_control: { type: "ephemeral" } }
+        );
+
+        const input = Reflect.get(
+          ConverseCommand,
+          "lastInput"
+        ) as ConverseCommandInput;
+
+        const content = input.messages?.[0].content ?? [];
+        expect(content).toHaveLength(2);
+        expect(content[1]).toHaveProperty(kind);
+        expect(content.some((block) => "cachePoint" in block)).toBe(false);
+        expect(input.system).toEqual([
+          { text: "System prompt" },
+          { cachePoint: { type: "default" } },
+        ]);
+      }
+    );
+
+    test("adds the message cachePoint when text follows a media block", async () => {
+      const model = new ChatBedrockConverse(baseConstructorArgs);
+      await model.invoke(
+        [
+          new HumanMessage({
+            content: [
+              {
+                type: "file",
+                source_type: "base64",
+                mime_type: "application/pdf",
+                data: "JVBERi0xLjQ=",
+                metadata: { filename: "report.pdf" },
+              },
+              { type: "text", text: "summarize this" },
+            ],
+          }),
+        ],
+        { cache_control: { type: "ephemeral" } }
+      );
+
+      const input = Reflect.get(
+        ConverseCommand,
+        "lastInput"
+      ) as ConverseCommandInput;
+
+      const content = input.messages?.[0].content ?? [];
+      expect(content).toHaveLength(3);
+      expect(content[0]).toHaveProperty("document");
+      expect(content[1]).toEqual({ text: "summarize this" });
+      expect(content[2]).toEqual({ cachePoint: { type: "default" } });
+    });
   });
 
   describe("defaultHeaders middleware", () => {
@@ -524,6 +608,108 @@ describe("ChatBedrockConverse invocationParams", () => {
     test("does not register middleware when defaultHeaders is absent", () => {
       const model = new ChatBedrockConverse({ ...baseConstructorArgs });
       expect(model.client.middlewareStack.add).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("retries and AsyncCaller integration", () => {
+    const mockedClient = BedrockRuntimeClient as unknown as {
+      mockSend?: (command: unknown, options?: unknown) => Promise<unknown>;
+    };
+
+    afterEach(() => {
+      mockedClient.mockSend = undefined;
+    });
+
+    test("retries transient failure on invoke when maxRetries is configured", async () => {
+      let attempts = 0;
+      const onFailedAttempt = vi.fn();
+      mockedClient.mockSend = vi.fn(async () => {
+        attempts++;
+        if (attempts === 1) {
+          throw new Error("Temporary network error");
+        }
+        return {
+          output: {
+            message: {
+              role: "assistant",
+              content: [{ text: "Recovered response" }],
+            },
+          },
+          usage: {
+            inputTokens: 10,
+            outputTokens: 5,
+            totalTokens: 15,
+          },
+        };
+      });
+
+      const model = new ChatBedrockConverse({
+        ...baseConstructorArgs,
+        maxRetries: 2,
+        onFailedAttempt,
+      });
+
+      const response = await model.invoke("Hello");
+      expect(response.content).toBe("Recovered response");
+      expect(attempts).toBe(2);
+      expect(onFailedAttempt).toHaveBeenCalledTimes(1);
+    });
+
+    test("retries transient failure on stream when maxRetries is configured", async () => {
+      let attempts = 0;
+      const onFailedAttempt = vi.fn();
+      mockedClient.mockSend = vi.fn(async () => {
+        attempts++;
+        if (attempts === 1) {
+          throw new Error("Temporary stream error");
+        }
+        return {
+          stream: (async function* () {
+            yield {
+              contentBlockDelta: {
+                contentBlockIndex: 0,
+                delta: { text: "Stream recovered" },
+              },
+            };
+          })(),
+        };
+      });
+
+      const model = new ChatBedrockConverse({
+        ...baseConstructorArgs,
+        maxRetries: 2,
+        onFailedAttempt,
+      });
+
+      const chunks = [];
+      for await (const chunk of await model.stream("Hello")) {
+        chunks.push(chunk);
+      }
+      expect(chunks.map((c) => c.text).join("")).toBe("Stream recovered");
+      expect(attempts).toBe(2);
+      expect(onFailedAttempt).toHaveBeenCalledTimes(1);
+    });
+
+    test("respects call-level maxRetries override", async () => {
+      let attempts = 0;
+      const onFailedAttempt = vi.fn();
+      mockedClient.mockSend = vi.fn(async () => {
+        attempts++;
+        throw new Error("Persistent error");
+      });
+
+      const model = new ChatBedrockConverse({
+        ...baseConstructorArgs,
+        maxRetries: 5,
+        onFailedAttempt,
+      });
+
+      await expect(model.invoke("Hello", { maxRetries: 1 })).rejects.toThrow(
+        "Persistent error"
+      );
+      // Initial attempt + 1 retry = 2 attempts total
+      expect(attempts).toBe(2);
+      expect(onFailedAttempt).toHaveBeenCalledTimes(2);
     });
   });
 });

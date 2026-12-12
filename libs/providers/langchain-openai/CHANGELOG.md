@@ -1,5 +1,129 @@
 # @langchain/openai
 
+## 1.8.8
+
+### Patch Changes
+
+- [#12495](https://github.com/langchain-ai/langchainjs/pull/12495) [`50e9468`](https://github.com/langchain-ai/langchainjs/commit/50e9468a68b46e0f0f88a36db8c9f399d3a13845) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - feat(openai): require a finish signal by default on OpenAI's own API
+
+  `ChatOpenAI` now throws a retryable `IncompleteStreamError` when a stream from OpenAI's own API ends without a finish reason, instead of returning the partial reply as complete. It stays off with a custom base URL and for Azure. Set `requireFinishSignal: false` to turn it off.
+
+- [#12505](https://github.com/langchain-ai/langchainjs/pull/12505) [`38ee96f`](https://github.com/langchain-ai/langchainjs/commit/38ee96fcab1dc1931169f445944291cf80aaf66a) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - fix(openai): treat Chat Completions stream deltas without a role as AI message chunks
+
+  Some OpenAI-compatible servers, such as LiteLLM with `stream_options.include_usage`, omit `role` (or send `""`) on every streamed delta. Those deltas became generic `ChatMessageChunk`s with no id, which later failed message coercion. A missing or empty role now falls back to `"assistant"`, matching the Python integration.
+
+- [#11693](https://github.com/langchain-ai/langchainjs/pull/11693) [`53fbc61`](https://github.com/langchain-ai/langchainjs/commit/53fbc61e8c0fc20e459d028c8fa0b3de7e4a07b8) Thanks [@byhow](https://github.com/byhow)! - Restore the `configuration` option on the input types
+
+  `configuration` moved from `OpenAIChatInput` to `BaseChatOpenAIFields` in
+  `@langchain/openai`, so these packages' input interfaces lost the field while
+  their constructors still read `fields.configuration`. It is now picked up from
+  the constructor or interface that owns it.
+
+  OpenAI completion methods now accept streaming-or-non-streaming request unions
+  while preserving their specific return types for callers that know the mode.
+
+  `ChatTogetherAI.lc_aliases` is now typed `Record<string, string>`, matching
+  the `@langchain/openai` class it overrides.
+
+## 1.8.7
+
+### Patch Changes
+
+- [#12479](https://github.com/langchain-ai/langchainjs/pull/12479) [`8dc483d`](https://github.com/langchain-ai/langchainjs/commit/8dc483d2769eadbfed855232e844d959649b9fae) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - chore(openai): refresh model profiles from models.dev
+
+  Removes profiles for retired models that models.dev no longer lists: `chatgpt-image-latest`, `gpt-4`, `gpt-4-turbo`, `gpt-4o-2024-05-13`, `gpt-image-1`, `gpt-image-1-mini`, `gpt-image-1.5`, `gpt-realtime-2.1`, `o1`, `o1-pro`, `o4-mini`.
+
+  Also reduces `gpt-3.5-turbo`, `gpt-4.1-nano`, `gpt-5.3-codex-spark` and `o3-mini` to profiles that hold only this package's overrides, because models.dev no longer lists them either. They no longer report limits such as `maxInputTokens`.
+
+  For all of these models, features that need profile data, such as fractional limits in `summarizationMiddleware`, no longer work.
+
+- [#12428](https://github.com/langchain-ai/langchainjs/pull/12428) [`2a61272`](https://github.com/langchain-ai/langchainjs/commit/2a61272004476b21dfb7e087db58dc60b6b7db6c) Thanks [@hntrl](https://github.com/hntrl)! - fix(openai,google): keep streamed refusals as a refusal content block
+
+## 1.8.6
+
+### Patch Changes
+
+- [#12182](https://github.com/langchain-ai/langchainjs/pull/12182) [`12d3930`](https://github.com/langchain-ai/langchainjs/commit/12d39305d21b745abdd28ece9931cc628e6edc15) Thanks [@original4422](https://github.com/original4422)! - Fix Responses-native forced-function tool choices throwing when the function name is provided at the top level.
+
+- [#11333](https://github.com/langchain-ai/langchainjs/pull/11333) [`aa51f22`](https://github.com/langchain-ai/langchainjs/commit/aa51f2288592a27fc604a8af245a4ba97fa8f1c6) Thanks [@FlorianSp2000](https://github.com/FlorianSp2000)! - fix(openai): forward string `tool_choice` values on the Responses API
+
+  `"none"`, `"auto"` and `"required"` were dropped when building a Responses
+  request, so `tool_choice: "required"` did not force a tool call and
+  `tool_choice: "none"` did not prevent one — both silently fell back to the
+  provider default. These are valid `ToolChoiceOptions` values and are now sent
+  unchanged; only the named-function shape still needs converting.
+
+## 1.8.5
+
+### Patch Changes
+
+- [#12252](https://github.com/langchain-ai/langchainjs/pull/12252) [`bbf8a1a`](https://github.com/langchain-ai/langchainjs/commit/bbf8a1af2c668223fd7ac570f0f5b3a4318e3095) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - Set `normalized_finish_reason` in `response_metadata` for Chat Completions (a refusal or a forced tool call ending in `stop` maps to `refusal` / `tool_call`), and `finish_reason` (the `status`) plus `normalized_finish_reason` for the Responses API, on `invoke` and streamed results. Responses `message-finish` events carry the same fields.
+
+## 1.8.4
+
+### Patch Changes
+
+- [#12192](https://github.com/langchain-ai/langchainjs/pull/12192) [`9920d4b`](https://github.com/langchain-ai/langchainjs/commit/9920d4b33dee5bc0cfb33d859246edf8973c86eb) Thanks [@jkennedyvz](https://github.com/jkennedyvz)! - Require Zod 4.6.6 or newer for installed dependencies to exclude versions affected by GHSA-mrhx-c7xc-m3w5. Zod v3 schemas remain supported through the bundled `zod/v3` entry point.
+
+## 1.8.3
+
+### Patch Changes
+
+- [#12122](https://github.com/langchain-ai/langchainjs/pull/12122) [`e92e44d`](https://github.com/langchain-ai/langchainjs/commit/e92e44d738a394a6b7325978858b3c35d7a7c88a) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - fix(openai): surface model refusals as `ModelRefusalError`
+
+  Chat Completions keeps `refusal` from responses, refusals are sent back natively on assistant messages (including `v1` messages), and `withStructuredOutput` with `jsonSchema` throws `ModelRefusalError` on a refusal.
+
+## 1.8.2
+
+### Patch Changes
+
+- [#11846](https://github.com/langchain-ai/langchainjs/pull/11846) [`a7c960f`](https://github.com/langchain-ai/langchainjs/commit/a7c960fd1a1fa3d32717965311168667980e77a3) Thanks [@devauntea](https://github.com/devauntea)! - Base64-encode binary `Uint8Array` data in image, audio and file content blocks sent through the Chat Completions API, instead of sending comma-separated decimal bytes.
+
+## 1.8.1
+
+### Patch Changes
+
+- [#11467](https://github.com/langchain-ai/langchainjs/pull/11467) [`0c268f5`](https://github.com/langchain-ai/langchainjs/commit/0c268f53cadcddf6884162ed608333224c05868d) Thanks [@jackjin1997](https://github.com/jackjin1997)! - Use the resolved model snapshot in streamed Responses API metadata.
+
+- [#11755](https://github.com/langchain-ai/langchainjs/pull/11755) [`8103487`](https://github.com/langchain-ai/langchainjs/commit/8103487c55784c5befd84c1bc803546f720f806e) Thanks [@SiKreuz](https://github.com/SiKreuz)! - Set `response_metadata.model_name` on messages streamed from the Responses API through the chat model event stream, matching the Chat Completions stream and the non-streaming Responses path.
+
+## 1.8.0
+
+### Minor Changes
+
+- [#11930](https://github.com/langchain-ai/langchainjs/pull/11930) [`b5135cc`](https://github.com/langchain-ai/langchainjs/commit/b5135cc189adbf313f4e92c1527f96a40a546977) Thanks [@hntrl](https://github.com/hntrl)! - Add a beta `OpenAIDecisions` runnable with typed predicate, choice and score questions, plus model-routing and tool-risk agent middleware.
+
+## 1.7.1
+
+### Patch Changes
+
+- [#12046](https://github.com/langchain-ai/langchainjs/pull/12046) [`95b191b`](https://github.com/langchain-ai/langchainjs/commit/95b191b1928ee8f4e20e51aa821f5c5fd4b8b3da) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - feat(openai): refresh model profiles from models.dev
+
+  - Add GPT-6.1 Terra
+  - Remove `gpt-5.2-chat-latest` and `gpt-5.3-chat-latest`, which OpenAI shut down on Aug 10, 2026
+
+## 1.7.0
+
+### Minor Changes
+
+- [#11986](https://github.com/langchain-ai/langchainjs/pull/11986) [`2caf64d`](https://github.com/langchain-ai/langchainjs/commit/2caf64da3f02730f3cd2aab0c15de6eab41a01da) Thanks [@richardscarrott](https://github.com/richardscarrott)! - feat: stream tool-call args as `tool-call-delta` slices
+
+  Tool-call and server-tool-call args now stream as `tool-call-delta` events, which carry only the new slice of the args, instead of `block-delta` snapshots of the args so far. A large tool call now costs about the same bytes on the wire as the same length of text.
+
+  - This covers the compat bridge (any model that only implements `_streamResponseChunks`), the OpenAI-compatible converter (OpenAI Completions, Groq, Mistral, IBM, OpenRouter, Perplexity, DeepSeek, Fireworks, Together AI and xAI Completions), OpenAI and xAI Responses, Anthropic (client and server tool calls) and Bedrock Converse. Google and Ollama still send one complete snapshot per call.
+  - A tool call's `id`, `name` and `index` go on `content-block-start`, which carries no args. An `id` or `name` that arrives later reaches consumers on `content-block-finish`.
+  - If you read raw events and their `block-delta` `fields.args` mid-stream, or write agent stream transformers that do, read `tool-call-delta` instead. `await stream`, `.toolCalls` and the assembled message are unchanged.
+  - Upgrade your clients first. Older clients mishandle `tool-call-delta`. You need `@langchain/langgraph-sdk` 1.12.6 or later; `@langchain/react`, `@langchain/vue`, `@langchain/svelte` or `@langchain/angular` 1.2.6 or later; and `langchain-core` 1.6.13 or later for Python clients.
+  - To hold back, pin `@langchain/core` below 1.3.0. That also keeps you on `@langchain/openai`, `@langchain/anthropic`, `@langchain/aws` and `@langchain/xai` versions that send snapshots.
+
+## 1.6.3
+
+### Patch Changes
+
+- [#11922](https://github.com/langchain-ai/langchainjs/pull/11922) [`d71c542`](https://github.com/langchain-ai/langchainjs/commit/d71c542fb1d9cd1ceb310a4759591c024cf0d57d) Thanks [@richardscarrott](https://github.com/richardscarrott)! - feat(openai): declare mid-conversation support in model profiles. GPT-4.1, GPT-5.x, GPT-6.x and o3 set `midConversationSystemMessages` and `midConversationTools`. `midConversationTools` is `false` on Chat Completions, since only the Responses API carries an `additional_tools` input item, so `ChatOpenAI` reports it only when it routes to the Responses API. `AzureChatOpenAI` and `AzureChatOpenAIResponses` leave it unset, since it is unverified on Azure's API.
+
+  Regenerating the profiles from models.dev also adds GPT-6 Sol, GPT-6 Luna and GPT-6.1 Sol.
+
 ## 1.6.2
 
 ### Patch Changes

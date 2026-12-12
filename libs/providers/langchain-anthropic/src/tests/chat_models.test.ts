@@ -1363,6 +1363,11 @@ describe("Mid-conversation tool change beta auto-append", () => {
           type: "message_start",
           message: { ...responseMessage, content: [], stop_reason: null },
         },
+        {
+          type: "message_delta",
+          delta: { stop_reason: "end_turn", stop_sequence: null },
+          usage: { output_tokens: 1 },
+        },
         { type: "message_stop" },
       ];
       return new Response(
@@ -2580,7 +2585,9 @@ describe("Fable 5 and Mythos 5", () => {
   const modelNames = [
     "claude-fable-5",
     "claude-fable-5-1",
+    "claude-fable-5-2",
     "claude-mythos-5",
+    "claude-mythos-5-2",
   ] as const;
   test.each(modelNames)("default max_tokens for %s is 16384", (modelName) => {
     const model = new ChatAnthropic({
@@ -2611,7 +2618,10 @@ describe("Fable 5 and Mythos 5", () => {
       thinking: { type: "disabled" },
     });
 
-    if (modelName.startsWith("claude-fable-")) {
+    if (
+      modelName.startsWith("claude-fable-") ||
+      modelName.startsWith("claude-mythos-5-2")
+    ) {
       expect(() => model.invocationParams({})).toThrow(
         `thinking.type="disabled" is not supported for ${modelName}; omit thinking to use adaptive thinking instead`
       );
@@ -2921,4 +2931,107 @@ describe("withStructuredOutput - StandardSchema", () => {
       alerts: [{ description: "test", severity: "MEDIUM" }],
     });
   });
+});
+
+describe("profile mid-conversation support", () => {
+  test.each([
+    "claude-opus-5-5",
+    "claude-sonnet-5-5",
+    "claude-haiku-5-5",
+    "claude-mythos-5",
+  ])("%s supports mid-conversation system messages and tools", (model) => {
+    const chatModel = new ChatAnthropic({ model, apiKey: "test" });
+    expect(chatModel.profile.midConversationSystemMessages).toBe(true);
+    expect(chatModel.profile.midConversationTools).toBe(true);
+  });
+
+  test("claude-sonnet-5 supports system messages but not tools", () => {
+    const chatModel = new ChatAnthropic({
+      model: "claude-sonnet-5",
+      apiKey: "test",
+    });
+    expect(chatModel.profile.midConversationSystemMessages).toBe(true);
+    expect(chatModel.profile.midConversationTools).toBe(false);
+  });
+
+  test("older models leave the capability unset", () => {
+    const chatModel = new ChatAnthropic({
+      model: "claude-sonnet-4-6",
+      apiKey: "test",
+    });
+    expect(chatModel.profile.midConversationSystemMessages).toBeUndefined();
+    expect(chatModel.profile.midConversationTools).toBeUndefined();
+  });
+});
+
+test.each(["claude-fable-5-2", "claude-mythos-5-2"])(
+  "%s supports native output, profiles, and the computer toolset",
+  (model) => {
+    const llm = new ChatAnthropic({ model, apiKey: "testing" });
+    expect(llm.profile).toMatchObject({
+      maxInputTokens: 1000000,
+      maxOutputTokens: 128000,
+      structuredOutput: true,
+      midConversationSystemMessages: true,
+      midConversationTools: true,
+    });
+    const bind = vi.spyOn(llm, "withConfig");
+    llm.withStructuredOutput(z.object({ answer: z.string() }));
+    expect(bind.mock.calls[0][0]).not.toHaveProperty("tool_choice");
+    bind.mockClear();
+    llm.withStructuredOutput(
+      {
+        type: "object",
+        properties: { answer: { const: "yes" } },
+        required: ["answer"],
+      },
+      { method: "jsonSchema" }
+    );
+    expect(bind.mock.calls[0][0]).toMatchObject({
+      outputConfig: {
+        format: { schema: { properties: { answer: { const: "yes" } } } },
+      },
+    });
+    bind.mockClear();
+    const toolset = { type: "computer_toolset_20260801" };
+    llm.bindTools([toolset]);
+    expect(bind.mock.calls[0][0]).toMatchObject({ tools: [toolset] });
+  }
+);
+
+describe("Opus 5.5 and Sonnet 5.5", () => {
+  test("ChatAnthropic defaults to claude-sonnet-4-6", () => {
+    const llm = new ChatAnthropic({ apiKey: "testing" });
+    expect(llm.model).toBe("claude-sonnet-4-6");
+    const params = llm.invocationParams({});
+    expect(params.model).toBe("claude-sonnet-4-6");
+    expect(params.thinking).toBeUndefined();
+    expect(params.temperature).toBeUndefined();
+  });
+
+  test.each(["claude-opus-5-5", "claude-sonnet-5-5"])(
+    "withStructuredOutput does not force a tool call for %s",
+    (model) => {
+      const llm = new ChatAnthropic({ model, apiKey: "testing" });
+      const bind = vi.spyOn(llm, "withConfig");
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      llm.withStructuredOutput(z.object({ answer: z.string() }));
+      expect(bind.mock.calls[0][0]).not.toHaveProperty("tool_choice");
+      warn.mockRestore();
+    }
+  );
+
+  test.each(["claude-opus-5-5", "claude-sonnet-5-5"])(
+    "rejects explicitly disabled thinking for %s",
+    (model) => {
+      const llm = new ChatAnthropic({
+        model,
+        apiKey: "testing",
+        thinking: { type: "disabled" },
+      });
+      expect(() => llm.invocationParams({})).toThrow(
+        `thinking.type="disabled" is not supported for ${model}; omit thinking to use adaptive thinking instead`
+      );
+    }
+  );
 });

@@ -1,5 +1,107 @@
 # @langchain/deepseek
 
+## 1.1.30
+
+### Patch Changes
+
+- Updated dependencies [[`50e9468`](https://github.com/langchain-ai/langchainjs/commit/50e9468a68b46e0f0f88a36db8c9f399d3a13845), [`38ee96f`](https://github.com/langchain-ai/langchainjs/commit/38ee96fcab1dc1931169f445944291cf80aaf66a), [`53fbc61`](https://github.com/langchain-ai/langchainjs/commit/53fbc61e8c0fc20e459d028c8fa0b3de7e4a07b8)]:
+  - @langchain/openai@1.8.8
+
+## 1.1.29
+
+### Patch Changes
+
+- [#11815](https://github.com/langchain-ai/langchainjs/pull/11815) [`d965881`](https://github.com/langchain-ai/langchainjs/commit/d965881fbe4ec224d4cac762305a994c90d401b4) Thanks [@byhow](https://github.com/byhow)! - Read tool calls only from AI chunks when splitting `<think>` tags
+
+  `ChatDeepSeek._streamResponseChunks` copied `tool_calls` and
+  `tool_call_chunks` from each streamed chunk's message, which is typed as a
+  `BaseMessageChunk`. The message is an `AIMessageChunk` for assistant deltas
+  but a `ChatMessageChunk` when the stream sends no role, so the fields are now
+  read once, after an `AIMessageChunk.isInstance` check.
+
+  No behaviour change.
+
+## 1.1.28
+
+### Patch Changes
+
+- [#12475](https://github.com/langchain-ai/langchainjs/pull/12475) [`22175c4`](https://github.com/langchain-ai/langchainjs/commit/22175c48796536e617d1bdf7cf37aefba9295a5d) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - chore(deepseek): refresh model profiles from models.dev
+
+  Removes profiles for retired models that models.dev no longer lists: `deepseek-chat`, `deepseek-reasoner`. Their `profile` is now empty, so features that need profile data, such as fractional limits in `summarizationMiddleware`, no longer work with them.
+
+- Updated dependencies [[`8dc483d`](https://github.com/langchain-ai/langchainjs/commit/8dc483d2769eadbfed855232e844d959649b9fae), [`2a61272`](https://github.com/langchain-ai/langchainjs/commit/2a61272004476b21dfb7e087db58dc60b6b7db6c)]:
+  - @langchain/openai@1.8.7
+
+## 1.1.27
+
+### Patch Changes
+
+- Updated dependencies [[`12d3930`](https://github.com/langchain-ai/langchainjs/commit/12d39305d21b745abdd28ece9931cc628e6edc15), [`aa51f22`](https://github.com/langchain-ai/langchainjs/commit/aa51f2288592a27fc604a8af245a4ba97fa8f1c6)]:
+  - @langchain/openai@1.8.6
+
+## 1.1.26
+
+### Patch Changes
+
+- Updated dependencies [[`bbf8a1a`](https://github.com/langchain-ai/langchainjs/commit/bbf8a1af2c668223fd7ac570f0f5b3a4318e3095)]:
+  - @langchain/openai@1.8.5
+
+## 1.1.25
+
+### Patch Changes
+
+- Updated dependencies [[`9920d4b`](https://github.com/langchain-ai/langchainjs/commit/9920d4b33dee5bc0cfb33d859246edf8973c86eb)]:
+  - @langchain/openai@1.8.4
+
+## 1.1.24
+
+### Patch Changes
+
+- Updated dependencies [[`e92e44d`](https://github.com/langchain-ai/langchainjs/commit/e92e44d738a394a6b7325978858b3c35d7a7c88a)]:
+  - @langchain/openai@1.8.3
+
+## 1.1.23
+
+### Patch Changes
+
+- Updated dependencies [[`a7c960f`](https://github.com/langchain-ai/langchainjs/commit/a7c960fd1a1fa3d32717965311168667980e77a3)]:
+  - @langchain/openai@1.8.2
+
+## 1.1.22
+
+### Patch Changes
+
+- Updated dependencies [[`0c268f5`](https://github.com/langchain-ai/langchainjs/commit/0c268f53cadcddf6884162ed608333224c05868d), [`8103487`](https://github.com/langchain-ai/langchainjs/commit/8103487c55784c5befd84c1bc803546f720f806e)]:
+  - @langchain/openai@1.8.1
+
+## 1.1.21
+
+### Patch Changes
+
+- Updated dependencies [[`b5135cc`](https://github.com/langchain-ai/langchainjs/commit/b5135cc189adbf313f4e92c1527f96a40a546977)]:
+  - @langchain/openai@1.8.0
+
+## 1.1.20
+
+### Patch Changes
+
+- Updated dependencies [[`95b191b`](https://github.com/langchain-ai/langchainjs/commit/95b191b1928ee8f4e20e51aa821f5c5fd4b8b3da)]:
+  - @langchain/openai@1.7.1
+
+## 1.1.19
+
+### Patch Changes
+
+- Updated dependencies [[`2caf64d`](https://github.com/langchain-ai/langchainjs/commit/2caf64da3f02730f3cd2aab0c15de6eab41a01da)]:
+  - @langchain/openai@1.7.0
+
+## 1.1.18
+
+### Patch Changes
+
+- Updated dependencies [[`d71c542`](https://github.com/langchain-ai/langchainjs/commit/d71c542fb1d9cd1ceb310a4759591c024cf0d57d)]:
+  - @langchain/openai@1.6.3
+
 ## 1.1.17
 
 ### Patch Changes

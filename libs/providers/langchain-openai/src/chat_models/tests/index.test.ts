@@ -2165,7 +2165,10 @@ describe("profile.fileMimeTypes", () => {
     const { fileMimeTypes: _fileMimeTypes, ...expectedProfile } =
       PROFILES["gpt-5.5"];
     expect(model.profile.fileMimeTypes).toBeUndefined();
-    expect(model.profile).toEqual(expectedProfile);
+    expect(model.profile).toEqual({
+      ...expectedProfile,
+      midConversationTools: false,
+    });
   });
 
   test("ChatOpenAI includes file MIME types with useResponsesApi", () => {
@@ -2186,19 +2189,14 @@ describe("profile.fileMimeTypes", () => {
     );
   });
 
-  // "o1" and "o3" are valid bare JS identifiers, so the generated profiles.ts
-  // emits their keys unquoted (`o1: {`) unlike every other model name — a
-  // shape worth covering directly since it has tripped up tooling before.
-  test.each(["o1", "o3"])(
-    "ChatOpenAIResponses includes file MIME types for %s",
-    (model) => {
-      const chatModel = new ChatOpenAIResponses({ model, apiKey: "test" });
-      expect(chatModel.profile.fileMimeTypes).toEqual(
-        PROFILES[model].fileMimeTypes
-      );
-      expect(chatModel.profile.fileMimeTypes).toBeDefined();
-    }
-  );
+  // "o3" is a valid bare JS identifier, so the generated profiles.ts emits its
+  // key unquoted (`o3: {`) unlike most model names — a shape worth covering
+  // directly since it has tripped up tooling before.
+  test("ChatOpenAIResponses includes file MIME types for o3", () => {
+    const chatModel = new ChatOpenAIResponses({ model: "o3", apiKey: "test" });
+    expect(chatModel.profile.fileMimeTypes).toEqual(PROFILES.o3.fileMimeTypes);
+    expect(chatModel.profile.fileMimeTypes).toBeDefined();
+  });
 
   test("omits file MIME types for models without file inputs", () => {
     const model = new ChatOpenAIResponses({
@@ -2226,5 +2224,58 @@ describe("profile.fileMimeTypes", () => {
     // ...but the shared static table still has it, proving nothing was
     // deleted in place.
     expect(PROFILES["gpt-5.5"].fileMimeTypes).toBeDefined();
+  });
+});
+
+describe("profile.midConversationTools", () => {
+  test("ChatOpenAIResponses keeps mid-conversation support", () => {
+    const model = new ChatOpenAIResponses({ model: "gpt-5.5", apiKey: "test" });
+    expect(model.profile.midConversationSystemMessages).toBe(true);
+    expect(model.profile.midConversationTools).toBe(true);
+  });
+
+  test("ChatOpenAICompletions turns off mid-conversation tools", () => {
+    const model = new ChatOpenAICompletions({
+      model: "gpt-5.5",
+      apiKey: "test",
+    });
+    expect(model.profile.midConversationSystemMessages).toBe(true);
+    expect(model.profile.midConversationTools).toBe(false);
+  });
+
+  test("ChatOpenAI turns off mid-conversation tools without the Responses API", () => {
+    const model = new ChatOpenAI({ model: "gpt-5.5", apiKey: "test" });
+    expect(model.profile.midConversationTools).toBe(false);
+  });
+
+  test("ChatOpenAI keeps mid-conversation tools with useResponsesApi", () => {
+    const model = new ChatOpenAI({
+      model: "gpt-5.5",
+      apiKey: "test",
+      useResponsesApi: true,
+    });
+    expect(model.profile.midConversationTools).toBe(true);
+  });
+
+  test("ChatOpenAI keeps mid-conversation tools for Responses-preferring models", () => {
+    const model = new ChatOpenAI({ model: "gpt-5.2-pro", apiKey: "test" });
+    expect(model.profile.midConversationTools).toBe(true);
+  });
+
+  test("leaves models without the capability unset", () => {
+    const model = new ChatOpenAICompletions({
+      model: "gpt-4o",
+      apiKey: "test",
+    });
+    expect(model.profile.midConversationTools).toBeUndefined();
+  });
+
+  test("does not mutate the shared profile registry", () => {
+    const model = new ChatOpenAICompletions({
+      model: "gpt-5.5",
+      apiKey: "test",
+    });
+    expect(model.profile.midConversationTools).toBe(false);
+    expect(PROFILES["gpt-5.5"].midConversationTools).toBe(true);
   });
 });

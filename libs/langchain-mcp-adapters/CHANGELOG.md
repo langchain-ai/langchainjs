@@ -1,5 +1,25 @@
 # @langchain/mcp-adapters
 
+## 2.0.3
+
+### Patch Changes
+
+- [#12192](https://github.com/langchain-ai/langchainjs/pull/12192) [`9920d4b`](https://github.com/langchain-ai/langchainjs/commit/9920d4b33dee5bc0cfb33d859246edf8973c86eb) Thanks [@jkennedyvz](https://github.com/jkennedyvz)! - Require Zod 4.6.6 or newer for installed dependencies to exclude versions affected by GHSA-mrhx-c7xc-m3w5. Zod v3 schemas remain supported through the bundled `zod/v3` entry point.
+
+## 2.0.2
+
+### Patch Changes
+
+- [#12101](https://github.com/langchain-ai/langchainjs/pull/12101) [`a947c9c`](https://github.com/langchain-ai/langchainjs/commit/a947c9c3ead4225ff111e30145abe684c3652a43) Thanks [@hntrl](https://github.com/hntrl)! - Connect to and list tools from configured MCP servers concurrently during discovery instead of one server at a time, so `listTools()`/`listToolsets()` take as long as the slowest server rather than the sum of all of them.
+
+## 2.0.1
+
+### Patch Changes
+
+- [#11804](https://github.com/langchain-ai/langchainjs/pull/11804) [`0552450`](https://github.com/langchain-ai/langchainjs/commit/0552450883862054cab97891be4373b232caf9e8) Thanks [@byhow](https://github.com/byhow)! - Keep the SDK error as `cause` after an HTTP→SSE fallback. When a Streamable HTTP connection falls back to SSE and the SSE attempt fails, the thrown `MCPClientError` now has the SSE attempt's SDK error (an `UnauthorizedError`, or the SSE 401) as its `cause`, one level down as for a direct HTTP or SSE connection, instead of a second `MCPClientError`. Code that checks `UnauthorizedError.isInstance(error.cause)`, such as an OAuth login handler, now works for SSE-only servers too.
+
+- [#11845](https://github.com/langchain-ai/langchainjs/pull/11845) [`1b5ac16`](https://github.com/langchain-ai/langchainjs/commit/1b5ac16fda8099c8a28cebd9328d5c6494dc4e8f) Thanks [@hntrl](https://github.com/hntrl)! - Use a single underscore between MCP server names and tool names (`server_tool` instead of `server__tool`). The separator for `additionalToolNamePrefix` remains unchanged (`mcp__server_tool`).
+
 ## 2.0.0
 
 ### Major Changes

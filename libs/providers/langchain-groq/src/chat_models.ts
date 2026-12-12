@@ -46,7 +46,6 @@ import type {
   ChatCompletionCreateParamsStreaming,
   ChatCompletionTool,
 } from "groq-sdk/resources/chat/completions";
-import type { RequestOptions } from "groq-sdk/core";
 import { Runnable } from "@langchain/core/runnables";
 import {
   BaseLanguageModelInput,
@@ -80,6 +79,27 @@ import {
 } from "@langchain/core/language_models/structured_output";
 
 type ChatGroqToolType = BindToolsInput | ChatCompletionTool;
+
+// Core reads `normalized_finish_reason` but no longer maps provider values.
+const NORMALIZED_FINISH_REASONS: Record<string, string> = {
+  stop: "stop",
+  length: "length",
+  max_tokens: "length",
+  tool_calls: "tool_call",
+  function_call: "tool_call",
+  content_filter: "content_filter",
+};
+
+function finishReasonFields(
+  finishReason: string | null | undefined
+): Record<string, string> {
+  if (!finishReason) return {};
+  return {
+    finish_reason: finishReason,
+    normalized_finish_reason:
+      NORMALIZED_FINISH_REASONS[finishReason] ?? "other",
+  };
+}
 
 /**
  * Const list of fields that we'll pick from the `ChatCompletionCreateParams` interface
@@ -1033,7 +1053,7 @@ export class ChatGroq extends BaseChatModel<
   );
   constructor(fields: ChatGroqInput);
   constructor(
-    modelOrFields?: string | ChatGroqInput,
+    modelOrFields: string | ChatGroqInput,
     fields?: Omit<ChatGroqInput, "model">
   ) {
     const params =
@@ -1059,7 +1079,6 @@ export class ChatGroq extends BaseChatModel<
       dangerouslyAllowBrowser: true,
       baseURL: params.baseUrl,
       timeout: params.timeout,
-      httpAgent: params.httpAgent,
       fetch: params.fetch,
       maxRetries: 0,
       defaultHeaders,
@@ -1099,17 +1118,17 @@ export class ChatGroq extends BaseChatModel<
 
   async completionWithRetry(
     request: ChatCompletionCreateParamsStreaming,
-    options?: RequestOptions
+    options?: Groq.RequestOptions
   ): Promise<AsyncIterable<ChatCompletionsAPI.ChatCompletionChunk>>;
 
   async completionWithRetry(
     request: ChatCompletionCreateParamsNonStreaming,
-    options?: RequestOptions
+    options?: Groq.RequestOptions
   ): Promise<ChatCompletion>;
 
   async completionWithRetry(
     request: ChatCompletionCreateParams,
-    options?: RequestOptions
+    options?: Groq.RequestOptions
   ): Promise<
     AsyncIterable<ChatCompletionsAPI.ChatCompletionChunk> | ChatCompletion
   > {
@@ -1268,7 +1287,7 @@ export class ChatGroq extends BaseChatModel<
       // oxlint-disable-next-line @typescript-eslint/no-explicit-any
       const generationInfo: Record<string, any> = { ...newTokenIndices };
       if (choice.finish_reason != null) {
-        generationInfo.finish_reason = choice.finish_reason;
+        Object.assign(generationInfo, finishReasonFields(choice.finish_reason));
         // Only include system fingerprint in the last chunk for now
         // to avoid concatenation issues
         generationInfo.system_fingerprint = data.system_fingerprint;
@@ -1405,7 +1424,7 @@ export class ChatGroq extends BaseChatModel<
           ),
         };
         generation.generationInfo = {
-          ...(part.finish_reason ? { finish_reason: part.finish_reason } : {}),
+          ...finishReasonFields(part.finish_reason),
           ...(part.logprobs ? { logprobs: part.logprobs } : {}),
         };
         generations.push(generation);

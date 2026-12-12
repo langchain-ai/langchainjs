@@ -1,5 +1,104 @@
 # @langchain/xai
 
+## 1.5.10
+
+### Patch Changes
+
+- Updated dependencies [[`50e9468`](https://github.com/langchain-ai/langchainjs/commit/50e9468a68b46e0f0f88a36db8c9f399d3a13845), [`38ee96f`](https://github.com/langchain-ai/langchainjs/commit/38ee96fcab1dc1931169f445944291cf80aaf66a), [`53fbc61`](https://github.com/langchain-ai/langchainjs/commit/53fbc61e8c0fc20e459d028c8fa0b3de7e4a07b8)]:
+  - @langchain/openai@1.8.8
+
+## 1.5.9
+
+### Patch Changes
+
+- [#12481](https://github.com/langchain-ai/langchainjs/pull/12481) [`56cfcf9`](https://github.com/langchain-ai/langchainjs/commit/56cfcf9a89f3764139bc059c2d38a2753fa1cd7e) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - chore(xai): refresh model profiles from models.dev
+
+  Removes profiles for retired models that models.dev no longer lists: `grok-2-latest`, `grok-2-vision`, `grok-2-vision-1212`, `grok-2-vision-latest`, `grok-3`, `grok-3-fast`, `grok-3-fast-latest`, `grok-3-latest`, `grok-3-mini`, `grok-3-mini-fast`, `grok-3-mini-fast-latest`, `grok-3-mini-latest`, `grok-4`, `grok-4-1-fast`, `grok-4-1-fast-non-reasoning`, `grok-4-fast`, `grok-4-fast-non-reasoning`, `grok-code-fast-1`, `grok-vision-beta`. Their `profile` is now empty, so features that need profile data, such as fractional limits in `summarizationMiddleware`, no longer work with them.
+
+- [#12481](https://github.com/langchain-ai/langchainjs/pull/12481) [`56cfcf9`](https://github.com/langchain-ai/langchainjs/commit/56cfcf9a89f3764139bc059c2d38a2753fa1cd7e) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - fix(xai): default `ChatXAI` and `ChatXAIResponses` to `grok-4.7`
+
+  The previous defaults, `grok-3-fast` and `grok-3`, are retired and no longer have model profiles. Pass `model` explicitly to keep using a different model.
+
+- Updated dependencies [[`8dc483d`](https://github.com/langchain-ai/langchainjs/commit/8dc483d2769eadbfed855232e844d959649b9fae), [`2a61272`](https://github.com/langchain-ai/langchainjs/commit/2a61272004476b21dfb7e087db58dc60b6b7db6c)]:
+  - @langchain/openai@1.8.7
+
+## 1.5.8
+
+### Patch Changes
+
+- Updated dependencies [[`12d3930`](https://github.com/langchain-ai/langchainjs/commit/12d39305d21b745abdd28ece9931cc628e6edc15), [`aa51f22`](https://github.com/langchain-ai/langchainjs/commit/aa51f2288592a27fc604a8af245a4ba97fa8f1c6)]:
+  - @langchain/openai@1.8.6
+
+## 1.5.7
+
+### Patch Changes
+
+- Updated dependencies [[`bbf8a1a`](https://github.com/langchain-ai/langchainjs/commit/bbf8a1af2c668223fd7ac570f0f5b3a4318e3095)]:
+  - @langchain/openai@1.8.5
+
+## 1.5.6
+
+### Patch Changes
+
+- Updated dependencies [[`9920d4b`](https://github.com/langchain-ai/langchainjs/commit/9920d4b33dee5bc0cfb33d859246edf8973c86eb)]:
+  - @langchain/openai@1.8.4
+
+## 1.5.5
+
+### Patch Changes
+
+- Updated dependencies [[`e92e44d`](https://github.com/langchain-ai/langchainjs/commit/e92e44d738a394a6b7325978858b3c35d7a7c88a)]:
+  - @langchain/openai@1.8.3
+
+## 1.5.4
+
+### Patch Changes
+
+- Updated dependencies [[`a7c960f`](https://github.com/langchain-ai/langchainjs/commit/a7c960fd1a1fa3d32717965311168667980e77a3)]:
+  - @langchain/openai@1.8.2
+
+## 1.5.3
+
+### Patch Changes
+
+- Updated dependencies [[`0c268f5`](https://github.com/langchain-ai/langchainjs/commit/0c268f53cadcddf6884162ed608333224c05868d), [`8103487`](https://github.com/langchain-ai/langchainjs/commit/8103487c55784c5befd84c1bc803546f720f806e)]:
+  - @langchain/openai@1.8.1
+
+## 1.5.2
+
+### Patch Changes
+
+- Updated dependencies [[`b5135cc`](https://github.com/langchain-ai/langchainjs/commit/b5135cc189adbf313f4e92c1527f96a40a546977)]:
+  - @langchain/openai@1.8.0
+
+## 1.5.1
+
+### Patch Changes
+
+- Updated dependencies [[`95b191b`](https://github.com/langchain-ai/langchainjs/commit/95b191b1928ee8f4e20e51aa821f5c5fd4b8b3da)]:
+  - @langchain/openai@1.7.1
+
+## 1.5.0
+
+### Minor Changes
+
+- [#11986](https://github.com/langchain-ai/langchainjs/pull/11986) [`2caf64d`](https://github.com/langchain-ai/langchainjs/commit/2caf64da3f02730f3cd2aab0c15de6eab41a01da) Thanks [@richardscarrott](https://github.com/richardscarrott)! - feat(xai): stream Responses tool-call args as `tool-call-delta` slices
+
+  - In Responses mode, tool-call args now stream as `tool-call-delta` slices, through `@langchain/openai`'s converter.
+  - The `@langchain/core` peer is now `^1.3.0`, so pinning `@langchain/core` below 1.3.0 also keeps xAI on snapshots.
+
+### Patch Changes
+
+- Updated dependencies [[`2caf64d`](https://github.com/langchain-ai/langchainjs/commit/2caf64da3f02730f3cd2aab0c15de6eab41a01da)]:
+  - @langchain/openai@1.7.0
+
+## 1.4.18
+
+### Patch Changes
+
+- Updated dependencies [[`d71c542`](https://github.com/langchain-ai/langchainjs/commit/d71c542fb1d9cd1ceb310a4759591c024cf0d57d)]:
+  - @langchain/openai@1.6.3
+
 ## 1.4.17
 
 ### Patch Changes

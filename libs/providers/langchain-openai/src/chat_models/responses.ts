@@ -30,7 +30,7 @@ import {
 import { OpenAIVerbosityParam } from "../types.js";
 import { convertOpenAIResponsesStream } from "../utils/responses_stream_events.js";
 import { normalizePromptCacheRetention } from "../utils/misc.js";
-import { withoutFileMimeTypesUnlessSupported } from "../utils/file_mime_types.js";
+import { profileForApi } from "../utils/profile.js";
 
 export interface ChatOpenAIResponsesCallOptions extends BaseChatOpenAICallOptions {
   /**
@@ -87,7 +87,7 @@ export class ChatOpenAIResponses<
   }
 
   override get profile(): ModelProfile {
-    return withoutFileMimeTypesUnlessSupported(super.profile, true);
+    return profileForApi(super.profile, true);
   }
 
   override invocationParams(
@@ -123,9 +123,24 @@ export class ChatOpenAIResponses<
         ? options?.tool_choice
         : (() => {
             const formatted = formatToOpenAIToolChoice(options?.tool_choice);
+            // "none" | "auto" | "required" are valid Responses `tool_choice`
+            // values (ToolChoiceOptions) and need no conversion — only the
+            // named-function shape differs between the two APIs.
+            if (typeof formatted === "string") {
+              return formatted;
+            }
             if (typeof formatted === "object" && "type" in formatted) {
               if (formatted.type === "function") {
-                return { type: "function", name: formatted.function.name };
+                const name =
+                  "name" in formatted && typeof formatted.name === "string"
+                    ? formatted.name
+                    : formatted.function?.name;
+                if (typeof name !== "string" || name.length === 0) {
+                  throw new Error(
+                    "Invalid tool_choice: function name must be a non-empty string."
+                  );
+                }
+                return { type: "function", name };
               } else if (formatted.type === "allowed_tools") {
                 return {
                   type: "allowed_tools",

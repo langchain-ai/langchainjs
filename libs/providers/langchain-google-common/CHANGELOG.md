@@ -1,5 +1,54 @@
 # @langchain/google-common
 
+## 2.3.9
+
+### Patch Changes
+
+- [#12367](https://github.com/langchain-ai/langchainjs/pull/12367) [`50dd27d`](https://github.com/langchain-ai/langchainjs/commit/50dd27d0f3788a97b122a63f5118484421dea9a6) Thanks [@jacoblee93](https://github.com/jacoblee93)! - fix(google): drop Gemini `cache_read` when it exceeds the prompt token count
+
+  With grounding (for example `googleSearch`) enabled, Gemini can report a
+  `cachedContentTokenCount` far larger than `promptTokenCount`. Cached tokens are
+  a subset of the prompt, so that value is impossible; passing it through as
+  `input_token_details.cache_read` inflated cache-read counts and cost in
+  LangSmith. The count is now dropped when it exceeds the prompt, matching
+  `langchain-google-genai` in Python.
+
+- [#12476](https://github.com/langchain-ai/langchainjs/pull/12476) [`425cf17`](https://github.com/langchain-ai/langchainjs/commit/425cf175729aad11ddf273ad39d33d1b28c097c1) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - chore(google-common): refresh model profiles from models.dev
+
+  Removes profiles for retired models that models.dev no longer lists: `gemini-2.0-flash`, `gemini-2.0-flash-lite`, `gemini-2.5-flash`, `gemini-2.5-flash-lite`, `gemini-2.5-flash-lite-preview-06-17`, `gemini-2.5-flash-lite-preview-09-2025`, `gemini-2.5-flash-preview-04-17`, `gemini-2.5-flash-preview-05-20`, `gemini-2.5-flash-preview-09-2025`, `gemini-2.5-pro`, `gemini-2.5-pro-preview-05-06`, `gemini-2.5-pro-preview-06-05`, `gemini-3-pro-preview`, `gemini-flash-latest`, `gemini-flash-lite-latest`, `openai/gpt-oss-20b-maas`, `zai-org/glm-4.7-maas`, `zai-org/glm-5-maas`. Their `profile` is now empty, so features that need profile data, such as fractional limits in `summarizationMiddleware`, no longer work with them.
+
+## 2.3.8
+
+No changes in this release.
+
+## 2.3.7
+
+### Patch Changes
+
+- [#12252](https://github.com/langchain-ai/langchainjs/pull/12252) [`bbf8a1a`](https://github.com/langchain-ai/langchainjs/commit/bbf8a1af2c668223fd7ac570f0f5b3a4318e3095) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - Set `finish_reason` and `normalized_finish_reason` in `response_metadata` on `invoke` and streamed results, and emit them on `message-finish`. `SAFETY`, `PROHIBITED_CONTENT` and `BLOCKLIST` normalize to `refusal`, `MALFORMED_FUNCTION_CALL` and `MALFORMED_RESPONSE` to `error`, and unmapped values to `other`.
+
+## 2.3.6
+
+### Patch Changes
+
+- [#12141](https://github.com/langchain-ai/langchainjs/pull/12141) [`4585842`](https://github.com/langchain-ai/langchainjs/commit/4585842d7e7d04ca14dc8976569c7984ad97218d) Thanks [@hntrl](https://github.com/hntrl)! - Only route Google chat models through the LangSmith gateway when no credentials are passed. Explicit `apiKey`, `authOptions`, `credentials`, or `googleAuthOptions` now go straight to Google.
+
+## 2.3.5
+
+### Patch Changes
+
+- [#12123](https://github.com/langchain-ai/langchainjs/pull/12123) [`a903bf5`](https://github.com/langchain-ai/langchainjs/commit/a903bf5e37b6ec9108424f7062c14fa5a31e2a36) Thanks [@hntrl](https://github.com/hntrl)! - Preserve streamed Claude tool-call arguments on replay and system prompt cache-control blocks on Vertex AI.
+
+## 2.3.4
+
+No changes in this release.
+
+## 2.3.3
+
+### Patch Changes
+
+- [#11988](https://github.com/langchain-ai/langchainjs/pull/11988) [`2a37b67`](https://github.com/langchain-ai/langchainjs/commit/2a37b672115a99136d645c3f96633d00421312d6) Thanks [@jacoblee93](https://github.com/jacoblee93)! - Backport LangSmith gateway routing to `ChatVertexAI` in the Node and web packages through `@langchain/google-common`, including streaming, custom gateway URLs, and explicit regional project configuration. Honor custom endpoints in Vertex Express requests.
+
 ## 2.3.2
 
 ## 2.3.1

@@ -1131,11 +1131,33 @@ describe("Google Mock", () => {
     },
   ];
 
+  const testReasoning4Effort: TestReasoning[] = [
+    {
+      model: "gemini-4-carbon",
+      reasoningEffort: "xhigh",
+      expectIncludeThoughts: true,
+      expectThinkingLevel: "HIGH",
+    },
+    {
+      model: "gemini-4-hydrogen",
+      reasoningEffort: "xhigh",
+      expectIncludeThoughts: true,
+      expectThinkingLevel: "XHIGH",
+    },
+    {
+      model: "gemini-4-neon",
+      reasoningEffort: "xhigh",
+      expectIncludeThoughts: true,
+      expectThinkingLevel: "XHIGH",
+    },
+  ];
+
   const testReasoning: TestReasoning[] = [
     ...testReasoning25Tokens,
     ...testReasoning3Tokens,
     ...testReasoning25Effort,
     ...testReasoning3Effort,
+    ...testReasoning4Effort,
   ];
 
   describe.each(testReasoning)(
@@ -1164,6 +1186,19 @@ describe("Google Mock", () => {
       });
     }
   );
+
+  test("omits thinkingBudget 0 for gemini-2.5-flash on the Gemini API", async () => {
+    const llm = newChatGoogle({
+      model: "gemini-2.5-flash",
+      responseFile: "gemini-chat-001.json",
+      maxReasoningTokens: 0,
+      platformType: "gai",
+    });
+    await llm.invoke("What is 1+1?");
+    expect(
+      recorder?.request?.body?.generationConfig?.thinkingConfig
+    ).toBeUndefined();
+  });
 
   describe("streaming usage_metadata", () => {
     test("each chunk carries delta usage_metadata that sums to correct totals", async () => {
@@ -1833,3 +1868,65 @@ describe("withStructuredOutput type narrowing", () => {
     assertType<true>(_check);
   });
 });
+
+test.each([true, false])(
+  "usage-only streaming respects streamUsage=%s",
+  async (streamUsage) => {
+    const llm = new ChatGoogle({
+      model: "gemini-4-argon",
+      streamUsage,
+      apiClient: new MockStreamingApiClient([
+        {
+          candidates: [
+            {
+              content: { parts: [{ text: "Hello" }], role: "model" },
+              finishReason: "STOP",
+            },
+          ],
+          usageMetadata: {
+            promptTokenCount: 5,
+            candidatesTokenCount: 1,
+            totalTokenCount: 6,
+          },
+        },
+        {},
+        {
+          usageMetadata: {
+            promptTokenCount: 5,
+            candidatesTokenCount: 3,
+            totalTokenCount: 8,
+          },
+        },
+        {
+          candidates: [],
+          usageMetadata: {
+            promptTokenCount: 5,
+            candidatesTokenCount: 4,
+            totalTokenCount: 9,
+          },
+        },
+      ]),
+    });
+    const chunks: AIMessageChunk[] = [];
+    for await (const chunk of await llm.stream("Hello")) chunks.push(chunk);
+    expect(chunks).toHaveLength(streamUsage ? 3 : 1);
+    expect(chunks[0].content).toBe("Hello");
+    if (streamUsage) {
+      expect(chunks[1].usage_metadata).toMatchObject({
+        input_tokens: 0,
+        output_tokens: 2,
+        total_tokens: 2,
+      });
+      expect(chunks[2].usage_metadata).toMatchObject({
+        input_tokens: 0,
+        output_tokens: 1,
+        total_tokens: 1,
+      });
+      expect(chunks.reduce((a, b) => a.concat(b)).usage_metadata).toMatchObject(
+        { input_tokens: 5, output_tokens: 4, total_tokens: 9 }
+      );
+    } else {
+      expect(chunks[0].usage_metadata).toBeUndefined();
+    }
+  }
+);

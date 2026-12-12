@@ -130,6 +130,33 @@ export interface ModelProfile {
   reasoningOutput?: boolean;
 
   /**
+   * Reasoning-effort levels the model accepts (e.g. `["low", "medium", "high"]`).
+   *
+   * Absent or empty when the model has no configurable reasoning effort, or
+   * when its levels are not known. Only meaningful when
+   * {@link reasoningOutput} is `true`.
+   *
+   * @example
+   * ```typescript
+   * const profile: ModelProfile = {
+   *   reasoningOutput: true,
+   *   reasoningEffortLevels: ["low", "medium", "high", "xhigh"],
+   * };
+   * ```
+   */
+  reasoningEffortLevels?: string[];
+
+  /**
+   * The provider's documented default reasoning-effort level, if known.
+   *
+   * Absent when no default is documented. Only meaningful when
+   * {@link reasoningEffortLevels} is non-empty. It is not necessarily one of
+   * those levels: a model may default to behavior that no explicit level
+   * selects.
+   */
+  reasoningEffortDefault?: string;
+
+  /**
    * Whether the model can generate image outputs.
    *
    * When `true`, the model can produce images as part of its response,
@@ -180,6 +207,29 @@ export interface ModelProfile {
    * @see {@link toolCalling} for basic tool calling support
    */
   toolChoice?: boolean;
+
+  /**
+   * Whether a system message after the first turn is sent where it sits.
+   *
+   * When `true`, the instruction applies from its position onwards, and the
+   * prompt prefix before it stays unchanged. Absent or `false` means the chat
+   * model may move it into the leading system prompt, or the provider may
+   * reject it.
+   */
+  midConversationSystemMessages?: boolean;
+
+  /**
+   * Whether tools can be added mid-conversation.
+   *
+   * The tool is added through a message rather than the request's tool list,
+   * so the prompt prefix before it stays unchanged. Implies
+   * {@link midConversationSystemMessages}.
+   *
+   * The message format is provider-specific. Every provider that sets this
+   * accepts a tool's full definition; some also accept a reference to a tool
+   * already in the request, or can remove a tool.
+   */
+  midConversationTools?: boolean;
 
   /**
    * Whether the model supports structured output generation.
