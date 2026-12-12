@@ -388,6 +388,312 @@ describe("connection ownership", () => {
   });
 });
 
+describe("reconnected tool execution", () => {
+  function trackClientLifecycle() {
+    const closedClients = new WeakSet<SDKClient>();
+    const transports: { onclose?: () => void }[] = [];
+
+    const connect = vi
+      .spyOn(SDKClient.prototype, "connect")
+      .mockImplementation(async function (transport) {
+        transports.push(transport);
+      });
+
+    vi.spyOn(SDKClient.prototype, "close").mockImplementation(async function (
+      this: SDKClient
+    ) {
+      closedClients.add(this);
+    });
+
+    vi.spyOn(SDKClient.prototype, "listTools").mockResolvedValue({
+      tools: [{ name: "echo", inputSchema: { type: "object" } }],
+    });
+
+    const callTool = vi
+      .spyOn(SDKClient.prototype, "callTool")
+      .mockImplementation(async function (this: SDKClient, params, options) {
+        options?.signal?.throwIfAborted();
+        if (closedClients.has(this)) {
+          throw new Error("Not connected");
+        }
+        return {
+          content: [{ type: "text", text: `ok:${params.name}` }],
+        };
+      });
+
+    return { closedClients, transports, connect, callTool };
+  }
+
+  test.each([
+    {
+      name: "stdio restart",
+      server: {
+        mode: "legacy" as const,
+        transport: "stdio" as const,
+        command: "node",
+        args: ["server.js"],
+        restart: { enabled: true, maxAttempts: 3, delayMs: 10 },
+      },
+    },
+    {
+      name: "SSE reconnect",
+      server: {
+        mode: "legacy" as const,
+        transport: "sse" as const,
+        url: "https://example.com/sse",
+        reconnect: { enabled: true, maxAttempts: 3, delayMs: 10 },
+      },
+    },
+  ])(
+    "routes previously issued tools to the live client after $name",
+    async ({ server }) => {
+      const { transports, connect, callTool } = trackClientLifecycle();
+      const adapter = new MCPAdapter({ servers: { svc: server } });
+
+      try {
+        const [tool] = await adapter.listTools();
+        const firstClient = await adapter.getClient("svc");
+
+        await expect(tool.invoke({})).resolves.toBe("ok:echo");
+        expect(callTool.mock.contexts.at(-1)).toBe(firstClient);
+
+        // First disconnect and automatic reconnect
+        transports[0].onclose?.();
+        await vi.waitFor(() => expect(connect).toHaveBeenCalledTimes(2));
+
+        const secondClient = await adapter.getClient("svc");
+        expect(secondClient).toBeDefined();
+        expect(secondClient).not.toBe(firstClient);
+
+        await expect(tool.invoke({})).resolves.toBe("ok:echo");
+        expect(callTool.mock.contexts.at(-1)).toBe(secondClient);
+
+        // Second consecutive disconnect and automatic reconnect
+        transports[1].onclose?.();
+        await vi.waitFor(() => expect(connect).toHaveBeenCalledTimes(3));
+
+        const thirdClient = await adapter.getClient("svc");
+        expect(thirdClient).toBeDefined();
+        expect(thirdClient).not.toBe(secondClient);
+
+        await expect(tool.invoke({})).resolves.toBe("ok:echo");
+        expect(callTool.mock.contexts.at(-1)).toBe(thirdClient);
+      } finally {
+        await adapter.close();
+      }
+    }
+  );
+
+  test("preserves custom SSE transport identity and supports header forks after reconnect", async () => {
+    const { transports, connect, callTool } = trackClientLifecycle();
+    const beforeToolCall = vi
+      .fn()
+      .mockReturnValueOnce(undefined)
+      .mockReturnValueOnce({ headers: { "x-request": "after-reconnect" } });
+
+    const adapter = new MCPAdapter({
+      servers: {
+        svc: {
+          mode: "legacy",
+          transport: "sse",
+          url: "https://example.com/sse",
+          reconnect: { enabled: true, maxAttempts: 2, delayMs: 10 },
+        },
+      },
+      beforeToolCall,
+    });
+
+    try {
+      const [tool] = await adapter.listTools(["svc"], {
+        headers: { "x-tenant": "alpha" },
+      });
+      const firstClient = await adapter.getClient("svc", {
+        headers: { "x-tenant": "alpha" },
+      });
+
+      transports[0].onclose?.();
+      await vi.waitFor(() => expect(connect).toHaveBeenCalledTimes(2));
+
+      const reconnectedClient = await adapter.getClient("svc", {
+        headers: { "x-tenant": "alpha" },
+      });
+      expect(reconnectedClient).toBeDefined();
+      expect(reconnectedClient).not.toBe(firstClient);
+
+      // Direct call after reconnect resolves the reconnected tenant client
+      await expect(tool.invoke({})).resolves.toBe("ok:echo");
+      expect(callTool.mock.contexts.at(-1)).toBe(reconnectedClient);
+
+      // Call with per-call headers forks from the live reconnected client
+      await expect(tool.invoke({})).resolves.toBe("ok:echo");
+      expect(connect).toHaveBeenCalledTimes(3);
+      expect(callTool.mock.contexts.at(-1)).not.toBe(firstClient);
+      expect(callTool.mock.contexts.at(-1)).not.toBe(reconnectedClient);
+    } finally {
+      await adapter.close();
+    }
+  });
+
+  test("fails cleanly with ToolException while disconnected before reconnect completes", async () => {
+    const { transports, connect } = trackClientLifecycle();
+    let releaseReconnect = () => {};
+    const reconnectGate = new Promise<void>((resolve) => {
+      releaseReconnect = resolve;
+    });
+
+    connect
+      .mockImplementationOnce(async (transport) => {
+        transports.push(transport);
+      })
+      .mockImplementationOnce(async (transport) => {
+        await reconnectGate;
+        transports.push(transport);
+      });
+
+    const adapter = new MCPAdapter({
+      servers: {
+        local: {
+          mode: "legacy",
+          transport: "stdio",
+          command: "node",
+          args: ["server.js"],
+          restart: { enabled: true, maxAttempts: 2, delayMs: 0 },
+        },
+      },
+    });
+
+    try {
+      const [tool] = await adapter.listTools();
+      transports[0].onclose?.();
+      await vi.waitFor(() => expect(connect).toHaveBeenCalledTimes(2));
+
+      // Reconnect handshake is still in flight, so no live client is registered yet
+      await expect(tool.invoke({})).rejects.toMatchObject({
+        name: "ToolException",
+        message: expect.stringContaining("Not connected"),
+      });
+
+      // Once reconnect finishes, the same tool instance recovers
+      releaseReconnect();
+      await vi.waitFor(async () => {
+        await expect(tool.invoke({})).resolves.toBe("ok:echo");
+      });
+    } finally {
+      releaseReconnect();
+      await adapter.close();
+    }
+  });
+
+  test("keeps tools from a closed epoch unbound even if the adapter is later reused", async () => {
+    const { callTool } = trackClientLifecycle();
+    const adapter = new MCPAdapter({
+      servers: {
+        local: {
+          mode: "legacy",
+          transport: "stdio",
+          command: "node",
+          args: ["server.js"],
+          restart: { enabled: true, maxAttempts: 2, delayMs: 10 },
+        },
+      },
+    });
+
+    try {
+      const [beforeClose] = await adapter.listTools();
+      await adapter.close();
+
+      await expect(beforeClose.invoke({})).rejects.toMatchObject({
+        name: "ToolException",
+        message: expect.stringContaining("Not connected"),
+      });
+
+      // Reopening the adapter starts a new epoch; old tools must not attach to it
+      const [afterReopen] = await adapter.listTools();
+      await expect(afterReopen.invoke({})).resolves.toBe("ok:echo");
+      const freshClient = await adapter.getClient("local");
+      expect(callTool.mock.contexts.at(-1)).toBe(freshClient);
+
+      await expect(beforeClose.invoke({})).rejects.toMatchObject({
+        name: "ToolException",
+        message: expect.stringContaining("Not connected"),
+      });
+    } finally {
+      await adapter.close();
+    }
+  });
+
+  test("rejects a reconnected client whose protocol era changed after discovery", async () => {
+    const { transports, connect, callTool } = trackClientLifecycle();
+    const era = vi
+      .spyOn(SDKClient.prototype, "getProtocolEra")
+      .mockReturnValue("modern");
+
+    const adapter = new MCPAdapter({
+      servers: {
+        local: {
+          transport: "stdio",
+          command: "node",
+          args: ["server.js"],
+          restart: { enabled: true, maxAttempts: 2, delayMs: 10 },
+        },
+      },
+    });
+
+    try {
+      const [tool] = await adapter.listTools();
+      era.mockReturnValue("legacy");
+
+      transports[0].onclose?.();
+      await vi.waitFor(() => expect(connect).toHaveBeenCalledTimes(2));
+
+      await expect(tool.invoke({})).rejects.toMatchObject({
+        name: "ToolException",
+        message: expect.stringContaining(
+          "changed protocol era after tool discovery"
+        ),
+      });
+      expect(callTool).not.toHaveBeenCalled();
+    } finally {
+      await adapter.close();
+    }
+  });
+
+  test("forwards timeout and abort signals to the reconnected client", async () => {
+    const { transports, connect, callTool } = trackClientLifecycle();
+    const adapter = new MCPAdapter({
+      servers: {
+        local: {
+          mode: "legacy",
+          transport: "stdio",
+          command: "node",
+          args: ["server.js"],
+          restart: { enabled: true, maxAttempts: 2, delayMs: 10 },
+        },
+      },
+    });
+
+    try {
+      const [tool] = await adapter.listTools();
+      transports[0].onclose?.();
+      await vi.waitFor(() => expect(connect).toHaveBeenCalledTimes(2));
+
+      await expect(
+        tool.invoke({}, { metadata: { timeoutMs: 2500 } })
+      ).resolves.toBe("ok:echo");
+      expect(callTool.mock.calls.at(-1)?.[1]).toMatchObject({ timeout: 2500 });
+
+      const controller = new AbortController();
+      const abortReason = new Error("caller aborted");
+      controller.abort(abortReason);
+      await expect(tool.invoke({}, { signal: controller.signal })).rejects.toBe(
+        abortReason
+      );
+    } finally {
+      await adapter.close();
+    }
+  });
+});
+
 describe("catalog identity", () => {
   test("isolates same-server tools across concurrent contexts and preserves configured header precedence", async () => {
     mockConnect();
