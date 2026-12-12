@@ -88,6 +88,16 @@ export type InputTokenDetails = ModalitiesTokenDetails & {
    * Since there was a cache miss, the cache was created from these tokens.
    */
   cache_creation?: number;
+
+  /**
+   * Input tokens written to a cache with a 30-minute lifetime.
+   */
+  cache_creation_30m?: number;
+
+  /**
+   * Input tokens written to a cache with a 12-hour lifetime.
+   */
+  cache_creation_12h?: number;
 };
 
 function mergeInputTokenDetails(
@@ -102,6 +112,20 @@ function mergeInputTokenDetails(
   }
   if (a?.cache_creation !== undefined || b?.cache_creation !== undefined) {
     output.cache_creation = (a?.cache_creation ?? 0) + (b?.cache_creation ?? 0);
+  }
+  if (
+    a?.cache_creation_30m !== undefined ||
+    b?.cache_creation_30m !== undefined
+  ) {
+    output.cache_creation_30m =
+      (a?.cache_creation_30m ?? 0) + (b?.cache_creation_30m ?? 0);
+  }
+  if (
+    a?.cache_creation_12h !== undefined ||
+    b?.cache_creation_12h !== undefined
+  ) {
+    output.cache_creation_12h =
+      (a?.cache_creation_12h ?? 0) + (b?.cache_creation_12h ?? 0);
   }
   return output;
 }

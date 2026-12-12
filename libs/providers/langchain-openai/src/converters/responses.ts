@@ -276,6 +276,8 @@ function toHoistedInputItem(
  *   - `input_token_details`: Object containing detailed input token information:
  *     - `cache_read`: Number of tokens read from cache (only included if available)
  *     - `cache_creation`: Number of tokens written to cache (only included if available)
+ *     - `cache_creation_30m` and `cache_creation_12h`: Cache-write tokens by lifetime
+ *       (only included when the Responses API reports the split)
  *   - `output_token_details`: Object containing detailed output token information:
  *     - `reasoning`: Number of tokens used for reasoning (only included if available)
  *
@@ -285,7 +287,11 @@ function toHoistedInputItem(
  *   input_tokens: 100,
  *   output_tokens: 50,
  *   total_tokens: 150,
- *   input_tokens_details: { cached_tokens: 20, cache_write_tokens: 30 },
+ *   input_tokens_details: {
+ *     cached_tokens: 20,
+ *     cache_write_tokens: 30,
+ *     cache_write_tokens_details: { ttl_30m_tokens: 10, ttl_12h_tokens: 20 }
+ *   },
  *   output_tokens_details: { reasoning_tokens: 10 }
  * };
  *
@@ -295,7 +301,12 @@ function toHoistedInputItem(
  * //   input_tokens: 100,
  * //   output_tokens: 50,
  * //   total_tokens: 150,
- * //   input_token_details: { cache_read: 20, cache_creation: 30 },
+ * //   input_token_details: {
+ * //     cache_read: 20,
+ * //     cache_creation: 30,
+ * //     cache_creation_30m: 10,
+ * //     cache_creation_12h: 20
+ * //   },
  * //   output_token_details: { reasoning: 10 }
  * // }
  * ```
@@ -319,6 +330,16 @@ export const convertResponsesUsageToUsageMetadata: Converter<
     }),
     ...(usage?.input_tokens_details?.cache_write_tokens != null && {
       cache_creation: usage?.input_tokens_details?.cache_write_tokens,
+    }),
+    ...(usage?.input_tokens_details?.cache_write_tokens_details
+      ?.ttl_30m_tokens != null && {
+      cache_creation_30m:
+        usage.input_tokens_details.cache_write_tokens_details.ttl_30m_tokens,
+    }),
+    ...(usage?.input_tokens_details?.cache_write_tokens_details
+      ?.ttl_12h_tokens != null && {
+      cache_creation_12h:
+        usage.input_tokens_details.cache_write_tokens_details.ttl_12h_tokens,
     }),
   };
   const outputTokenDetails = {
