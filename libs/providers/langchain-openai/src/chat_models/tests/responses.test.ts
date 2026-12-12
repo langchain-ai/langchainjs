@@ -1,5 +1,5 @@
 import { ContextOverflowError } from "@langchain/core/errors";
-import { HumanMessage } from "@langchain/core/messages";
+import { AIMessage, HumanMessage, ToolMessage } from "@langchain/core/messages";
 import { describe, it, expect, vi } from "vitest";
 import { ChatOpenAIResponses } from "../responses.js";
 
@@ -15,6 +15,56 @@ class TraceableChatOpenAIResponses extends ChatOpenAIResponses {
     return this._getCallOptionsForTracing(options ?? {}, params);
   }
 }
+
+it("sends a tool file as input_file in a Responses request", async () => {
+  const model = new ChatOpenAIResponses({
+    model: "gpt-4o",
+    apiKey: "test-key",
+  });
+  const stop = new Error("Stop after capturing the request");
+  const completion = vi
+    .spyOn(model, "completionWithRetry")
+    .mockRejectedValue(stop);
+
+  await expect(
+    model.invoke([
+      new HumanMessage("Read the report"),
+      new AIMessage({
+        content: "",
+        tool_calls: [{ id: "call_report", name: "read_file", args: {} }],
+      }),
+      new ToolMessage({
+        tool_call_id: "call_report",
+        content: [
+          { type: "text", text: "report.pdf" },
+          {
+            type: "file",
+            mimeType: "application/pdf",
+            data: "JVBERi0xLjQK",
+            metadata: { filename: "report.pdf" },
+          },
+        ],
+      }),
+    ])
+  ).rejects.toThrow(stop);
+
+  expect(completion.mock.calls[0]?.[0].input).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        type: "function_call_output",
+        call_id: "call_report",
+        output: [
+          { type: "input_text", text: "report.pdf" },
+          {
+            type: "input_file",
+            file_data: "data:application/pdf;base64,JVBERi0xLjQK",
+            filename: "report.pdf",
+          },
+        ],
+      }),
+    ])
+  );
+});
 
 describe("forced function tool choice", () => {
   const tools = [
