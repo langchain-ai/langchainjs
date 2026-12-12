@@ -68,37 +68,43 @@ function _getInputVariables(
 
   const inputVariables: Array<Extract<keyof InputValues, string>> = [];
   for (const v of Object.values(template)) {
-    if (typeof v === "string") {
-      parseTemplate(v, templateFormat).forEach((t) => {
-        if (t.type === "variable") {
-          inputVariables.push(t.name);
-        }
-      });
-    } else if (Array.isArray(v)) {
-      for (const x of v) {
-        if (typeof x === "string") {
-          parseTemplate(x, templateFormat).forEach((t) => {
-            if (t.type === "variable") {
-              inputVariables.push(t.name);
-            }
-          });
-        } else if (typeof x === "object") {
-          inputVariables.push(
-            ..._getInputVariables(x, templateFormat, depth + 1)
-          );
-        }
-      }
-    } else if (typeof v === "object" && v !== null) {
-      inputVariables.push(
-        ..._getInputVariables(
-          v as Record<string, unknown>,
-          templateFormat,
-          depth + 1
-        )
-      );
-    }
+    _collectInputVariables(v, templateFormat, depth, inputVariables);
   }
   return Array.from(new Set(inputVariables));
+}
+
+/**
+ * Walks one template value the same way whether it sits in an object or in a
+ * list: strings are parsed for variables, lists and objects are recursed into,
+ * and every other value (null, numbers, booleans) carries no variables.
+ */
+function _collectInputVariables(
+  value: unknown,
+  templateFormat: TemplateFormat,
+  depth: number,
+  inputVariables: Array<Extract<keyof InputValues, string>>
+): void {
+  if (typeof value === "string") {
+    parseTemplate(value, templateFormat).forEach((t) => {
+      if (t.type === "variable") {
+        inputVariables.push(t.name);
+      }
+    });
+  } else if (Array.isArray(value)) {
+    if (depth + 1 >= MAX_PROMPT_TEMPLATE_DEPTH) {
+      throw createPromptTemplateDepthError();
+    }
+    for (const item of value) {
+      _collectInputVariables(item, templateFormat, depth + 1, inputVariables);
+    }
+  } else if (typeof value === "object" && value !== null) {
+    if (depth + 1 >= MAX_PROMPT_TEMPLATE_DEPTH) {
+      throw createPromptTemplateDepthError();
+    }
+    for (const item of Object.values(value)) {
+      _collectInputVariables(item, templateFormat, depth + 1, inputVariables);
+    }
+  }
 }
 
 function _insertInputVariables(
@@ -113,30 +119,39 @@ function _insertInputVariables(
 
   const formatted: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(template)) {
-    if (typeof v === "string") {
-      formatted[k] = renderTemplate(v, templateFormat, inputs);
-    } else if (Array.isArray(v)) {
-      const formattedV: Array<unknown> = [];
-      for (const x of v) {
-        if (typeof x === "string") {
-          formattedV.push(renderTemplate(x, templateFormat, inputs));
-        } else if (typeof x === "object") {
-          formattedV.push(
-            _insertInputVariables(x, inputs, templateFormat, depth + 1)
-          );
-        }
-      }
-      formatted[k] = formattedV;
-    } else if (typeof v === "object" && v !== null) {
-      formatted[k] = _insertInputVariables(
-        v as Record<string, unknown>,
-        inputs,
-        templateFormat,
-        depth + 1
-      );
-    } else {
-      formatted[k] = v;
-    }
+    formatted[k] = _insertValue(v, inputs, templateFormat, depth);
   }
   return formatted;
+}
+
+/**
+ * Mirrors {@link _collectInputVariables} for formatting: lists stay lists,
+ * objects are formatted by key, and any other value is carried over as is.
+ */
+function _insertValue(
+  value: unknown,
+  inputs: TypedPromptInputValues<InputValues>,
+  templateFormat: TemplateFormat,
+  depth: number
+): unknown {
+  if (typeof value === "string") {
+    return renderTemplate(value, templateFormat, inputs);
+  }
+  if (Array.isArray(value)) {
+    if (depth + 1 >= MAX_PROMPT_TEMPLATE_DEPTH) {
+      throw createPromptTemplateDepthError();
+    }
+    return value.map((item) =>
+      _insertValue(item, inputs, templateFormat, depth + 1)
+    );
+  }
+  if (typeof value === "object" && value !== null) {
+    return _insertInputVariables(
+      value as Record<string, unknown>,
+      inputs,
+      templateFormat,
+      depth + 1
+    );
+  }
+  return value;
 }
