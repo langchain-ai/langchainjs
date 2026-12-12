@@ -427,7 +427,12 @@ function groqResponseToChatMessage(
       }
       return new AIMessage({
         content: message.content || "",
-        additional_kwargs: { tool_calls: rawToolCalls },
+        additional_kwargs: {
+          tool_calls: rawToolCalls,
+          ...(typeof message.reasoning === "string"
+            ? { reasoning: message.reasoning }
+            : {}),
+        },
         tool_calls: toolCalls,
         invalid_tool_calls: invalidToolCalls,
         usage_metadata: usageMetadata,
@@ -465,6 +470,11 @@ function _convertDeltaToMessageChunk(
       ...delta.audio,
       index: rawResponse.choices[0].index,
     };
+  }
+  // Groq sends parsed reasoning outside `content`; carry it through so the
+  // core block translator can surface it as a reasoning content block.
+  if (typeof delta.reasoning === "string") {
+    additional_kwargs.reasoning = delta.reasoning;
   }
 
   let usage: UsageMetadata | undefined;
