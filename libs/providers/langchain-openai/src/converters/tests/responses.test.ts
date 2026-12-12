@@ -2076,6 +2076,111 @@ describe("convertMessagesToResponsesInput", () => {
       // Should preserve the full output array including reasoning + function_call pairing
       expect(input).toEqual(response.output);
     });
+
+    it.each([
+      ["plain string (Groq translator shape)", "Let me think step by step."],
+      [
+        "ChatXAIResponses config object",
+        { effort: "high", summary: "detailed" },
+      ],
+      [
+        "non-reasoning type",
+        { type: "thinking", summary: [{ type: "summary_text", text: "hi" }] },
+      ],
+      ["missing type", { id: "rs_123", summary: [] }],
+      ["nested array summary entry", { type: "reasoning", summary: [[]] }],
+      ["empty object summary entry", { type: "reasoning", summary: [{}] }],
+      ["null summary entry", { type: "reasoning", summary: [null] }],
+      [
+        "non-string summary text",
+        {
+          type: "reasoning",
+          id: "rs_1",
+          summary: [
+            { type: "summary_text", text: "a", index: 0 },
+            { type: "summary_text", text: { toString: 0 }, index: 0 },
+          ],
+        },
+      ],
+      [
+        "wrong summary entry type",
+        {
+          type: "reasoning",
+          summary: [{ type: "text", text: "hi" }],
+        },
+      ],
+      [
+        "non-numeric summary index",
+        {
+          type: "reasoning",
+          summary: [{ type: "summary_text", text: "hi", index: "0" }],
+        },
+      ],
+      [
+        "non-string encrypted_content",
+        {
+          type: "reasoning",
+          summary: [],
+          encrypted_content: { raw: "bad" },
+        },
+      ],
+    ])(
+      "ignores non-Responses additional_kwargs.reasoning (%s)",
+      (_label, reasoning) => {
+        const message = new AIMessage({
+          content: "The answer is 42.",
+          additional_kwargs: { reasoning },
+        });
+
+        for (const zdrEnabled of [false, true]) {
+          const input = convertMessagesToResponsesInput({
+            messages: [message],
+            zdrEnabled,
+            model: "gpt-4o",
+          });
+
+          expect(input).toEqual([
+            {
+              type: "message",
+              role: "assistant",
+              content: "The answer is 42.",
+            },
+          ]);
+        }
+      }
+    );
+
+    it("still replays valid OpenAI Responses reasoning items when zdrEnabled is false", () => {
+      const message = new AIMessage({
+        content: "Final answer",
+        additional_kwargs: {
+          reasoning: {
+            id: "rs_valid",
+            type: "reasoning",
+            summary: [{ type: "summary_text", text: "Thinking...", index: 0 }],
+          },
+        },
+      });
+
+      const input = convertMessagesToResponsesInput({
+        messages: [message],
+        zdrEnabled: false,
+        model: "o3-mini",
+      });
+
+      expect(input).toEqual([
+        {
+          id: "rs_valid",
+          type: "reasoning",
+          summary: [{ type: "summary_text", text: "Thinking..." }],
+        },
+        {
+          type: "message",
+          role: "assistant",
+          content: "Final answer",
+        },
+      ]);
+    });
   });
 
   describe("v1 content-block replay (multi-reasoning-item ordering, ZDR)", () => {
