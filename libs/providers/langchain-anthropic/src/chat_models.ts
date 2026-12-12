@@ -492,6 +492,60 @@ function extractToken(chunk: AIMessageChunk): string | undefined {
   return undefined;
 }
 
+/**
+ * After streaming, a `tool_use` content block's `input` is the joined
+ * `input_json_delta` text, while `tool_calls` already carries the parsed
+ * args. Replace a string `input` with the parsed args of the tool call
+ * with the same id so the merged message matches the non-streaming shape.
+ */
+function _replaceToolUseStringInputs(
+  message: AIMessageChunk
+): AIMessageChunk {
+  const { content, tool_calls } = message;
+  if (typeof content === "string" || !tool_calls?.length) {
+    return message;
+  }
+  let changed = false;
+  const fixedContent = content.map((block) => {
+    if (
+      typeof block === "object" &&
+      block !== null &&
+      "type" in block &&
+      block.type === "tool_use" &&
+      "input" in block &&
+      typeof (block as { input?: unknown }).input === "string" &&
+      "id" in block &&
+      typeof (block as { id?: unknown }).id === "string"
+    ) {
+      const toolCall = tool_calls.find(
+        (toolCall) => toolCall.id === (block as { id: string }).id
+      );
+      if (
+        toolCall &&
+        typeof toolCall.args === "object" &&
+        toolCall.args !== null
+      ) {
+        changed = true;
+        return { ...block, input: toolCall.args };
+      }
+    }
+    return block;
+  });
+  if (!changed) {
+    return message;
+  }
+  return new AIMessageChunk({
+    content: fixedContent,
+    additional_kwargs: message.additional_kwargs,
+    response_metadata: message.response_metadata,
+    tool_call_chunks: message.tool_call_chunks,
+    tool_calls: message.tool_calls,
+    invalid_tool_calls: message.invalid_tool_calls,
+    usage_metadata: message.usage_metadata,
+    id: message.id,
+  });
+}
+
 import { convertAnthropicStream } from "./utils/stream_events.js";
 
 /**
@@ -1665,7 +1719,9 @@ export class ChatAnthropicMessages<
         generations: [
           {
             text: finalChunk.text,
-            message: finalChunk.message,
+            message: _replaceToolUseStringInputs(
+              finalChunk.message as AIMessageChunk
+            ),
           },
         ],
       };

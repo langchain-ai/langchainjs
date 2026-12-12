@@ -184,6 +184,59 @@ describe("anthropicTranslator", () => {
     expect(message2.content).toEqual(expectedContent);
   });
 
+  it("should use parsed tool call args when a streamed tool_use block input is a JSON string", () => {
+    const message = new AIMessage({
+      content: [
+        {
+          type: "tool_use",
+          id: "toolu_1",
+          name: "count",
+          input: '{"value":1}',
+        },
+      ],
+      tool_calls: [
+        { id: "toolu_1", name: "count", args: { value: 1 } },
+      ],
+      response_metadata: {
+        model_provider: "anthropic",
+      },
+    });
+
+    expect(message.contentBlocks).toEqual([
+      {
+        type: "tool_call",
+        id: "toolu_1",
+        name: "count",
+        args: { value: 1 },
+      },
+    ]);
+  });
+
+  it("should keep the string input when no matching tool call exists", () => {
+    const message = new AIMessage({
+      content: [
+        {
+          type: "tool_use",
+          id: "toolu_1",
+          name: "count",
+          input: '{"value":1}',
+        },
+      ],
+      response_metadata: {
+        model_provider: "anthropic",
+      },
+    });
+
+    expect(message.contentBlocks).toEqual([
+      {
+        type: "tool_call",
+        id: "toolu_1",
+        name: "count",
+        args: '{"value":1}',
+      },
+    ]);
+  });
+
   it.skip("should translate anthropic message chunk to standard content blocks", () => {
     const chunks = [
       new AIMessageChunk({
