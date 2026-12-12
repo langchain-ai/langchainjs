@@ -281,6 +281,146 @@ describe("ChatBedrockConverseTranslator", () => {
     }
   );
 
+  it("should translate tool_calls to tool_call content blocks without an empty text block", () => {
+    const message = new AIMessage({
+      content: "",
+      tool_calls: [
+        {
+          id: "tooluse_1",
+          name: "get_weather",
+          args: { city: "SF" },
+          type: "tool_call",
+        },
+      ],
+      response_metadata: {
+        model_provider: "bedrock-converse",
+      },
+    });
+
+    expect(message.contentBlocks).toEqual([
+      {
+        type: "tool_call",
+        id: "tooluse_1",
+        name: "get_weather",
+        args: { city: "SF" },
+      },
+    ]);
+  });
+
+  it("should translate text and reasoning alongside multiple tool_calls", () => {
+    const message = new AIMessage({
+      content: [
+        {
+          type: "reasoning_content",
+          reasoningText: {
+            text: "Checking the weather first.",
+            signature: "sig_1",
+          },
+        },
+        { type: "text", text: "Let me check." },
+        { type: "text", text: "" },
+      ],
+      tool_calls: [
+        {
+          id: "tooluse_1",
+          name: "get_weather",
+          args: { city: "SF" },
+          type: "tool_call",
+        },
+        {
+          id: "tooluse_2",
+          name: "get_weather",
+          args: { city: "NYC" },
+          type: "tool_call",
+        },
+      ],
+      response_metadata: {
+        model_provider: "bedrock-converse",
+      },
+    });
+
+    expect(message.contentBlocks).toEqual([
+      {
+        type: "reasoning",
+        reasoning: "Checking the weather first.",
+        signature: "sig_1",
+      },
+      { type: "text", text: "Let me check." },
+      {
+        type: "tool_call",
+        id: "tooluse_1",
+        name: "get_weather",
+        args: { city: "SF" },
+      },
+      {
+        type: "tool_call",
+        id: "tooluse_2",
+        name: "get_weather",
+        args: { city: "NYC" },
+      },
+    ]);
+  });
+
+  it("should not duplicate tool_calls when content also contains tool_call blocks", () => {
+    const toolCall = {
+      type: "tool_call" as const,
+      id: "tooluse_1",
+      name: "get_weather",
+      args: { city: "SF" },
+    };
+    const message = new AIMessage({
+      content: [toolCall],
+      tool_calls: [toolCall],
+      response_metadata: {
+        model_provider: "bedrock-converse",
+      },
+    });
+
+    expect(message.contentBlocks).toEqual([toolCall]);
+  });
+
+  it("should translate tool_calls on an aggregated AIMessageChunk without an empty text block", () => {
+    const startChunk = new AIMessageChunk({
+      content: "",
+      tool_call_chunks: [
+        {
+          id: "tooluse_1",
+          name: "get_weather",
+          args: "",
+          index: 0,
+          type: "tool_call_chunk",
+        },
+      ],
+    });
+    const deltaChunk = new AIMessageChunk({
+      content: "",
+      tool_call_chunks: [
+        {
+          args: '{"city":"SF"}',
+          index: 0,
+          type: "tool_call_chunk",
+        },
+      ],
+    });
+    const metadataChunk = new AIMessageChunk({
+      content: "",
+      response_metadata: {
+        model_provider: "bedrock-converse",
+      },
+    });
+
+    const aggregated = startChunk.concat(deltaChunk).concat(metadataChunk);
+
+    expect(aggregated.contentBlocks).toEqual([
+      {
+        type: "tool_call",
+        id: "tooluse_1",
+        name: "get_weather",
+        args: { city: "SF" },
+      },
+    ]);
+  });
+
   it("should translate ChatBedrockConverse inputs to standard content blocks", () => {
     const message = new AIMessage([
       { type: "text", text: "foo" },

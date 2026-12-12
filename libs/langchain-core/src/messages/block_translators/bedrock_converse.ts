@@ -337,19 +337,30 @@ function convertToV1FromChatBedrockConverseMessage(
         };
         continue;
       } else if (_isContentBlock(block, "text") && _isString(block.text)) {
+        if (block.text === "") {
+          continue;
+        }
         yield { type: "text", text: block.text };
         continue;
       } else if (_isContentBlock(block, "tool_result")) {
         yield { type: "non_standard", value: block };
         continue;
       } else if (_isContentBlock(block, "tool_call")) {
-        // no-op - filtered to tools
+        // emitted from message.tool_calls below
         continue;
       } else if (_isContentBlock(block, "video") && _isObject(block.video)) {
         yield convertConverseVideoBlock(block);
         continue;
       }
       yield { type: "non_standard", value: block };
+    }
+    for (const toolCall of message.tool_calls ?? []) {
+      yield {
+        type: "tool_call",
+        id: toolCall.id,
+        name: toolCall.name,
+        args: toolCall.args,
+      };
     }
   }
   return Array.from(iterateContent());
