@@ -1598,6 +1598,34 @@ describe("MultiServerMCPClient Integration Tests", () => {
     );
   });
 
+  describe("Per-server defaultToolTimeout override", () => {
+    it("prefers a server's defaultToolTimeout over the global value", async () => {
+      const { baseUrl } = await testServers.createHTTPServer("timeout-test");
+
+      const client = new MultiServerMCPClient({
+        mcpServers: {
+          "timeout-server": {
+            mode: "legacy",
+            transport: "http",
+            url: `${baseUrl}/mcp`,
+            // Server-specific timeout must win over the global one.
+            defaultToolTimeout: 10_000,
+          },
+        },
+        defaultToolTimeout: 5, // would abort the call if it won
+      });
+
+      try {
+        const tools = await client.listTools();
+        const testTool = tools.find((t) => t.name.includes("sleep_tool"));
+        expect(testTool).toBeDefined();
+        expect(await testTool!.invoke({ sleepMsec: 300 })).toContain("done");
+      } finally {
+        await client.close();
+      }
+    });
+  });
+
   describe("Multimodal Content Handling (including Audio)", () => {
     it.each(["http", "sse"])(
       "should correctly handle tools returning audio content (%s)",
