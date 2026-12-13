@@ -37,7 +37,8 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: ".nvmrc"
-          cache: "pnpm"
+          # Windows/macOS caches would only ever be PR-scoped (never reused across PRs), so cache Linux only.
+          cache: ${{ matrix.os == 'ubuntu-latest' && 'pnpm' || '' }}
       - name: Install dependencies
         run: pnpm install
       - name: Build `@langchain/core`
