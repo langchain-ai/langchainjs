@@ -14,6 +14,73 @@ import {
 } from "@langchain/core/utils/async_caller";
 import { chunkArray } from "@langchain/core/utils/chunk_array";
 
+/**
+ * Vectorize requires a metadata filter's compact JSON to be strictly smaller
+ * than this many bytes.
+ *
+ * @see https://developers.cloudflare.com/vectorize/reference/metadata-filtering/
+ */
+const VECTORIZE_FILTER_MAX_BYTES = 2048;
+
+const VECTORIZE_FILTER_LIST_MAX_LENGTH = 100;
+
+const VECTORIZE_FILTER_LIST_OPERATORS = ["$in", "$nin"] as const;
+
+type VectorizeFilterListOperator =
+  (typeof VECTORIZE_FILTER_LIST_OPERATORS)[number];
+
+function vectorizeFilterList(
+  value: unknown,
+  operator: VectorizeFilterListOperator
+): readonly unknown[] | undefined {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return undefined;
+  }
+  const list = (value as Record<string, unknown>)[operator];
+  return Array.isArray(list) ? list : undefined;
+}
+
+/**
+ * Throws before `index.query()` when `filter` exceeds a known Vectorize limit.
+ * Does not rewrite or split the filter.
+ */
+function assertVectorizeMetadataFilter(
+  filter: VectorizeVectorMetadataFilter | null | undefined
+): void {
+  // A missing filter is forwarded as-is. `null` used to be passed through to
+  // `index.query()`; rejecting it here would be a new failure.
+  if (filter === undefined || filter === null) {
+    return;
+  }
+
+  for (const [field, value] of Object.entries(filter)) {
+    for (const operator of VECTORIZE_FILTER_LIST_OPERATORS) {
+      const list = vectorizeFilterList(value, operator);
+      if (
+        list === undefined ||
+        list.length <= VECTORIZE_FILTER_LIST_MAX_LENGTH
+      ) {
+        continue;
+      }
+
+      const remedy =
+        operator === "$in"
+          ? `Split the "${field}" $in list into batches of at most ${VECTORIZE_FILTER_LIST_MAX_LENGTH} values, repeat the filter's other fields on each query, and rank the combined results before applying k. Each batch only returns its own topK. This store does not split filters.`
+          : `Shorten the "${field}" $nin list to at most ${VECTORIZE_FILTER_LIST_MAX_LENGTH} values. Merging separate $nin queries keeps vectors that another batch was meant to exclude. This store does not split filters.`;
+      throw new Error(
+        `Cloudflare Vectorize metadata filter field "${field}" ${operator} list has ${list.length} values, which exceeds the limit of ${VECTORIZE_FILTER_LIST_MAX_LENGTH}. ${remedy}`
+      );
+    }
+  }
+
+  const bytes = new TextEncoder().encode(JSON.stringify(filter)).length;
+  if (bytes >= VECTORIZE_FILTER_MAX_BYTES) {
+    throw new Error(
+      `Cloudflare Vectorize metadata filter is ${bytes} bytes of compact JSON, which is not under the limit of ${VECTORIZE_FILTER_MAX_BYTES} bytes. Shorten the filter. This store does not split filters.`
+    );
+  }
+}
+
 export interface VectorizeLibArgs extends AsyncCallerParams {
   index: VectorizeIndex;
   textKey?: string;
@@ -136,17 +203,35 @@ export class CloudflareVectorizeStore extends VectorStore {
   }
 
   /**
-   * Method that performs a similarity search in the Vectorize database and
-   * returns the results along with their scores.
+   * Searches the Vectorize index by vector and returns each match with its score.
+   *
+   * `filter` is sent on one `index.query()` call. This store does not split
+   * `$in` or `$nin` lists. Splitting changes which hits can appear, because
+   * Vectorize applies the filter first and then `topK` on that subset. A
+   * caller can batch a positive `$in`, repeat the filter's other fields on
+   * every query, and rank the combined results before applying `k`. A `$nin`
+   * list does not mean the same thing when those results are merged.
+   *
+   * Two constraints are checked before the query. The filter's compact JSON
+   * must be under 2048 bytes
+   * (https://developers.cloudflare.com/vectorize/reference/metadata-filtering/).
+   * Each `$in` or `$nin` list must contain at most 100 values. Vectorize
+   * returns error 40029 above that. The cap was reproduced on Vectorize V2 on
+   * 2026-11-25 and is not on Cloudflare's published limits table. An oversized
+   * filter throws with the field or byte size, the limit, and what to change.
+   * Other errors from `index.query()` are unchanged.
+   *
    * @param query Query vector for the similarity search.
    * @param k Number of top results to return.
-   * @returns Promise that resolves with an array of documents and their scores.
+   * @param filter Optional Vectorize metadata filter, forwarded as one query.
+   * @returns Documents and their similarity scores.
    */
   async similaritySearchVectorWithScore(
     query: number[],
     k: number,
     filter?: this["FilterType"]
   ): Promise<[Document, number][]> {
+    assertVectorizeMetadataFilter(filter);
     const results = await this.index.query(query, {
       returnMetadata: true,
       returnValues: true,
