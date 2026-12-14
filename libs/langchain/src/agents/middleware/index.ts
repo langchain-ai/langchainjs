@@ -60,6 +60,7 @@ export {
   type ModelCallLimitMiddlewareConfig,
 } from "./modelCallLimit.js";
 export { modelFallbackMiddleware } from "./modelFallback.js";
+export { modelRefusalMiddleware } from "./modelRefusal.js";
 export {
   modelRetryMiddleware,
   type ModelRetryMiddlewareConfig,
@@ -78,6 +79,15 @@ export {
   type ToolEmulatorOptions,
 } from "./toolEmulator.js";
 export {
+  autoModeMiddleware,
+  type AutoModeMiddlewareConfig,
+} from "./autoMode.js";
+export {
+  modelRouterMiddleware,
+  type ModelRouterMiddlewareConfig,
+  type ModelChoice,
+} from "./modelRouter.js";
+export {
   providerToolSearchMiddleware,
   type ProviderToolSearchMiddlewareConfig,
 } from "./providerToolSearch.js";
@@ -94,6 +104,11 @@ export {
   type PromptCachingMiddlewareConfig,
 } from "./provider/anthropic/promptCaching.js";
 export {
+  anthropicPauseTurnMiddleware,
+  PauseTurnLimitExceededError,
+  type AnthropicPauseTurnMiddlewareConfig,
+} from "./provider/anthropic/pauseTurn.js";
+export {
   bedrockPromptCachingMiddleware,
   type BedrockConversePromptCachingMiddlewareConfig,
 } from "./provider/aws/promptCaching.js";
@@ -103,3 +118,13 @@ export {
  */
 export { type AgentMiddleware } from "./types.js";
 export { countTokensApproximately } from "./utils.js";
+
+export {
+  openAIAutoModeMiddleware,
+  type OpenAIAutoModeMiddlewareOptions,
+} from "./provider/openai/autoMode.js";
+export {
+  openAIModelRouterMiddleware,
+  type OpenAIModelRouterMiddlewareOptions,
+} from "./provider/openai/modelRouter.js";
+export { type OpenAIDecisionsLike } from "./provider/openai/decisions.js";

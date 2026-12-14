@@ -1,4 +1,5 @@
 import { LangSmithParams } from "@langchain/core/language_models/chat_models";
+import type { ModelProfile } from "@langchain/core/language_models/profile";
 import { Serialized } from "@langchain/core/load/serializable";
 import {
   ChatOpenAIResponsesCallOptions,
@@ -39,6 +40,14 @@ export class AzureChatOpenAIResponses<
 
   _llmType(): string {
     return "azure_openai";
+  }
+
+  override get profile(): ModelProfile {
+    const profile = { ...super.profile };
+    // The data describes OpenAI's API; `additional_tools` is unverified on
+    // Azure's, so make no claim either way.
+    delete profile.midConversationTools;
+    return profile;
   }
 
   get lc_aliases(): Record<string, string> {
@@ -83,6 +92,8 @@ export class AzureChatOpenAIResponses<
     const fields = getAzureChatOpenAIParams(deploymentOrFields, fieldsArg);
     super(fields);
     _constructAzureFields.call(this, fields);
+    // Azure is not OpenAI's own API, so leave the finish-signal check off.
+    this.openAIApiDefault = false;
   }
 
   override _getClientOptions(

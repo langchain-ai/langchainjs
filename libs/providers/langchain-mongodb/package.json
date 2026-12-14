@@ -17,11 +17,12 @@
     "build": "turbo build:compile --filter @langchain/mongodb --output-logs new-only",
     "build:compile": "tsdown",
     "clean": "rm -rf .turbo dist/",
+    "test": "vitest run",
     "test:watch": "vitest",
     "test:int": "vitest run --mode int"
   },
   "dependencies": {
-    "mongodb": "^6.20.0"
+    "mongodb": "^7.8.0"
   },
   "peerDependencies": {
     "@langchain/core": "^1.0.0"
@@ -30,13 +31,13 @@
     "@langchain/core": "workspace:^",
     "@langchain/openai": "workspace:*",
     "@langchain/tsconfig": "workspace:*",
-    "@tsconfig/recommended": "^1.0.3",
-    "@vitest/coverage-v8": "^4.1.11",
-    "bson": "^7.3.2",
-    "dotenv": "^17.4.2",
+    "@tsconfig/recommended": "^1.0.14",
+    "@vitest/coverage-v8": "^5.1.2",
+    "bson": "^7.3.3",
+    "dotenv": "^18.0.9",
     "dpdm": "^4.3.0",
-    "testcontainers": "^12.1.0",
-    "vitest": "^4.1.11",
+    "testcontainers": "^12.2.1",
+    "vitest": "^5.1.2",
     "typescript": "~7.0.2"
   },
   "publishConfig": {

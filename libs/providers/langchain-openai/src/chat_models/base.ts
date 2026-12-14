@@ -305,6 +305,12 @@ export abstract class BaseChatOpenAI<
 
   streamUsage = true;
 
+  /**
+   * Whether requests go to OpenAI's own API rather than a custom base URL.
+   * @internal
+   */
+  protected openAIApiDefault = false;
+
   maxTokens?: number;
 
   logprobs?: boolean;
@@ -565,13 +571,17 @@ export abstract class BaseChatOpenAI<
       fields && "baseUrl" in fields && typeof fields.baseUrl === "string"
         ? fields.baseUrl
         : undefined;
+    const customBaseURL =
+      fields?.configuration?.baseURL ??
+      serializedBaseUrl ??
+      (getEnvironmentVariable("OPENAI_API_BASE") ||
+        getEnvironmentVariable("OPENAI_BASE_URL") ||
+        undefined);
+    // Without a custom base URL, requests go to OpenAI or, when enabled, to
+    // the LangSmith gateway, which proxies to OpenAI.
+    this.openAIApiDefault = customBaseURL === undefined;
     const gatewayConfig = resolveLangSmithGatewayConfig({
-      baseURL:
-        fields?.configuration?.baseURL ??
-        serializedBaseUrl ??
-        (getEnvironmentVariable("OPENAI_API_BASE") ||
-          getEnvironmentVariable("OPENAI_BASE_URL") ||
-          undefined),
+      baseURL: customBaseURL,
       providerPath: "openai/v1",
     });
     this.apiKey =
@@ -640,6 +650,17 @@ export abstract class BaseChatOpenAI<
     this.zdrEnabled = fields?.zdrEnabled ?? false;
 
     this._addVersion("@langchain/openai", __PKG_VERSION__);
+  }
+
+  /**
+   * Require a finish signal by default only on OpenAI's own API.
+   *
+   * OpenAI always ends a stream with a `finish_reason` (Chat Completions) or a
+   * `response.completed` / `response.incomplete` event (Responses API).
+   * OpenAI-compatible servers behind a custom base URL may not.
+   */
+  protected override _requiresFinishSignal(): boolean {
+    return this.requireFinishSignal ?? this.openAIApiDefault;
   }
 
   /**
@@ -1202,7 +1223,7 @@ export abstract class BaseChatOpenAI<
             if ("parsed" in aiMessage.additional_kwargs) {
               return aiMessage.additional_kwargs.parsed as RunOutput;
             }
-            return altParser.invoke(aiMessage.content as string);
+            return altParser.invoke(aiMessage);
           }
         );
       } else {

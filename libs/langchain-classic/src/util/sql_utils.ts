@@ -375,7 +375,10 @@ export const getPromptTemplateFromDataSource = (
     return SQL_POSTGRES_PROMPT;
   }
 
-  if (appDataSource.options.type === "sqlite") {
+  if (
+    appDataSource.options.type === "sqlite" ||
+    appDataSource.options.type === "better-sqlite3"
+  ) {
     return SQL_SQLITE_PROMPT;
   }
 

@@ -1,11 +1,9 @@
-import type { BaseLLMParams } from "@langchain/core/language_models/llms";
 import { getEnvironmentVariable } from "@langchain/core/utils/env";
 import {
   OpenAI,
   type OpenAICallOptions,
   type OpenAIClient,
   type OpenAICoreRequestOptions,
-  type OpenAIInput,
 } from "@langchain/openai";
 
 const FIREWORKS_BASE_URL = "https://api.fireworks.ai/inference/v1";
@@ -19,10 +17,10 @@ type FireworksUnsupportedArgs =
 
 type FireworksUnsupportedCallOptions = "functions" | "function_call" | "tools";
 
-export interface FireworksInput
-  extends
-    Partial<Omit<OpenAIInput, "openAIApiKey" | FireworksUnsupportedArgs>>,
-    BaseLLMParams {
+export interface FireworksInput extends Omit<
+  NonNullable<ConstructorParameters<typeof OpenAI>[0]>,
+  "openAIApiKey" | FireworksUnsupportedArgs
+> {
   /**
    * Prefer `apiKey`.
    */

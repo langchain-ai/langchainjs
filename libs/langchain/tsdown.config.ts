@@ -7,6 +7,16 @@ import {
 } from "@langchain/build";
 import pkg from "./package.json" with { type: "json" };
 
+// `load()` must not build these unless the caller passes them in
+// `optionalImportsMap`, so they stay out of the import map.
+const optionalEntrypoints = [
+  "chat_models/universal",
+  "cache/file_system",
+  "storage/file_system",
+  "hub/index",
+  "hub/node",
+];
+
 export default getBuildConfig({
   entry: [
     "./src/index.ts",
@@ -106,16 +116,9 @@ export default getBuildConfig({
           path: "@langchain/core/outputs",
         },
       ],
+      importsOptionalDependencies: optionalEntrypoints,
       omitFromImportMap: ["hub/index", "hub/node", "load/index"],
     }),
-    importConstantsPlugin({
-      entrypoints: [
-        "chat_models/universal",
-        "cache/file_system",
-        "storage/file_system",
-        "hub/index",
-        "hub/node",
-      ],
-    }),
+    importConstantsPlugin({ entrypoints: optionalEntrypoints }),
   ],
 });

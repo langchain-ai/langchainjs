@@ -9,7 +9,7 @@ import {
 class ChatGroqStandardUnitTests extends ChatModelUnitTests<
   ChatGroqCallOptions,
   AIMessageChunk,
-  ChatGroqInput
+  ChatGroqInput & Record<string, unknown>
 > {
   constructor() {
     super({

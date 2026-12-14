@@ -1,6 +1,6 @@
 {
   "name": "@langchain/google-vertexai-web",
-  "version": "2.3.2",
+  "version": "2.3.9",
   "description": "LangChain.js support for Google Vertex AI Web",
   "author": "LangChain",
   "license": "MIT",
@@ -26,14 +26,15 @@
     "@langchain/google-webauth": "workspace:*"
   },
   "devDependencies": {
+    "@langchain/core": "workspace:^",
     "@langchain/google-common": "workspace:*",
     "@langchain/standard-tests": "workspace:*",
     "@langchain/tsconfig": "workspace:*",
-    "@tsconfig/recommended": "^1.0.3",
-    "dotenv": "^17.4.2",
+    "@tsconfig/recommended": "^1.0.14",
+    "dotenv": "^18.0.9",
     "dpdm": "^4.3.0",
     "typescript": "~7.0.2",
-    "vitest": "^4.1.11",
+    "vitest": "^5.1.2",
     "zod": "^3.25.76"
   },
   "publishConfig": {

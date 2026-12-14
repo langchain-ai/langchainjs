@@ -1,7 +1,7 @@
 import path from "node:path";
 import fs from "node:fs/promises";
 import type { Plugin } from "rolldown";
-import { isSafeProjectPath, toPosixPath } from "../utils.ts";
+import { isSafeProjectPath, toPosixPath, writeFileAtomic } from "../utils.ts";
 
 /**
  * Options for configuring the CJS compatibility plugin.
@@ -191,12 +191,8 @@ export function cjsCompatPlugin(param: CjsCompatPluginOptions = {}): Plugin {
             ...(options.files ?? []),
             ...Array.from(pathsToEmit),
           ];
-          await fs.writeFile(
+          await writeFileAtomic(
             packageJsonPath,
-            /**
-             * set new line at the end of the file
-             * see .editorconfig
-             */
             `${JSON.stringify(packageJson, null, 2)}\n`
           );
         }

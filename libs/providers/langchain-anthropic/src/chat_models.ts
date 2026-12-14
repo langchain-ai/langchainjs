@@ -29,14 +29,19 @@ import {
 
 import { isLangChainTool } from "@langchain/core/utils/function_calling";
 import { AnthropicToolsOutputParser } from "./output_parsers.js";
+import { findRefusal } from "./utils/refusal.js";
 import {
   ANTHROPIC_TOOL_BETAS,
   AnthropicToolExtrasSchema,
   getTopLevelSchemaCompositionKeys,
   handleToolChoice,
 } from "./utils/tools.js";
-import { _convertMessagesToAnthropicPayload } from "./utils/message_inputs.js";
 import {
+  _convertMessagesToAnthropicPayload,
+  _getToolChangeKind,
+} from "./utils/message_inputs.js";
+import {
+  hasAlwaysOnThinking,
   getSamplingParams,
   getTaskBudgetBetas,
   validateInvocationParamCompatibility,
@@ -63,6 +68,8 @@ import {
 } from "./types.js";
 import { wrapAnthropicClientError } from "./utils/errors.js";
 import PROFILES from "./profiles.js";
+
+const ANTHROPIC_API_URL = "https://api.anthropic.com";
 import { AnthropicBeta } from "@anthropic-ai/sdk/resources";
 import {
   isSerializableSchema,
@@ -276,7 +283,6 @@ function isBuiltinTool(tool: unknown): tool is AnthropicBuiltInToolUnion {
     typeof tool === "object" &&
     tool !== null &&
     "type" in tool &&
-    ("name" in tool || "mcp_server_name" in tool) &&
     typeof tool.type === "string" &&
     builtInToolPrefixes.some(
       (prefix) => typeof tool.type === "string" && tool.type.startsWith(prefix)
@@ -292,6 +298,42 @@ function _combineBetas(
   return Array.from(
     new Set([...(a ?? []), ...(b ?? []), ...rest.flatMap((x) => Array.from(x))])
   );
+}
+
+const MID_CONVERSATION_TOOL_CHANGES_BETA: AnthropicBeta =
+  "mid-conversation-tool-changes-2026-07-01";
+
+// Required to define a tool by value in a `tool_addition` block. It also
+// covers tool changes by reference, in place of the tool changes beta.
+const INLINE_TOOLS_BETA: AnthropicBeta = "inline-tools-2026-09-15";
+
+/**
+ * Builds a request payload from invocation params and the messages to send.
+ *
+ * Betas in `params` are derived from call options alone. This adds the ones
+ * the message content itself requires, which can only be known once the
+ * messages are converted.
+ */
+function _buildMessagesRequest(
+  params: AnthropicInvocationParams,
+  messages: BaseMessage[]
+) {
+  const formattedMessages = _convertMessagesToAnthropicPayload(messages);
+  const toolChangeKind = _getToolChangeKind(formattedMessages);
+  const toolChangeBeta =
+    toolChangeKind === "inline"
+      ? INLINE_TOOLS_BETA
+      : toolChangeKind === "reference" &&
+          !params.betas?.includes(INLINE_TOOLS_BETA)
+        ? MID_CONVERSATION_TOOL_CHANGES_BETA
+        : undefined;
+  return {
+    ...params,
+    ...formattedMessages,
+    ...(toolChangeBeta
+      ? { betas: _combineBetas(params.betas, [toolChangeBeta]) }
+      : {}),
+  };
 }
 
 /**
@@ -494,8 +536,7 @@ import { convertAnthropicStream } from "./utils/stream_events.js";
  * import { ChatAnthropic } from '@langchain/anthropic';
  *
  * const llm = new ChatAnthropic({
- *   model: "claude-sonnet-4-5-20250929",
- *   temperature: 0,
+ *   model: "claude-sonnet-5-5",
  *   maxTokens: undefined,
  *   maxRetries: 2,
  *   // apiKey: "...",
@@ -524,7 +565,7 @@ import { convertAnthropicStream } from "./utils/stream_events.js";
  *   "content": "Here's the translation to French:\n\nJ'adore la programmation.",
  *   "response_metadata": {
  *     "id": "msg_01QDpd78JUHpRP6bRRNyzbW3",
- *     "model": "claude-sonnet-4-5-20250929",
+ *     "model": "claude-sonnet-5-5",
  *     "stop_reason": "end_turn",
  *     "stop_sequence": null,
  *     "usage": {
@@ -562,7 +603,7 @@ import { convertAnthropicStream } from "./utils/stream_events.js";
  *     "id": "msg_01N8MwoYxiKo9w4chE4gXUs4",
  *     "type": "message",
  *     "role": "assistant",
- *     "model": "claude-sonnet-4-5-20250929"
+ *     "model": "claude-sonnet-5-5"
  *   },
  *   "usage_metadata": {
  *     "input_tokens": 25,
@@ -631,7 +672,7 @@ import { convertAnthropicStream } from "./utils/stream_events.js";
  *     "id": "msg_01SBTb5zSGXfjUc7yQ8EKEEA",
  *     "type": "message",
  *     "role": "assistant",
- *     "model": "claude-sonnet-4-5-20250929",
+ *     "model": "claude-sonnet-5-5",
  *     "stop_reason": "end_turn",
  *     "stop_sequence": null
  *   },
@@ -718,7 +759,7 @@ import { convertAnthropicStream } from "./utils/stream_events.js";
  * import { ChatAnthropic } from "@langchain/anthropic";
  *
  * const model = new ChatAnthropic({
- *   model: "claude-sonnet-4-5-20250929",
+ *   model: "claude-sonnet-5-5",
  * });
  *
  * const tools = [
@@ -956,7 +997,7 @@ import { convertAnthropicStream } from "./utils/stream_events.js";
  * ```txt
  * {
  *   id: 'msg_01STxeQxJmp4sCSpioD6vK3L',
- *   model: 'claude-sonnet-4-5-20250929',
+ *   model: 'claude-sonnet-5-5',
  *   stop_reason: 'end_turn',
  *   stop_sequence: null,
  *   usage: { input_tokens: 25, output_tokens: 19 },
@@ -1007,9 +1048,9 @@ export class ChatAnthropicMessages<
 
   maxTokens: number;
 
-  modelName = "claude-sonnet-4-5-20250929";
+  modelName = "claude-sonnet-4-6";
 
-  model = "claude-sonnet-4-5-20250929";
+  model = "claude-sonnet-4-6";
 
   invocationKwargs?: Kwargs;
 
@@ -1041,6 +1082,13 @@ export class ChatAnthropicMessages<
   // Used for streaming requests
   protected streamingClient: Anthropic;
 
+  /**
+   * Whether requests go to Anthropic's own API, directly or through the
+   * LangSmith gateway, with the default client.
+   * @internal
+   */
+  protected anthropicApiDefault = false;
+
   streamUsage = true;
 
   betas?: AnthropicBeta[];
@@ -1068,13 +1116,22 @@ export class ChatAnthropicMessages<
     super(fields ?? {});
     this._addVersion("@langchain/anthropic", __PKG_VERSION__);
 
+    const customBaseURL =
+      fields.anthropicApiUrl ??
+      fields.clientOptions?.baseURL ??
+      (getEnvironmentVariable("ANTHROPIC_API_URL") ||
+        getEnvironmentVariable("ANTHROPIC_BASE_URL") ||
+        undefined);
+    // Without a custom base URL, requests go to Anthropic or, when enabled, to
+    // the LangSmith gateway, which proxies to Anthropic. A custom client may
+    // send them anywhere, such as Bedrock or Vertex.
+    this.anthropicApiDefault =
+      fields.createClient === undefined &&
+      (customBaseURL === undefined ||
+        customBaseURL === ANTHROPIC_API_URL ||
+        customBaseURL === `${ANTHROPIC_API_URL}/`);
     const gatewayConfig = resolveLangSmithGatewayConfig({
-      baseURL:
-        fields.anthropicApiUrl ??
-        fields.clientOptions?.baseURL ??
-        (getEnvironmentVariable("ANTHROPIC_API_URL") ||
-          getEnvironmentVariable("ANTHROPIC_BASE_URL") ||
-          undefined),
+      baseURL: customBaseURL,
       providerPath: "anthropic",
     });
     this.anthropicApiKey =
@@ -1405,23 +1462,38 @@ export class ChatAnthropicMessages<
     };
   }
 
+  /**
+   * Require a finish signal by default only on Anthropic's own API.
+   *
+   * The Claude API always ends a complete stream with a `message_delta` event
+   * that carries a `stop_reason`. Servers behind a custom base URL or client,
+   * or a subclass that sends requests its own way, may not.
+   */
+  protected override _requiresFinishSignal(): boolean {
+    return (
+      this.requireFinishSignal ??
+      (this.anthropicApiDefault &&
+        this.createStreamWithRetry ===
+          ChatAnthropicMessages.prototype.createStreamWithRetry)
+    );
+  }
+
   async *_streamResponseChunks(
     messages: BaseMessage[],
     options: this["ParsedCallOptions"],
     runManager?: CallbackManagerForLLMRun
   ): AsyncGenerator<ChatGenerationChunk> {
     const params = this.invocationParams(options);
-    const formattedMessages = _convertMessagesToAnthropicPayload(messages);
 
     const payload = {
-      ...params,
-      ...formattedMessages,
+      ..._buildMessagesRequest(params, messages),
       stream: true,
     } as const;
     const coerceContentToString =
       !_toolsInParams(payload) &&
       !_documentsInParams(payload) &&
       !_thinkingInParams(payload) &&
+      !hasAlwaysOnThinking(this.model) &&
       !_compactionInParams(payload);
 
     const stream = await this.createStreamWithRetry(payload, {
@@ -1430,15 +1502,20 @@ export class ChatAnthropicMessages<
       maxRetries: options.maxRetries,
     });
 
+    let startUsage: object | undefined;
     for await (const data of stream) {
       if (options.signal?.aborted) {
         stream.controller.abort();
         return;
       }
+      if (data.type === "message_start") {
+        startUsage = data.message.usage;
+      }
       const shouldStreamUsage = this.streamUsage ?? options.streamUsage;
       const result = _makeMessageChunkFromAnthropicEvent(data, {
         streamUsage: shouldStreamUsage,
         coerceContentToString,
+        startUsage,
       });
       if (!result) continue;
 
@@ -1489,11 +1566,9 @@ export class ChatAnthropicMessages<
     _runManager?: CallbackManagerForLLMRun
   ): AsyncGenerator<ChatModelStreamEvent> {
     const params = this.invocationParams(options);
-    const formattedMessages = _convertMessagesToAnthropicPayload(messages);
 
     const payload = {
-      ...params,
-      ...formattedMessages,
+      ..._buildMessagesRequest(params, messages),
       stream: true,
     } as const;
 
@@ -1536,13 +1611,10 @@ export class ChatAnthropicMessages<
       Kwargs,
     requestOptions: AnthropicRequestOptions
   ) {
-    const formattedMessages = _convertMessagesToAnthropicPayload(messages);
-
     const response = await this.completionWithRetry(
       {
-        ...params,
+        ..._buildMessagesRequest(params, messages),
         stream: false,
-        ...formattedMessages,
       },
       requestOptions
     );
@@ -1581,6 +1653,11 @@ export class ChatAnthropicMessages<
           finalChunk = finalChunk.concat(chunk);
         }
       }
+      // This path aggregates the stream itself, so run the checks that the
+      // base class runs on its own streaming paths. `_streamResponseChunks`
+      // returns quietly on abort, so report that as an abort first.
+      options.signal?.throwIfAborted();
+      this._throwIfStreamIncomplete(finalChunk);
       if (finalChunk === undefined) {
         throw new Error("No chunks returned from Anthropic API.");
       }
@@ -1847,7 +1924,8 @@ export class ChatAnthropicMessages<
 
       if (
         this.thinking?.type === "enabled" ||
-        this.thinking?.type === "adaptive"
+        this.thinking?.type === "adaptive" ||
+        hasAlwaysOnThinking(this.model)
       ) {
         const thinkingAdmonition =
           "Anthropic structured output relies on forced tool calling, " +
@@ -1869,7 +1947,10 @@ export class ChatAnthropicMessages<
         } as Partial<CallOptions>);
 
         const raiseIfNoToolCalls = (message: AIMessageChunk) => {
-          if (!message.tool_calls || message.tool_calls.length === 0) {
+          if (
+            (!message.tool_calls || message.tool_calls.length === 0) &&
+            !findRefusal(message)
+          ) {
             throw new Error(thinkingAdmonition);
           }
           return message;

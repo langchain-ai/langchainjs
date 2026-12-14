@@ -3,6 +3,7 @@ import type {
   InteropZodObject,
   InteropZodType,
 } from "@langchain/core/utils/types";
+import type { JSONSchema } from "@langchain/core/utils/json_schema";
 import type {
   START,
   END,
@@ -464,6 +465,11 @@ export interface Interrupt<TValue = unknown> {
    * The requests for human input.
    */
   value: TValue;
+  /**
+   * JSON schema for the expected resume value, when the interrupt sets one (for
+   * example, a `humanInTheLoopMiddleware` tool approval in `"per_call"` mode).
+   */
+  response_schema?: JSONSchema;
 }
 
 export interface BuiltInState<
@@ -636,7 +642,7 @@ export type CreateAgentParams<
    * @example Using a string (recommended for most cases)
    * ```ts
    * const agent = createAgent({
-   *   model: "anthropic:claude-sonnet-4-5",
+   *   model: "anthropic:claude-sonnet-5-5",
    *   systemPrompt: "You are a helpful assistant.",
    *   // ...
    * });
@@ -646,7 +652,7 @@ export type CreateAgentParams<
    * ```ts
    * const userRole = "premium";
    * const agent = createAgent({
-   *   model: "anthropic:claude-sonnet-4-5",
+   *   model: "anthropic:claude-sonnet-5-5",
    *   systemPrompt: `You are a helpful assistant for ${userRole} users.`,
    *   // ...
    * });
@@ -657,7 +663,7 @@ export type CreateAgentParams<
    * import { SystemMessage } from "@langchain/core/messages";
    *
    * const agent = createAgent({
-   *   model: "anthropic:claude-sonnet-4-5",
+   *   model: "anthropic:claude-sonnet-5-5",
    *   systemPrompt: new SystemMessage({
    *     content: [
    *       {
@@ -680,7 +686,7 @@ export type CreateAgentParams<
    * import { SystemMessage } from "@langchain/core/messages";
    *
    * const agent = createAgent({
-   *   model: "anthropic:claude-sonnet-4-5",
+   *   model: "anthropic:claude-sonnet-5-5",
    *   systemPrompt: new SystemMessage("You are a helpful assistant."),
    *   // ...
    * });
@@ -919,6 +925,9 @@ export type CreateAgentParams<
    *   console.log("cost delta:", c);
    * }
    * ```
+   *
+   * @deprecated Only used by `streamEvents(..., { version: "v3" })`, which is
+   * deprecated. Use `stream()` or `streamEvents(input, { version: "v2" })`.
    */
   streamTransformers?: ReadonlyArray<() => StreamTransformer<any>>;
 };

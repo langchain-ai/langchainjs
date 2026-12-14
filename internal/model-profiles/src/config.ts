@@ -21,13 +21,18 @@ const MODEL_PROFILE_FIELDS = new Set([
   "videoInputs",
   "imageToolMessage",
   "pdfToolMessage",
+  "fileMimeTypes",
   "maxOutputTokens",
   "reasoningOutput",
+  "reasoningEffortLevels",
+  "reasoningEffortDefault",
   "imageOutputs",
   "audioOutputs",
   "videoOutputs",
   "toolCalling",
   "toolChoice",
+  "midConversationSystemMessages",
+  "midConversationTools",
   "structuredOutput",
 ]);
 

@@ -3,16 +3,15 @@ import { ChatGoogleParams } from "./index.js";
 import {
   applyGeminiGatewayParams,
   BaseChatGoogle,
-  getGoogleChatModelParams,
-  getPlatformType,
+  isGoogleApiEndpoint,
 } from "./base.js";
-import { GENERATIVE_AI_AUTH_SCOPES, VERTEX_AI_AUTH_SCOPES } from "../const.js";
+import { getGoogleChatModelParams } from "../converters/shared/params.js";
+import { getRequiredAuthScopes } from "../utils/connection.js";
 import {
   ensureAuthScopes,
   NodeApiClient,
   NodeApiClientParams,
 } from "../clients/node.js";
-import { convertParamsToPlatformType } from "../converters/params.js";
 
 interface ChatGoogleNodeParams extends NodeApiClientParams, ChatGoogleParams {}
 
@@ -24,6 +23,7 @@ class ChatGoogleNode extends BaseChatGoogle {
     paramsArg?: Omit<ChatGoogleNodeParams, "model">
   ) {
     let params = getGoogleChatModelParams(modelOrParams, paramsArg);
+    const callerEndpoint = params.endpoint;
     params = applyGeminiGatewayParams(params);
     params.apiKey = params.apiKey ?? getEnvironmentVariable("GOOGLE_API_KEY");
     const requiredScopes: string[] = getRequiredAuthScopes(params);
@@ -40,20 +40,8 @@ class ChatGoogleNode extends BaseChatGoogle {
     }
     const apiClient = params?.apiClient ?? new NodeApiClient(params);
     super({ ...params, apiClient });
-  }
-}
-
-function getRequiredAuthScopes(params: ChatGoogleNodeParams): string[] {
-  const hasApiKey = typeof params.apiKey !== "undefined";
-  const platformType = convertParamsToPlatformType(params);
-  const platform = getPlatformType(platformType, hasApiKey);
-  switch (platform) {
-    case "gai":
-      return GENERATIVE_AI_AUTH_SCOPES;
-    case "gcp":
-      return VERTEX_AI_AUTH_SCOPES;
-    default:
-      return VERTEX_AI_AUTH_SCOPES;
+    // The gateway rewrites `endpoint`, so judge the caller's own value.
+    this.googleApiDefault = isGoogleApiEndpoint(callerEndpoint);
   }
 }
 

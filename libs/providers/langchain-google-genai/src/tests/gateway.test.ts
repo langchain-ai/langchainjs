@@ -97,6 +97,15 @@ describe("ChatGoogleGenerativeAI LangSmith gateway", () => {
       expect(requestOptions?.baseUrl).toBe(
         "https://gateway.smith.langchain.com/gemini"
       );
+      expect(requestOptions?.apiClient).toBe(
+        `langchainjs-google-genai/${__PKG_VERSION__}`
+      );
+      expect(requestOptions?.customHeaders).toEqual({
+        "User-Agent": `langchainjs-google-genai/${__PKG_VERSION__}`,
+      });
+      expect(requestOptions?.customHeaders).not.toHaveProperty(
+        "x-goog-api-client"
+      );
     } finally {
       spy.mockRestore();
     }
@@ -118,10 +127,14 @@ describe("ChatGoogleGenerativeAI LangSmith gateway", () => {
       const model = new ChatGoogleGenerativeAI({ model: "gemini-2.5-flash" });
       model.useCachedContent({ name: "cached/abc" } as never, undefined, {
         baseUrl: "https://explicit.example.com",
+        apiClient: "custom-client/1.0",
       });
 
       const requestOptions = spy.mock.calls[0]?.[2];
       expect(requestOptions?.baseUrl).toBe("https://explicit.example.com");
+      expect(requestOptions?.apiClient).toBe(
+        `langchainjs-google-genai/${__PKG_VERSION__} custom-client/1.0`
+      );
     } finally {
       spy.mockRestore();
     }

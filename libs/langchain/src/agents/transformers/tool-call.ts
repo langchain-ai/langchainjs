@@ -107,6 +107,9 @@ function normalizeToolOutput(output: unknown): unknown {
  *
  * Marked `__native: true` — projection keys land directly on the
  * `GraphRunStream` instance as `run.toolCalls`.
+ *
+ * @deprecated Only used by `streamEvents(..., { version: "v3" })`, which is
+ * deprecated. Use `stream()` or `streamEvents(input, { version: "v2" })`.
  */
 export function createToolCallTransformer(
   path: Namespace
@@ -142,6 +145,9 @@ export function createToolCallTransformer(
         resolveOutput = res;
         rejectOutput = rej;
       });
+      // Consuming `output` is optional; mark it handled so a failed tool can't
+      // crash the process. Callers that await it still see the rejection.
+      output.catch(() => {});
       const status = new Promise<ToolCallStatus>((res) => {
         resolveStatus = res;
       });

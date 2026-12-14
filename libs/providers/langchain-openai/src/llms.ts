@@ -444,6 +444,15 @@ export class OpenAI<CallOptions extends OpenAICallOptions = OpenAICallOptions>
     options?: OpenAICoreRequestOptions
   ): Promise<
     AsyncIterable<OpenAIClient.Completion> | OpenAIClient.Completions.Completion
+  >;
+
+  async completionWithRetry(
+    request:
+      | OpenAIClient.CompletionCreateParamsStreaming
+      | OpenAIClient.CompletionCreateParamsNonStreaming,
+    options?: OpenAICoreRequestOptions
+  ): Promise<
+    AsyncIterable<OpenAIClient.Completion> | OpenAIClient.Completions.Completion
   > {
     // The SDK has its own `maxRetries`; take it for our caller instead so
     // the two retry loops don't multiply.
