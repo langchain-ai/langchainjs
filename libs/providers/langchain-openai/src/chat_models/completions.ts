@@ -187,7 +187,9 @@ export class ChatOpenAICompletions<
       params.prediction = options.prediction;
     }
     if (this.service_tier !== undefined) {
-      params.service_tier = this.service_tier;
+      // The constructor also accepts the Responses API's tiers. The value is
+      // forwarded as given, and the API rejects a tier it does not support.
+      params.service_tier = this.service_tier as typeof params.service_tier;
     }
     if (options?.service_tier !== undefined) {
       params.service_tier = options.service_tier;
