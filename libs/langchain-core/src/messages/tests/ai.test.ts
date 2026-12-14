@@ -4,6 +4,41 @@ import { ToolCallChunk } from "../tool.js";
 import * as json from "../../utils/json.js";
 
 describe("AIMessage", () => {
+  it("merges cache creation lifetime details across AIMessageChunks", () => {
+    const first = new AIMessageChunk({
+      content: "first",
+      usage_metadata: {
+        input_tokens: 100,
+        output_tokens: 10,
+        total_tokens: 110,
+        input_token_details: {
+          cache_creation: 30,
+          cache_creation_30m: 10,
+          cache_creation_12h: 20,
+        },
+      },
+    });
+    const second = new AIMessageChunk({
+      content: "second",
+      usage_metadata: {
+        input_tokens: 200,
+        output_tokens: 20,
+        total_tokens: 220,
+        input_token_details: {
+          cache_creation: 70,
+          cache_creation_30m: 25,
+          cache_creation_12h: 45,
+        },
+      },
+    });
+
+    expect(first.concat(second).usage_metadata?.input_token_details).toEqual({
+      cache_creation: 100,
+      cache_creation_30m: 35,
+      cache_creation_12h: 65,
+    });
+  });
+
   it("can be constructed with tool calls", () => {
     const message = new AIMessage({
       content: "Hello, world!",

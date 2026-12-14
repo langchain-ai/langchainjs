@@ -100,6 +100,31 @@ describe("convertResponsesUsageToUsageMetadata", () => {
     });
   });
 
+  it("should preserve cache write token counts by lifetime", () => {
+    const usage = {
+      input_tokens: 100,
+      output_tokens: 50,
+      total_tokens: 150,
+      input_tokens_details: {
+        cached_tokens: 25,
+        cache_write_tokens: 75,
+        cache_write_tokens_details: {
+          ttl_30m_tokens: 20,
+          ttl_12h_tokens: 55,
+        },
+      },
+    };
+
+    const result = convertResponsesUsageToUsageMetadata(usage as any);
+
+    expect(result.input_token_details).toEqual({
+      cache_read: 25,
+      cache_creation: 75,
+      cache_creation_30m: 20,
+      cache_creation_12h: 55,
+    });
+  });
+
   it("should handle undefined usage", () => {
     const result = convertResponsesUsageToUsageMetadata(undefined);
 
