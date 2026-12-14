@@ -1,5 +1,12 @@
 # @langchain/google-vertexai
 
+## 2.3.10
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @langchain/google-gauth@2.3.10
+
 ## 2.3.9
 
 ### Patch Changes
