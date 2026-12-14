@@ -321,14 +321,6 @@ libs/providers/langchain-{provider}/
 }
 ```
 
-### Scaffolding
-
-Use the CLI tool to create new integration packages:
-
-```bash
-npx create-langchain-integration
-```
-
 ## Best Practices
 
 ### 1. Use Existing Abstractions
