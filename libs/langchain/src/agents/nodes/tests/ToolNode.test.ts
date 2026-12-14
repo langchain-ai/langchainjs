@@ -863,10 +863,16 @@ describe("ToolNode error handling", () => {
         toolCalls: [[{ name: "drained", args: {}, id: "1" }], []],
       }),
       tools: [drainedTool],
+      // Without a checkpointer to inherit, the inner graph can't resume, so
+      // it finishes instead of draining.
+      checkpointer: new MemorySaverAssertImmutable(),
     });
 
     await expect(
-      agent.invoke({ messages: [new HumanMessage("run the drained tool")] })
+      agent.invoke(
+        { messages: [new HumanMessage("run the drained tool")] },
+        { configurable: { thread_id: "1" } }
+      )
     ).rejects.toThrow(GraphDrained);
   });
 
