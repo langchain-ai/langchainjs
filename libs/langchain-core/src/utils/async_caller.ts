@@ -31,7 +31,49 @@ const QUOTA_EXHAUSTED_MESSAGE_PATTERNS = [
 ];
 
 const RETRY_AFTER_MESSAGE_PATTERN =
-  /(?:try again in|retry after)\s+(\d+(?:\.\d+)?)\s*(milliseconds?|ms|seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h)\b/i;
+  /(?:try again in|retry after|retry in)\s+(\d+(?:\.\d+)?)\s*(milliseconds?|ms|seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h)\b/i;
+
+/**
+ * `google.protobuf.Duration` values used by `google.rpc.RetryInfo` are encoded
+ * as strings such as `"30s"`, `"0.5s"` or `"1m"`. Accept the common unit
+ * spellings as well so a provider can surface either the canonical form or a
+ * human-friendly one.
+ */
+const GOOGLE_DURATION_PATTERN =
+  /^(\d+(?:\.\d+)?)\s*(ns|us|µs|ms|s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?)$/i;
+
+/**
+ * Parse a `google.protobuf.Duration` string (e.g. `"30s"`) into milliseconds.
+ */
+function parseGoogleDurationMs(value: string): number | undefined {
+  const match = GOOGLE_DURATION_PATTERN.exec(value.trim());
+  if (!match) {
+    return undefined;
+  }
+
+  const amount = Number(match[1]);
+  const unit = match[2]?.toLowerCase();
+  if (!Number.isFinite(amount) || !unit) {
+    return undefined;
+  }
+
+  if (unit === "ns") {
+    return amount / 1_000_000;
+  }
+  if (unit === "us" || unit === "µs") {
+    return amount / 1_000;
+  }
+  if (unit === "ms") {
+    return amount;
+  }
+  if (unit === "m" || unit.startsWith("min")) {
+    return amount * 60_000;
+  }
+  if (unit === "h" || unit.startsWith("hr") || unit.startsWith("hour")) {
+    return amount * 3_600_000;
+  }
+  return amount * 1000;
+}
 
 type RateLimitAction = "wait" | "capacity" | "stop";
 
@@ -151,6 +193,139 @@ function parseRetryAfterFromMessageMs(
   return rawValue * 1000;
 }
 
+/**
+ * Collect the structured Google RPC `details` array from the error shapes
+ * produced by the various Google SDKs and HTTP clients. Providers attach it
+ * under different keys, so check the common ones in a stable order.
+ */
+function getErrorDetails(error: unknown): unknown[] | undefined {
+  if (typeof error !== "object" || error === null) {
+    return undefined;
+  }
+
+  const record = error as Record<string, unknown>;
+  const errorPayload =
+    typeof record.error === "object" && record.error !== null
+      ? (record.error as Record<string, unknown>)
+      : undefined;
+  const response =
+    typeof record.response === "object" && record.response !== null
+      ? (record.response as Record<string, unknown>)
+      : undefined;
+  const responseData =
+    typeof response?.data === "object" && response.data !== null
+      ? (response.data as Record<string, unknown>)
+      : undefined;
+  const responseError =
+    typeof responseData?.error === "object" && responseData.error !== null
+      ? (responseData.error as Record<string, unknown>)
+      : undefined;
+  const data =
+    typeof record.data === "object" && record.data !== null
+      ? (record.data as Record<string, unknown>)
+      : undefined;
+  const dataError =
+    typeof data?.error === "object" && data.error !== null
+      ? (data.error as Record<string, unknown>)
+      : undefined;
+
+  const candidates = [
+    record.errorDetails, // @google/generative-ai GoogleGenerativeAIFetchError
+    errorPayload?.details, // raw JSON body: { error: { details: [...] } }
+    responseError?.details, // axios-style: response.data.error.details
+    dataError?.details,
+    record.details,
+    data?.details,
+  ];
+
+  for (const candidate of candidates) {
+    if (Array.isArray(candidate)) {
+      return candidate;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Read `retryDelay` from a `google.rpc.RetryInfo` detail, if the error
+ * carries one. Gemini includes this for per-minute (RPM/TPM) 429s even though
+ * the human-readable message uses the same "exceeded your quota" wording as a
+ * terminal daily/billing quota error.
+ */
+function findRetryDelayInDetails(error: unknown): number | undefined {
+  const details = getErrorDetails(error);
+  if (!details) {
+    return undefined;
+  }
+
+  for (const detail of details) {
+    if (typeof detail !== "object" || detail === null) {
+      continue;
+    }
+    const record = detail as Record<string, unknown>;
+    const type = typeof record["@type"] === "string" ? record["@type"] : "";
+    const isRetryInfo =
+      type === "google.rpc.RetryInfo" ||
+      type.endsWith("RetryInfo") ||
+      typeof record.retryDelay === "string";
+    if (!isRetryInfo || typeof record.retryDelay !== "string") {
+      continue;
+    }
+
+    const parsed = parseGoogleDurationMs(record.retryDelay);
+    if (parsed !== undefined) {
+      return parsed;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * A structured `google.rpc.ErrorInfo` can mark an exhausted quota/billing
+ * condition even when the message text is generic. This is only consulted
+ * when no short retry hint was found, so a transient per-minute limit that
+ * also carries quota metadata is never misclassified as terminal.
+ */
+function hasTerminalQuotaDetails(error: unknown): boolean {
+  const details = getErrorDetails(error);
+  if (!details) {
+    return false;
+  }
+
+  for (const detail of details) {
+    if (typeof detail !== "object" || detail === null) {
+      continue;
+    }
+    const record = detail as Record<string, unknown>;
+    const type = typeof record["@type"] === "string" ? record["@type"] : "";
+    if (!type.endsWith("ErrorInfo")) {
+      continue;
+    }
+
+    const reason = typeof record.reason === "string" ? record.reason : "";
+    if (/quota|billing|insufficient|payment/i.test(reason)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Consolidate every retry hint we understand, in order of authority: the
+ * HTTP `Retry-After` header, a structured `RetryInfo.retryDelay`, then a
+ * textual "retry in N seconds" / "retry after N seconds" hint.
+ */
+function getRetryAfterMs(
+  error: unknown,
+  message: string | undefined
+): number | undefined {
+  return (
+    parseRetryAfterMs(_getRetryAfterHeader(error)) ??
+    findRetryDelayInDetails(error) ??
+    parseRetryAfterFromMessageMs(message)
+  );
+}
+
 function coerceError(error: unknown, fallbackMessage: string): Error {
   if (error instanceof Error) {
     return error;
@@ -220,6 +395,29 @@ export function classifyRateLimitError(
   }
 
   const message = getErrorMessage(error);
+  const retryAfterMs = getRetryAfterMs(error, message);
+
+  // A short, explicit retry hint identifies a transient per-minute limit
+  // (e.g. Gemini's RPM/TPM 429s, which reuse the same "exceeded your quota"
+  // wording as a terminal daily/billing error). Check this before the quota
+  // message patterns so a retryable limit is never mistaken for an exhausted
+  // one. The retry layer honours `retryAfterMs` via `setRateLimitMetadata`.
+  if (
+    retryAfterMs !== undefined &&
+    retryAfterMs <= RETRY_AFTER_AUTO_RETRY_THRESHOLD_MS
+  ) {
+    return {
+      action: "wait",
+      retryAfterMs,
+      reason: "retry_after_hint",
+    };
+  }
+
+  // With no short retry hint, fall back to terminal-signal detection.
+  if (hasTerminalQuotaDetails(error)) {
+    return { action: "stop", reason: "quota_details" };
+  }
+
   if (
     message &&
     QUOTA_EXHAUSTED_MESSAGE_PATTERNS.some((pattern) => pattern.test(message))
@@ -227,19 +425,7 @@ export function classifyRateLimitError(
     return { action: "stop", reason: "quota_message" };
   }
 
-  const retryAfterMs =
-    parseRetryAfterMs(_getRetryAfterHeader(error)) ??
-    parseRetryAfterFromMessageMs(message);
-
   if (retryAfterMs !== undefined) {
-    if (retryAfterMs <= RETRY_AFTER_AUTO_RETRY_THRESHOLD_MS) {
-      return {
-        action: "wait",
-        retryAfterMs,
-        reason: "retry_after_hint",
-      };
-    }
-
     return {
       action: "capacity",
       retryAfterMs,
