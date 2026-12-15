@@ -30,6 +30,10 @@ file storage.
   Google Cloud Vertex AI). Including:
   - Function/Tool support
 
+## Experimental web media
+
+`SimpleWebBlobStore` uses Node.js DNS lookup to reject private network destinations before fetching and does not follow redirects. Set `timeoutMs` and `maxBytes` when constructing the store to override the 30-second timeout and 10 MiB decoded response limit. DNS is checked before the request, not at connection time; use network-level egress restrictions if resolving untrusted URLs.
+
 ## Known Limitations
 
 ### Tool/Function Schema Limitations

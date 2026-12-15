@@ -1,5 +1,5 @@
 /* oxlint-disable @typescript-eslint/no-explicit-any */
-import { beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { InMemoryStore } from "@langchain/core/stores";
 import { SerializedConstructor } from "@langchain/core/load/serializable";
 import { load } from "@langchain/core/load";
@@ -39,6 +39,8 @@ import {
   ReadableSseJsonStream,
   ReadableSseStream,
 } from "../utils/stream.js";
+
+vi.mock("node:dns/promises", { spy: true });
 
 describe("anthropic formatting", () => {
   test("round-trips streamed tool calls with complete arguments matched by id", async () => {
@@ -626,15 +628,105 @@ describe("media core", () => {
     expect(await mblob.asString()).toEqual("This is a test");
   });
 
-  test("SimpleWebBlobStore fetch", async () => {
-    const webStore = new SimpleWebBlobStore();
-    const exampleBlob = await webStore.fetch("http://example.com/");
-    expect(exampleBlob?.mimetype).toEqual("text/html");
-    expect(exampleBlob?.encoding).toEqual("utf-8");
-    expect(exampleBlob?.size).toBeGreaterThan(0);
-    expect(exampleBlob?.metadata).toBeDefined();
-    expect(exampleBlob?.metadata?.ok).toBeTruthy();
-    expect(exampleBlob?.metadata?.status).toEqual(200);
+  describe("SimpleWebBlobStore", () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    test.each([
+      "http://localhost/",
+      "http://10.0.0.1/",
+      "http://169.254.1.1/",
+      "http://[::1]/",
+      "https://user@example.com/",
+      "https://@example.com/",
+    ])("rejects a disallowed URL before fetching: %s", async (url) => {
+      const fetch = vi.fn();
+      vi.stubGlobal("fetch", fetch);
+      const store = new SimpleWebBlobStore();
+
+      expect(await store.hasValidPath(url)).toBe(false);
+      expect(await store.fetch(url)).toBeUndefined();
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    test("rejects a hostname with a private DNS answer before fetching", async () => {
+      const dns = await import("node:dns/promises");
+      vi.mocked(dns.lookup).mockResolvedValueOnce([
+        { address: "1.1.1.1", family: 4 },
+        { address: "192.168.1.1", family: 4 },
+      ]);
+      const fetch = vi.fn();
+      vi.stubGlobal("fetch", fetch);
+
+      expect(
+        await new SimpleWebBlobStore().fetch("https://example.test/")
+      ).toBeUndefined();
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    test("fetches public media without following redirects", async () => {
+      const fetch = vi
+        .fn()
+        .mockResolvedValue(
+          new Response("hello", { headers: { "content-type": "text/plain" } })
+        );
+      vi.stubGlobal("fetch", fetch);
+      const url = "https://1.1.1.1/media";
+      const blob = await new SimpleWebBlobStore().fetch(url);
+
+      expect(fetch).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ redirect: "error" })
+      );
+      expect(blob?.path).toBe(url);
+      expect(blob?.mimetype).toBe("text/plain");
+      expect(await blob?.asString()).toBe("hello");
+      expect(blob?.metadata).toMatchObject({ status: 200, ok: true });
+    });
+
+    test("cancels the response when streamed bytes exceed the limit", async () => {
+      const cancel = vi.fn();
+      const body = new ReadableStream({
+        start(controller) {
+          controller.enqueue(new Uint8Array(2));
+          controller.enqueue(new Uint8Array(2));
+        },
+        cancel,
+      });
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(body)));
+
+      await expect(
+        new SimpleWebBlobStore({ maxBytes: 3 }).fetch("https://1.1.1.1/media")
+      ).rejects.toThrow("Web media response exceeds 3 bytes");
+      expect(cancel).toHaveBeenCalledOnce();
+    });
+
+    test("aborts a stalled response body", async () => {
+      const fetch = vi.fn((_url: URL, { signal }: RequestInit) =>
+        Promise.resolve(
+          new Response(
+            new ReadableStream({
+              start(controller) {
+                signal?.addEventListener(
+                  "abort",
+                  () => controller.error(signal.reason),
+                  { once: true }
+                );
+              },
+            })
+          )
+        )
+      );
+      vi.stubGlobal("fetch", fetch);
+
+      await expect(
+        new SimpleWebBlobStore({ timeoutMs: 100 }).fetch(
+          "https://1.1.1.1/media"
+        )
+      ).rejects.toMatchObject({ name: "TimeoutError" });
+      expect(fetch).toHaveBeenCalledOnce();
+    });
   });
 
   describe("BackedBlobStore", () => {

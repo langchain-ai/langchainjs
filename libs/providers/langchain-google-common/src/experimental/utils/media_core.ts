@@ -1,6 +1,12 @@
 import { v1, v4 } from "@langchain/core/utils/uuid"; // FIXME - it is importing the wrong uuid, so v6 and v7 aren't implemented
 import { BaseStore } from "@langchain/core/stores";
 import { Serializable } from "@langchain/core/load/serializable";
+import { raceWithSignal } from "@langchain/core/runnables";
+import {
+  isCloudMetadata,
+  isLocalhost,
+  isPrivateIp,
+} from "@langchain/core/utils/ssrf";
 
 export type MediaBlobData = {
   value: string; // In Base64 encoding
@@ -494,7 +500,56 @@ export class ReadThroughBlobStore extends BlobStore {
   }
 }
 
+export interface SimpleWebBlobStoreOptions extends BlobStoreOptions {
+  /** Total time allowed for DNS lookup and downloading, in milliseconds (default: 30,000). */
+  timeoutMs?: number;
+
+  /** Maximum decoded response body size in bytes (default: 10 MiB). */
+  maxBytes?: number;
+}
+
+function isBlockedMediaHost(host: string): boolean {
+  return (
+    isLocalhost(host) ||
+    host.endsWith(".localhost") ||
+    isCloudMetadata(host, host) ||
+    isPrivateIp(host) ||
+    host === "::" ||
+    host.startsWith("::ffff:")
+  );
+}
+
+function parseWebMediaUrl(path?: string): URL | undefined {
+  const normalized = path?.trim().replace(/[\t\r\n]/g, "");
+  const authority = normalized?.match(/^https?:\/\/([^/\\?#]+)/i)?.[1];
+  if (normalized === undefined || !authority || authority.includes("@")) {
+    return undefined;
+  }
+
+  try {
+    const url = new URL(normalized);
+    const host = url.hostname.replace(/^\[|\]$|\.$/g, "");
+    return isBlockedMediaHost(host) ? undefined : url;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Fetches public web media on runtimes that support Node.js DNS lookup. */
 export class SimpleWebBlobStore extends BlobStore {
+  private readonly timeoutMs: number;
+
+  private readonly maxBytes: number;
+
+  constructor(opts?: SimpleWebBlobStoreOptions) {
+    super(opts);
+    this.timeoutMs = opts?.timeoutMs ?? 30_000;
+    this.maxBytes = opts?.maxBytes ?? 10 * 1024 * 1024;
+    if (!Number.isSafeInteger(this.maxBytes) || this.maxBytes < 0) {
+      throw new RangeError("maxBytes must be a non-negative safe integer");
+    }
+  }
+
   _notImplementedException() {
     throw new Error("Not implemented for SimpleWebBlobStore");
   }
@@ -503,21 +558,51 @@ export class SimpleWebBlobStore extends BlobStore {
     path: string | undefined,
     _opts?: BlobStoreStoreOptions
   ): Promise<boolean> {
-    return (
-      (await super.hasValidPath(path, { pathPrefix: "https://" })) ||
-      (await super.hasValidPath(path, { pathPrefix: "http://" }))
-    );
+    return parseWebMediaUrl(path) !== undefined;
   }
 
   async _fetch(url: string): Promise<MediaBlob | undefined> {
-    const ret = new MediaBlob({
-      path: url,
-    });
+    const target = parseWebMediaUrl(url);
+    if (!target) return undefined;
+
+    const signal = AbortSignal.timeout(this.timeoutMs);
+    const dnsModule = "node:dns/promises";
+    const dns: unknown = await import(dnsModule);
+    if (
+      !dns ||
+      typeof dns !== "object" ||
+      !("lookup" in dns) ||
+      typeof dns.lookup !== "function"
+    ) {
+      throw new Error("Web media fetch requires Node.js DNS lookup");
+    }
+    const addresses: unknown = await raceWithSignal(
+      dns.lookup(target.hostname.replace(/^\[|\]$/g, ""), { all: true }),
+      signal
+    );
+    if (
+      !Array.isArray(addresses) ||
+      !addresses.length ||
+      addresses.some(
+        (entry: unknown) =>
+          !entry ||
+          typeof entry !== "object" ||
+          !("address" in entry) ||
+          typeof entry.address !== "string" ||
+          isBlockedMediaHost(entry.address)
+      )
+    ) {
+      return undefined;
+    }
+    signal.throwIfAborted();
+
+    const ret = new MediaBlob({ path: url });
     const metadata: Record<string, unknown> = {};
-    const fetchOptions = {
+    const res = await fetch(target, {
       method: "GET",
-    };
-    const res = await fetch(url, fetchOptions);
+      redirect: "error",
+      signal,
+    });
     metadata.status = res.status;
 
     const headers: Record<string, string> = {};
@@ -528,8 +613,33 @@ export class SimpleWebBlobStore extends BlobStore {
 
     metadata.ok = res.ok;
     if (res.ok) {
-      const resMediaBlob = await MediaBlob.fromBlob(await res.blob());
+      const chunks: BlobPart[] = [];
+      const reader = res.body?.getReader();
+      if (reader) {
+        let bytes = 0;
+        try {
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            bytes += value.byteLength;
+            if (bytes > this.maxBytes) {
+              reader.cancel().catch(() => {});
+              throw new Error(
+                `Web media response exceeds ${this.maxBytes} bytes`
+              );
+            }
+            chunks.push(value);
+          }
+        } finally {
+          reader.releaseLock();
+        }
+      }
+      const resMediaBlob = await MediaBlob.fromBlob(
+        new Blob(chunks, { type: res.headers.get("content-type") ?? "" })
+      );
       ret.data = resMediaBlob.data;
+    } else {
+      res.body?.cancel().catch(() => {});
     }
 
     ret.metadata = metadata;
@@ -537,7 +647,7 @@ export class SimpleWebBlobStore extends BlobStore {
   }
 
   async mget(keys: string[]): Promise<(MediaBlob | undefined)[]> {
-    const blobMap = keys.map(this._fetch);
+    const blobMap = keys.map((key) => this._fetch(key));
     return await Promise.all(blobMap);
   }
 
