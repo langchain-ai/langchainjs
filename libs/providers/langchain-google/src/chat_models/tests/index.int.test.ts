@@ -38,6 +38,11 @@ import { tool } from "@langchain/core/tools";
 import type { Gemini } from "../types.js";
 import { convertMessagesToGeminiContents } from "../../converters/generate_content/messages.js";
 import { convertMessagesToInteractionsInput } from "../../converters/interactions/messages.js";
+import {
+  getModelFamily,
+  getModelVersion,
+  normalizeModelName,
+} from "../../converters/shared/params.js";
 import { Runnable } from "@langchain/core/runnables";
 import { InteropZodType } from "@langchain/core/utils/types";
 import { concat } from "@langchain/core/utils/stream";
@@ -2028,20 +2033,33 @@ describe.concurrent.each(coreModelInfo)(
           const first = await llm.invoke("What is two plus two?");
           const id = first.response_metadata.interaction.id;
           expect(id).toBeTruthy();
+          const instruction = "Give the next answer as a hint.";
           const next = await llm.invoke(
             [
-              new SystemMessage("Give the next answer as a hint."),
+              new SystemMessage(instruction),
               new HumanMessage("What is three plus three?"),
             ],
             { previousInteractionId: id }
           );
           // The API may omit the previous ID from the response. Verify the request instead.
-          expect(recorder.request?.body?.previous_interaction_id).toBe(id);
-          if (model.startsWith("gemini-4-")) {
-            expect(recorder.request?.body?.input).toMatchObject([
-              { type: "system_input" },
+          const body = recorder.request?.body;
+          expect(body?.previous_interaction_id).toBe(id);
+          const name = normalizeModelName(model);
+          if (
+            getModelFamily(name) === "gemini" &&
+            Number(getModelVersion(name)) >= 4
+          ) {
+            expect(body.system_instruction).toBeUndefined();
+            expect(body.input).toMatchObject([
+              {
+                type: "system_input",
+                content: [{ type: "text", text: instruction }],
+              },
               { type: "user_input" },
             ]);
+          } else {
+            expect(body.system_instruction).toBe(instruction);
+            expect(body.input).toMatchObject([{ type: "user_input" }]);
           }
           expect(next.text.length).toBeGreaterThan(0);
         });
