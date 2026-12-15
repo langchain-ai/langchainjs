@@ -37,10 +37,10 @@ export type ChatOpenAICallOptions = ChatOpenAICompletionsCallOptions &
 export interface ChatOpenAIFields extends BaseChatOpenAIFields {
   /**
    * Whether to use the Responses API for all requests. When set, this wins over
-   * model-name routing: `false` keeps models that default to Responses (e.g.
-   * `gpt-5.6`) on Chat Completions. Built-in/custom tools and Responses-only
-   * kwargs still route to the Responses API. When left undefined, the model
-   * name decides.
+   * model-name routing: `false` keeps models that default to Responses on Chat
+   * Completions. Built-in/custom tools and Responses-only kwargs still route to
+   * the Responses API. When left undefined, known legacy model families default
+   * to Chat Completions and all other models default to the Responses API.
    */
   useResponsesApi?: boolean;
   /**
@@ -664,10 +664,10 @@ export class ChatOpenAI<
 > extends BaseChatOpenAI<CallOptions> {
   /**
    * Whether to use the Responses API for all requests. When set, this wins over
-   * model-name routing: `false` keeps models that default to Responses (e.g.
-   * `gpt-5.6`) on Chat Completions. Built-in/custom tools and Responses-only
-   * kwargs still route to the Responses API. When left undefined, the model
-   * name decides.
+   * model-name routing: `false` keeps models that default to Responses on Chat
+   * Completions. Built-in/custom tools and Responses-only kwargs still route to
+   * the Responses API. When left undefined, known legacy model families default
+   * to Chat Completions and all other models default to the Responses API.
    */
   useResponsesApi = false;
 
