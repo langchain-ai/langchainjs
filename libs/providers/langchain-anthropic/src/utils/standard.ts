@@ -239,7 +239,17 @@ export function _formatStandardContent(
         });
       }
     } else if (block.type === "server_tool_call_result" && isAnthropicMessage) {
-      if (block.name === "web_search" && Array.isArray(block.output.urls)) {
+      if (block.name === "web_search" && block.status === "error") {
+        result.push({
+          type: "web_search_tool_result",
+          tool_use_id: block.toolCallId ?? "",
+          // oxlint-disable-next-line @typescript-eslint/no-explicit-any
+          content: block.output as any,
+        });
+      } else if (
+        block.name === "web_search" &&
+        Array.isArray(block.output.urls)
+      ) {
         const content = block.output.urls.map((url) => ({
           type: "web_search_result" as const,
           title: "",

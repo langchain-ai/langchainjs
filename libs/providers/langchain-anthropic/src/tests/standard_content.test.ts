@@ -1,6 +1,10 @@
 import { Buffer } from "node:buffer";
 import { describe, expect, it } from "vitest";
-import type { BaseMessage, ContentBlock } from "@langchain/core/messages";
+import {
+  AIMessage,
+  type BaseMessage,
+  type ContentBlock,
+} from "@langchain/core/messages";
 import { _formatStandardContent } from "../utils/standard.js";
 
 function createAnthropicMessage(blocks: ContentBlock.Standard[]): BaseMessage {
@@ -143,5 +147,32 @@ describe("_formatStandardContent", () => {
     expect(() =>
       _formatStandardContent(createAnthropicMessage([audioBlock]))
     ).toThrowError(/does not support audio/i);
+  });
+
+  it("round-trips a failed web search result", () => {
+    const anthropicContent = [
+      {
+        type: "server_tool_use",
+        id: "srvtoolu_search",
+        name: "web_search",
+        input: { query: "latest news" },
+      },
+      {
+        type: "web_search_tool_result",
+        tool_use_id: "srvtoolu_search",
+        content: {
+          type: "web_search_tool_result_error",
+          error_code: "max_uses_exceeded",
+        },
+      },
+    ];
+    const message = new AIMessage({
+      content: anthropicContent,
+      response_metadata: { model_provider: "anthropic" },
+    });
+
+    expect(
+      _formatStandardContent(createAnthropicMessage(message.contentBlocks))
+    ).toEqual(anthropicContent);
   });
 });
