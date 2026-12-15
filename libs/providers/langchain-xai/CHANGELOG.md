@@ -1,5 +1,11 @@
 # @langchain/xai
 
+## 1.5.11
+
+### Patch Changes
+
+- [#12508](https://github.com/langchain-ai/langchainjs/pull/12508) [`15e4d03`](https://github.com/langchain-ai/langchainjs/commit/15e4d0348a389b7a7569623aea6488d1129b39e8) Thanks [@byhow](https://github.com/byhow)! - Remove a dead `streamUsage` read from `ChatXAIResponses` streaming; it has no such option, so usage was always streamed and still is.
+
 ## 1.5.10
 
 ### Patch Changes

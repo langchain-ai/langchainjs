@@ -672,10 +672,6 @@ export class ConfigurableModel<
     streamOptions?: Omit<EventStreamCallbackHandlerInput, "autoClose">
   ): IterableReadableStream<Uint8Array>;
 
-  /**
-   * @deprecated Use `.stream()` or `streamEvents(input, { version: "v2" })`
-   * instead.
-   */
   streamEvents(
     input: RunInput,
     options?: Partial<CallOptions>

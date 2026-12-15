@@ -1,5 +1,15 @@
 # @langchain/aws
 
+## 1.5.5
+
+### Patch Changes
+
+- [#12535](https://github.com/langchain-ai/langchainjs/pull/12535) [`3c8a5aa`](https://github.com/langchain-ai/langchainjs/commit/3c8a5aaeec44d81c5f8d60ea77aa022eb51f6414) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - fix(aws): keep the message cachePoint after media blocks Bedrock accepts
+
+  `ChatBedrockConverse` now skips the message `cachePoint` only after media blocks Bedrock rejects it after. Claude keeps it after images and PDF documents, and Nova after xlsx, txt and csv documents.
+
+- [#11820](https://github.com/langchain-ai/langchainjs/pull/11820) [`2e5727c`](https://github.com/langchain-ai/langchainjs/commit/2e5727c4c308a316c35b300dcc676201723909d3) Thanks [@byhow](https://github.com/byhow)! - Fix Bedrock Converse type errors by removing obsolete v1 content block checks and distinguishing the AWS credentials `profile` input from the inherited model profile. Runtime behavior is unchanged.
+
 ## 1.5.4
 
 ### Patch Changes
