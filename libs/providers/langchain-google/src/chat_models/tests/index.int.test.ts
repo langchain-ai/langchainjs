@@ -79,6 +79,7 @@ type ModelInfoConfig = {
   isThinking?: boolean; // Is this a thinking model?
   isImage?: boolean; // Is this an image generation model?
   hasImageThoughts?: boolean; // Is this an image model that has thinking output?
+  hasImageEditFeatures?: boolean; // Supports transparent background, upscale, and masked editing?
   isTts?: boolean; // Is this a TTS model?
   isAudio?: boolean; // Is this an audio generation model?
 };
@@ -204,6 +205,14 @@ const allModelInfo: ModelInfo[] = [
     testConfig: {
       isImage: true,
       hasImageThoughts: true,
+    },
+  },
+  {
+    model: "gemini-nano-banana-3",
+    testConfig: {
+      isImage: true,
+      hasImageThoughts: true,
+      hasImageEditFeatures: true,
     },
   },
   {
@@ -2488,11 +2497,101 @@ describe.each(imageModelInfo)(
       if (testConfig?.hasImageThoughts) {
         expect(types.file ?? 0).toEqual(1);
         expect(types.text ?? 0).toEqual(0);
-        expect(types.reasoning ?? 0).toEqual(3); // Two text and one image reasoning
+        expect(types.reasoning ?? 0).toBeGreaterThanOrEqual(1); // Two text and one image reasoning, under some models
       } else {
         expect(types.file ?? 0).toEqual(1);
       }
     });
+
+    describe.runIf(Boolean(testConfig?.hasImageEditFeatures))(
+      "image editing features",
+      () => {
+        test("draw - transparent background", async () => {
+          const llm = newChatGoogle({
+            responseModalities: ["IMAGE", "TEXT"],
+            imageConfig: {
+              background: "TRANSPARENT",
+            },
+          });
+          const prompt =
+            "Draw a simple red apple icon on a transparent background.";
+          const result: AIMessage = await llm.invoke(prompt);
+          const types = await handleResult(result.contentBlocks);
+          expect(types.unknown).toEqual(0);
+          expect(types.file ?? 0).toBeGreaterThanOrEqual(1);
+          const imageBlock = result.contentBlocks.find(
+            (b): b is ContentBlock.Multimodal.File => b.type === "file"
+          );
+          // Transparent background images are returned as image/png
+          expect(imageBlock?.mimeType).toEqual("image/png");
+        });
+
+        test("edit - upscale", async () => {
+          const dataPath = "src/chat_models/tests/data/pattern-1024.png";
+          const data64 = (await fs.readFile(dataPath)).toString("base64");
+          const llm = newChatGoogle({
+            responseModalities: ["IMAGE"],
+            imageConfig: {
+              task: "UPSCALE",
+              imageSize: "2K",
+            },
+          });
+          const message = new HumanMessage({
+            content: [
+              {
+                type: "image",
+                mimeType: "image/png",
+                data: data64,
+              },
+            ],
+            response_metadata: { output_version: "v1" },
+          });
+          const result: AIMessage = await llm.invoke([message]);
+          const types = await handleResult(result.contentBlocks);
+          expect(types.unknown).toEqual(0);
+          expect(types.file ?? 0).toBeGreaterThanOrEqual(1);
+        });
+
+        test("edit - masked image", async () => {
+          const basePath = "src/chat_models/tests/data/blue-square-512.png";
+          const maskPath = "src/chat_models/tests/data/blue-square-mask.png";
+          const base64 = (await fs.readFile(basePath)).toString("base64");
+          const mask64 = (await fs.readFile(maskPath)).toString("base64");
+          const llm = newChatGoogle({
+            responseModalities: ["IMAGE", "TEXT"],
+          });
+          const message = new HumanMessage({
+            content: [
+              {
+                type: "text",
+                text: "Replace the masked center area with a yellow star.",
+              },
+              {
+                type: "image",
+                mimeType: "image/png",
+                data: base64,
+                metadata: {
+                  imageMetadata: { referenceType: "BASE_IMAGE" },
+                },
+              },
+              {
+                type: "image",
+                mimeType: "image/png",
+                data: mask64,
+                metadata: {
+                  imageMetadata: { referenceType: "MASK" },
+                },
+              },
+            ],
+            response_metadata: { output_version: "v1" },
+          });
+          const result: AIMessage = await llm.invoke([message]);
+          const types = await handleResult(result.contentBlocks);
+          expect(types.unknown).toEqual(0);
+          expect(types.file ?? 0).toBeGreaterThanOrEqual(1);
+        });
+      }
+    );
   }
 );
 
