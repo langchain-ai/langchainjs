@@ -193,6 +193,26 @@ export class AIMessage<TStructure extends MessageStructure = MessageStructure>
   }
 
   get contentBlocks(): Array<ContentBlock.Standard> {
+    const addMissingToolCalls = (
+      blocks: Array<ContentBlock.Standard>
+    ): Array<ContentBlock.Standard> => {
+      if (this.tool_calls) {
+        const missingToolCalls = this.tool_calls.filter(
+          (block) =>
+            !blocks.some((b) => b.id === block.id && b.name === block.name)
+        );
+        blocks.push(
+          ...(missingToolCalls.map((block) => ({
+            type: "tool_call" as const,
+            id: block.id,
+            name: block.name,
+            args: block.args,
+          })) as ContentBlock.Tools.ToolCall[])
+        );
+      }
+      return blocks;
+    };
+
     if (
       this.response_metadata &&
       "output_version" in this.response_metadata &&
@@ -208,28 +228,16 @@ export class AIMessage<TStructure extends MessageStructure = MessageStructure>
     ) {
       const translator = getTranslator(this.response_metadata.model_provider);
       if (translator) {
-        return translator.translateContent(this as AIMessage);
+        // Translators convert provider-specific content but deliberately drop
+        // `tool_call` blocks; the calls still live on `tool_calls` and have to
+        // be re-added here, exactly as in the non-translated path.
+        return addMissingToolCalls(
+          translator.translateContent(this as AIMessage)
+        );
       }
     }
 
-    const blocks = super.contentBlocks;
-
-    if (this.tool_calls) {
-      const missingToolCalls = this.tool_calls.filter(
-        (block) =>
-          !blocks.some((b) => b.id === block.id && b.name === block.name)
-      );
-      blocks.push(
-        ...(missingToolCalls.map((block) => ({
-          type: "tool_call" as const,
-          id: block.id,
-          name: block.name,
-          args: block.args,
-        })) as ContentBlock.Tools.ToolCall[])
-      );
-    }
-
-    return blocks;
+    return addMissingToolCalls(super.contentBlocks);
   }
 
   override get _printableFields(): Record<string, unknown> {
