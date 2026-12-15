@@ -56,14 +56,20 @@ import type { LLMResult } from "@langchain/core/outputs";
  * Builds the callback handler list for integration tests.
  * Always includes a GoogleRequestRecorder for programmatic assertions.
  * Optionally includes a GoogleRequestLogger for console output when
- * the GOOGLE_LOG_REQUESTS env var is set (e.g. GOOGLE_LOG_REQUESTS=1).
+ * the GOOGLE_LOG_REQUESTS env var is set (e.g. GOOGLE_LOG_REQUESTS=1,
+ * or a larger number such as GOOGLE_LOG_REQUESTS=200 to raise shortenStringLength).
  */
 function buildTestCallbacks(
   recorder: GoogleRequestRecorder
 ): BaseCallbackHandler[] {
   const cbs: BaseCallbackHandler[] = [recorder];
   if (process.env.GOOGLE_LOG_REQUESTS) {
-    cbs.push(new GoogleRequestLogger());
+    const logger = new GoogleRequestLogger();
+    const maxLen = Number(process.env.GOOGLE_LOG_REQUESTS);
+    if (Number.isFinite(maxLen) && maxLen > logger.shortenStringLength) {
+      logger.shortenStringLength = maxLen;
+    }
+    cbs.push(logger);
   }
   return cbs;
 }
@@ -432,7 +438,9 @@ async function openFileCommon(
 
   const filePath = path.join(os.tmpdir(), `${basename}.${ext}`);
   await fs.writeFile(filePath, outBuffer);
-  if (mimeType.startsWith("audio/")) {
+  if (process.env.GOOGLE_LOG_REQUESTS) {
+    console.log(`Saved file ${filePath}`);
+  } else if (mimeType.startsWith("audio/")) {
     exec(`afplay "${filePath}"`);
   } else {
     exec(`open "${filePath}"`);
