@@ -54,6 +54,7 @@ import {
 } from "../../converters/generate_content/tools.js";
 import {
   combineGoogleChatModelFields,
+  convertFieldsToImageConfig,
   convertFieldsToSpeechConfig,
   convertFieldsToThinkingConfig,
   convertFieldsToServiceTier,
@@ -575,6 +576,8 @@ export class GenerateContentApiHandler extends GoogleChatApiHandler<
       responseMimeType = "application/json";
     }
 
+    const imageConfig = convertFieldsToImageConfig(fields.imageConfig);
+
     return {
       ...(tools && tools.length > 0 ? { tools } : {}),
       ...(toolConfig ? { toolConfig } : {}),
@@ -605,7 +608,7 @@ export class GenerateContentApiHandler extends GoogleChatApiHandler<
           this.params.platform
         ),
         speechConfig: convertFieldsToSpeechConfig(fields),
-        ...(fields.imageConfig ? { imageConfig: fields.imageConfig } : {}),
+        ...(imageConfig ? { imageConfig } : {}),
         ...(mediaResolution ? { mediaResolution } : {}),
       },
       ...convertFieldsToServiceTier(this.params.platform, fields),

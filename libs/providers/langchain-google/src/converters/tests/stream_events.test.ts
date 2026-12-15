@@ -3,6 +3,11 @@ import { ModelRefusalError } from "@langchain/core/errors";
 import { ChatModelStream } from "@langchain/core/language_models/stream";
 import type { ChatModelStreamEvent } from "@langchain/core/language_models/event";
 import { convertGoogleGeminiStream } from "../generate_content/stream_events.js";
+import {
+  convertInteractionsStream,
+  convertInteractionsStreamToChunks,
+} from "../interactions/stream_events.js";
+import type { Gemini } from "../../chat_models/types.js";
 
 async function collectEvents(
   chunks: Record<string, unknown>[]
@@ -362,5 +367,194 @@ describe("refusals", () => {
         extras: { finishReason: "SAFETY" },
       },
     ]);
+  });
+});
+
+describe("Interactions stream image thoughts and image annotations", () => {
+  async function collectInteractionsChunks(
+    events: Gemini.Interactions.InteractionSseEvent[]
+  ) {
+    async function* source() {
+      for (const e of events) {
+        yield e;
+      }
+    }
+    const out = [];
+    for await (const chunk of convertInteractionsStreamToChunks(source())) {
+      out.push(chunk);
+    }
+    return out;
+  }
+
+  async function collectInteractionsStreamEvents(
+    events: Gemini.Interactions.InteractionSseEvent[]
+  ) {
+    async function* source() {
+      for (const e of events) {
+        yield e;
+      }
+    }
+    const out: ChatModelStreamEvent[] = [];
+    for await (const ev of convertInteractionsStream(source())) {
+      out.push(ev);
+    }
+    return out;
+  }
+
+  test("streams image thought_summary deltas and image_annotation_delta", async () => {
+    const events: Gemini.Interactions.InteractionSseEvent[] = [
+      {
+        event_type: "step.delta",
+        index: 0,
+        delta: {
+          type: "thought_summary",
+          content: { type: "text", text: "Drafting image" },
+        },
+      },
+      {
+        event_type: "step.delta",
+        index: 0,
+        delta: {
+          type: "thought_summary",
+          content: {
+            type: "image",
+            mime_type: "image/png",
+            data: "DRAFT_PNG",
+          },
+        },
+      },
+      {
+        event_type: "step.delta",
+        index: 1,
+        delta: {
+          type: "image",
+          mime_type: "image/png",
+          data: "FINAL_PNG",
+        },
+      },
+      {
+        event_type: "step.delta",
+        index: 1,
+        delta: {
+          type: "image_annotation_delta",
+          annotations: [
+            {
+              type: "url_citation",
+              url: "https://example.com/source",
+              title: "Source",
+              image_url: "https://example.com/source.png",
+            },
+          ],
+        },
+      },
+      {
+        event_type: "interaction.completed",
+        interaction: {
+          id: "int-stream-1",
+          status: "completed",
+          created: "2026-12-10T00:00:00Z",
+          updated: "2026-12-10T00:00:01Z",
+        },
+      },
+    ];
+
+    const chunks = await collectInteractionsChunks(events);
+    const contentBlocks = chunks.flatMap((c) => c.message.contentBlocks);
+    expect(contentBlocks).toContainEqual(
+      expect.objectContaining({
+        type: "reasoning",
+        reasoning: "Drafting image",
+      })
+    );
+    expect(contentBlocks).toContainEqual(
+      expect.objectContaining({
+        type: "reasoning",
+        reasoningContentBlock: {
+          type: "file",
+          mimeType: "image/png",
+          data: "DRAFT_PNG",
+        },
+      })
+    );
+    expect(contentBlocks).toContainEqual(
+      expect.objectContaining({
+        type: "file",
+        mimeType: "image/png",
+        data: "FINAL_PNG",
+      })
+    );
+
+    const lastChunk = chunks[chunks.length - 1];
+    expect(lastChunk.message.response_metadata?.citationMetadata).toEqual({
+      citationSources: [{ uri: "https://example.com/source" }],
+    });
+
+    const streamEvents = await collectInteractionsStreamEvents(events);
+    expect(streamEvents).toContainEqual(
+      expect.objectContaining({
+        event: "content-block-start",
+        content: {
+          type: "reasoning",
+          reasoning: "",
+          reasoningContentBlock: {
+            type: "file",
+            mimeType: "image/png",
+            data: "DRAFT_PNG",
+          },
+        },
+      })
+    );
+  });
+
+  test("attaches thought_signature to image-only thought summary in convertInteractionsStream", async () => {
+    const events: Gemini.Interactions.InteractionSseEvent[] = [
+      { event_type: "step.start", index: 0, step: { type: "thought" } },
+      {
+        event_type: "step.delta",
+        index: 0,
+        delta: {
+          type: "thought_summary",
+          content: {
+            type: "image",
+            mime_type: "image/png",
+            data: "ONLY_IMG_THOUGHT",
+          },
+        },
+      },
+      {
+        event_type: "step.delta",
+        index: 0,
+        delta: {
+          type: "thought_signature",
+          signature: "sig-img-only",
+        },
+      },
+      {
+        event_type: "interaction.completed",
+        interaction: {
+          id: "int-stream-img-sig",
+          status: "completed",
+          created: "2026-12-10T00:00:00Z",
+          updated: "2026-12-10T00:00:01Z",
+        },
+      },
+    ];
+
+    const streamEvents = await collectInteractionsStreamEvents(events);
+    expect(streamEvents).toContainEqual(
+      expect.objectContaining({
+        event: "content-block-finish",
+        content: expect.objectContaining({
+          type: "reasoning",
+          reasoning: "",
+          reasoningContentBlock: {
+            type: "file",
+            mimeType: "image/png",
+            data: "ONLY_IMG_THOUGHT",
+          },
+          thoughtSignature: "sig-img-only",
+        }),
+      })
+    );
   });
 });

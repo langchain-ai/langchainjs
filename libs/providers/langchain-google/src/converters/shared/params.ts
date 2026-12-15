@@ -174,9 +174,15 @@ export function getModelFamily(model: string): string {
 
 /**
  * Returns the model version from a Gemini model name.
- * e.g. "gemini-2.5-flash" → "2.5"
+ * e.g. "gemini-2.5-flash" → "2.5",
+ *      "gemini-nano-banana-3" → "3",
+ *      "gemini-nano-banana-2.1" → "2.1"
  */
 export function getModelVersion(model: string): string {
+  const nanoBananaIdx = model.indexOf("nano-banana-");
+  if (nanoBananaIdx !== -1) {
+    return model.slice(nanoBananaIdx + "nano-banana-".length).split("-")[0];
+  }
   return model.split("-")[1];
 }
 
@@ -234,12 +240,15 @@ export function getModelLevel(model: string): string {
 
 /**
  * Returns the model specialty from a Gemini model name.
- * e.g. "gemini-2.5-flash-preview-image" → "image",
+ * e.g. "gemini-nano-banana-3" → "nano-banana",
+ *      "gemini-2.5-flash-preview-image" → "image",
  *      "gemini-2.5-flash-preview-tts" → "tts",
  *      "gemini-2.5-flash" → ""
  */
 export function getModelSpecialty(model: string): string {
-  if (model.includes("image")) {
+  if (model.includes("nano-banana")) {
+    return "nano-banana";
+  } else if (model.includes("image")) {
     return "image";
   } else if (model.includes("tts")) {
     return "tts";

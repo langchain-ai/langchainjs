@@ -187,8 +187,24 @@ export interface BaseChatGoogleFields {
 
   /**
    * Configuration for image generation.
+   * Accepts GenerateContent `ImageConfig` fields (camelCase), Interactions
+   * `ImageResponseFormat` fields (snake_case), and lowercase or uppercase
+   * values for `background` and `task`.
    */
-  imageConfig?: Prettify<GenContentNamespace.ImageConfig>;
+  imageConfig?: Prettify<
+    Omit<GenContentNamespace.ImageConfig, "background" | "task"> &
+      Partial<
+        Omit<Gemini.Interactions.ImageResponseFormat, "type" | "background">
+      > & {
+        background?:
+          | GenContentNamespace.ImageConfig["background"]
+          | Gemini.Interactions.ImageResponseFormat["background"];
+        task?:
+          | GenContentNamespace.ImageConfig["task"]
+          | Gemini.Interactions.ImageConfig["task"];
+        mimeType?: Gemini.Interactions.ImageResponseFormat["mime_type"];
+      }
+  >;
 
   /**
    * Inference service tiers.

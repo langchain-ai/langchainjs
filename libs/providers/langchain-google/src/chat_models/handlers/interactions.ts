@@ -30,6 +30,7 @@ import {
 } from "../../converters/interactions/tools.js";
 import {
   combineInteractionsFields,
+  convertFieldsToInteractionsImageTask,
   convertFieldsToInteractionsResponseFormat,
   convertFieldsToInteractionsServiceTier,
   convertFieldsToInteractionsSpeechConfig,
@@ -448,6 +449,9 @@ export class InteractionsApiHandler extends GoogleChatApiHandler<
       fields
     );
     const speechConfig = convertFieldsToInteractionsSpeechConfig(fields);
+    const imageTaskConfig = convertFieldsToInteractionsImageTask(
+      fields.imageConfig
+    );
     const responseFormat = convertFieldsToInteractionsResponseFormat(fields);
     const safetySettings = convertSafetySettingsToInteractions(
       fields.safetySettings
@@ -473,6 +477,7 @@ export class InteractionsApiHandler extends GoogleChatApiHandler<
         : {}),
       ...(fields.seed !== undefined ? { seed: fields.seed } : {}),
       ...thinking,
+      ...(imageTaskConfig ? { image_config: imageTaskConfig } : {}),
       ...(speechConfig ? { speech_config: speechConfig } : {}),
       ...(toolChoice ? { tool_choice: toolChoice } : {}),
     };

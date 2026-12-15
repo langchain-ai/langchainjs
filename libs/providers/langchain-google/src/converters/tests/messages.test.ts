@@ -7,6 +7,10 @@ import {
   convertGeminiPartsToToolCalls,
   convertMessagesToGeminiContents,
 } from "../generate_content/messages.js";
+import {
+  convertInteractionToAIMessage,
+  convertMessagesToInteractionsInput,
+} from "../interactions/messages.js";
 
 describe("convertGeminiPartsToToolCalls", () => {
   test("uses native functionCall.id when present", () => {
@@ -1623,5 +1627,192 @@ describe("addMissingThoughtSignatures", () => {
     const parts = functionCallParts(contents);
     expect(parts[0].thoughtSignature).toBeUndefined();
     expect(parts[2].thoughtSignature).toBe("skip_thought_signature_validator");
+  });
+});
+
+describe("imageMetadata and Interactions image editing / image thoughts", () => {
+  test("preserves imageMetadata (BASE_IMAGE / MASK) on v1 standard image blocks", () => {
+    const msg = new HumanMessage({
+      contentBlocks: [
+        { type: "text", text: "Replace the masked area with a red circle." },
+        {
+          type: "image",
+          mimeType: "image/png",
+          data: "BASE_DATA",
+          metadata: { imageMetadata: { referenceType: "BASE_IMAGE" } },
+        },
+        {
+          type: "image",
+          mimeType: "image/png",
+          data: "MASK_DATA",
+          metadata: { imageMetadata: { referenceType: "mask" } },
+        },
+      ],
+    });
+
+    const contents = convertMessagesToGeminiContents([msg]);
+    expect(contents).toHaveLength(1);
+    expect(contents[0].parts).toEqual([
+      { text: "Replace the masked area with a red circle." },
+      {
+        inlineData: { mimeType: "image/png", data: "BASE_DATA" },
+        imageMetadata: { referenceType: "BASE_IMAGE" },
+      },
+      {
+        inlineData: { mimeType: "image/png", data: "MASK_DATA" },
+        imageMetadata: { referenceType: "MASK" },
+      },
+    ]);
+
+    const steps = convertMessagesToInteractionsInput([msg]);
+    expect(steps).toEqual([
+      {
+        type: "user_input",
+        content: [
+          { type: "text", text: "Replace the masked area with a red circle." },
+          {
+            type: "image",
+            mime_type: "image/png",
+            data: "BASE_DATA",
+            annotations: [
+              { type: "image_metadata", reference_type: "base_image" },
+            ],
+          },
+          {
+            type: "image",
+            mime_type: "image/png",
+            data: "MASK_DATA",
+            annotations: [{ type: "image_metadata", reference_type: "mask" }],
+          },
+        ],
+      },
+    ]);
+  });
+
+  test("preserves imageMetadata on legacy image_url, media, and Data.StandardImageBlock blocks", () => {
+    const msg = new HumanMessage({
+      content: [
+        {
+          type: "image_url",
+          image_url: "data:image/png;base64,iVBORw0KGgo=",
+          imageMetadata: { referenceType: "BASE_IMAGE" },
+        },
+        {
+          type: "media",
+          mimeType: "image/png",
+          data: "LEGACY_MASK",
+          imageMetadata: { referenceType: "MASK" },
+        },
+        {
+          type: "image",
+          source_type: "base64",
+          mime_type: "image/png",
+          data: "DATA_BLOCK_MASK",
+          metadata: { imageMetadata: { referenceType: "mask" } },
+        },
+      ],
+    });
+
+    const contents = convertMessagesToGeminiContents([msg]);
+    expect(contents[0].parts).toEqual([
+      {
+        inlineData: { mimeType: "image/png", data: "iVBORw0KGgo=" },
+        imageMetadata: { referenceType: "BASE_IMAGE" },
+      },
+      {
+        inlineData: { mimeType: "image/png", data: "LEGACY_MASK" },
+        imageMetadata: { referenceType: "MASK" },
+      },
+      {
+        inlineData: { mimeType: "image/png", data: "DATA_BLOCK_MASK" },
+        imageMetadata: { referenceType: "MASK" },
+      },
+    ]);
+  });
+
+  test("preserves Interactions image thought summaries and ImageUrlCitation annotations", () => {
+    const { message } = convertInteractionToAIMessage({
+      id: "int-1",
+      status: "completed",
+      created: "2026-12-10T00:00:00Z",
+      updated: "2026-12-10T00:00:01Z",
+      steps: [
+        {
+          type: "thought",
+          signature: "sig-img",
+          summary: [
+            { type: "text", text: "Sketching composition..." },
+            {
+              type: "image",
+              mime_type: "image/png",
+              data: "THOUGHT_IMG",
+            },
+          ],
+        },
+        {
+          type: "model_output",
+          content: [
+            {
+              type: "image",
+              mime_type: "image/png",
+              data: "FINAL_IMG",
+              annotations: [
+                {
+                  type: "url_citation",
+                  url: "https://example.com/ref",
+                  title: "Reference",
+                  image_url: "https://example.com/ref.png",
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(message.contentBlocks).toEqual([
+      expect.objectContaining({
+        type: "reasoning",
+        reasoning: "Sketching composition...",
+      }),
+      expect.objectContaining({
+        type: "reasoning",
+        thoughtSignature: "sig-img",
+        reasoningContentBlock: {
+          type: "file",
+          mimeType: "image/png",
+          data: "THOUGHT_IMG",
+        },
+      }),
+      expect.objectContaining({
+        type: "file",
+        mimeType: "image/png",
+        data: "FINAL_IMG",
+      }),
+    ]);
+
+    expect(message.response_metadata?.citationMetadata).toEqual({
+      citationSources: [{ uri: "https://example.com/ref" }],
+    });
+
+    // Round-trip back into Interactions steps
+    const roundTripped = convertMessagesToInteractionsInput([message]);
+    expect(roundTripped).toEqual([
+      {
+        type: "thought",
+        summary: [{ type: "text", text: "Sketching composition..." }],
+      },
+      {
+        type: "thought",
+        signature: "sig-img",
+        summary: [
+          { type: "image", mime_type: "image/png", data: "THOUGHT_IMG" },
+        ],
+      },
+      {
+        type: "model_output",
+        content: [{ type: "image", mime_type: "image/png", data: "FINAL_IMG" }],
+      },
+    ]);
   });
 });

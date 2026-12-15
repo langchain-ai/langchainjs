@@ -98,6 +98,7 @@ export function convertFieldsToThinkingConfig(
     thinkingLevel === "MINIMAL" &&
     getModelFamily(model) === "gemini" &&
     Number(getModelVersion(model)) >= 3 &&
+    !model.startsWith("gemini-nano-banana-3") &&
     !profileSupportsThinkingLevel(model, "minimal")
   ) {
     thinkingLevel = "LOW";
@@ -105,6 +106,10 @@ export function convertFieldsToThinkingConfig(
   if (model.startsWith("gemini-3-pro") && thinkingLevel === "MEDIUM") {
     // Gemini 3 Pro has only low and high.
     thinkingLevel = "HIGH";
+  }
+  if (model.startsWith("gemini-nano-banana-3") && thinkingLevel === "LOW") {
+    // Gemini Nano Banana 3 supports only minimal, medium, and high.
+    thinkingLevel = "MINIMAL";
   }
   if (
     thinkingLevel === "XHIGH" &&
@@ -133,8 +138,11 @@ export function convertFieldsToThinkingConfig(
     includeThoughts,
   };
 
-  // Explicitly setting the budget/level is only valid (currently) for text models.
-  if (modelSpecialty === "") {
+  // Explicitly setting the budget/level is valid for text models and nano-banana 3+.
+  if (
+    modelSpecialty === "" ||
+    (modelSpecialty === "nano-banana" && Number(modelVersion) >= 3)
+  ) {
     if (usesThinkingBudget) {
       thinkingConfig.thinkingBudget = thinkingBudget;
     } else {
@@ -262,6 +270,52 @@ export function convertFieldsToServiceTier(
 
   return {
     serviceTier: serviceTier,
+  };
+}
+
+/**
+ * Normalizes a user-provided `imageConfig` (camelCase or Interactions snake_case,
+ * uppercase or lowercase enums) into a GenerateContent `Gemini.ImageConfig`,
+ * stripping Interactions-only `ImageResponseFormat` fields (`delivery`, `mime_type`,
+ * `mimeType`, `type`) so the GenerateContent API does not reject unknown fields.
+ */
+export function convertFieldsToImageConfig(
+  imageConfig?: ChatGoogleFields["imageConfig"]
+): Gemini.ImageConfig | undefined {
+  if (!imageConfig) {
+    return undefined;
+  }
+
+  const aspectRatio = imageConfig.aspectRatio ?? imageConfig.aspect_ratio;
+  const imageSize = imageConfig.imageSize ?? imageConfig.image_size;
+
+  const rawBackground = imageConfig.background;
+  const normalizedBackground = rawBackground
+    ? (rawBackground.toUpperCase() as Gemini.ImageConfig["background"])
+    : undefined;
+  const background =
+    normalizedBackground && normalizedBackground !== "BACKGROUND_UNSPECIFIED"
+      ? normalizedBackground
+      : undefined;
+
+  const rawTask = imageConfig.task;
+  const normalizedTask = rawTask
+    ? (rawTask.toUpperCase() as Gemini.ImageConfig["task"])
+    : undefined;
+  const task =
+    normalizedTask && normalizedTask !== "TASK_UNSPECIFIED"
+      ? normalizedTask
+      : undefined;
+
+  if (!aspectRatio && !imageSize && !background && !task) {
+    return undefined;
+  }
+
+  return {
+    ...(aspectRatio ? { aspectRatio } : {}),
+    ...(imageSize ? { imageSize } : {}),
+    ...(background ? { background } : {}),
+    ...(task ? { task } : {}),
   };
 }
 
