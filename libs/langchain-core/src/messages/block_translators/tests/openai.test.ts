@@ -410,6 +410,103 @@ describe("openaiTranslator", () => {
       expect(message.contentBlocks).toEqual(expected);
     });
 
+    describe("web_search_call page actions", () => {
+      const searchItem = {
+        type: "web_search_call",
+        id: "ws_search",
+        status: "completed",
+        action: {
+          type: "search",
+          query: "langchain release notes",
+          sources: [{ type: "url", url: "https://example.com/releases" }],
+        },
+      };
+      const openPageItem = {
+        type: "web_search_call",
+        id: "ws_open",
+        status: "completed",
+        action: { type: "open_page", url: "https://example.com/releases" },
+      };
+      const findItem = {
+        type: "web_search_call",
+        id: "ws_find",
+        status: "completed",
+        action: {
+          type: "find",
+          url: "https://example.com/releases",
+          pattern: "v1.0",
+        },
+      };
+
+      const callArgs = (blocks: Array<ContentBlock.Standard>) =>
+        blocks
+          .filter((block) => block.type === "server_tool_call")
+          .map((block) => [block.id, block.args]);
+
+      it("keeps the query of a search action", () => {
+        const message = new AIMessage({
+          content: [],
+          additional_kwargs: { tool_outputs: [searchItem] },
+          response_metadata: { model_provider: "openai" },
+        });
+        expect(callArgs(message.contentBlocks)).toEqual([
+          ["ws_search", { query: "langchain release notes" }],
+        ]);
+      });
+
+      it("includes the url of an open_page action", () => {
+        const message = new AIMessage({
+          content: [],
+          additional_kwargs: { tool_outputs: [openPageItem] },
+          response_metadata: { model_provider: "openai" },
+        });
+        expect(message.contentBlocks).toEqual([
+          {
+            type: "server_tool_call",
+            name: "web_search",
+            id: "ws_open",
+            args: { url: "https://example.com/releases" },
+          },
+          {
+            type: "server_tool_call_result",
+            toolCallId: "ws_open",
+            status: "success",
+            output: { action: openPageItem.action },
+          },
+        ]);
+      });
+
+      it("includes the url of a find action", () => {
+        const message = new AIMessage({
+          content: [],
+          additional_kwargs: { tool_outputs: [findItem] },
+          response_metadata: { model_provider: "openai" },
+        });
+        expect(callArgs(message.contentBlocks)).toEqual([
+          ["ws_find", { url: "https://example.com/releases" }],
+        ]);
+      });
+
+      it("includes the url when page actions are streamed as chunks", () => {
+        // ChatOpenAI emits each finished output item as its own chunk
+        const chunks = [searchItem, openPageItem, findItem].map(
+          (item) =>
+            new AIMessageChunk({
+              content: [],
+              additional_kwargs: { tool_outputs: [item] },
+              response_metadata: { model_provider: "openai" },
+            })
+        );
+        expect(
+          callArgs(chunks.flatMap((chunk) => chunk.contentBlocks))
+        ).toEqual([
+          ["ws_search", { query: "langchain release notes" }],
+          ["ws_open", { url: "https://example.com/releases" }],
+          ["ws_find", { url: "https://example.com/releases" }],
+        ]);
+      });
+    });
+
     it("should translate multiple web_search_call items to multiple server_tool_call blocks", () => {
       const message = new AIMessage({
         content: [{ type: "text", text: "Search results:" }],
