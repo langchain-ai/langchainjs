@@ -105,11 +105,17 @@ export class RouterRunnable<
     const batchSize =
       maxConcurrency && maxConcurrency > 0 ? maxConcurrency : inputs.length;
     const batchResults = [];
-    for (let i = 0; i < actualInputs.length; i += batchSize) {
+    for (let start = 0; start < actualInputs.length; start += batchSize) {
+      // The offset has to be read from the start of the batch: a `.map` callback index
+      // restarts at 0 for every batch, so with `maxConcurrency` set every batch was
+      // routed to the runnable of the first input in it.
       const batchPromises = actualInputs
-        .slice(i, i + batchSize)
-        .map((actualInput, i) =>
-          runnables[i].invoke(actualInput, optionsList[i])
+        .slice(start, start + batchSize)
+        .map((actualInput, offset) =>
+          runnables[start + offset].invoke(
+            actualInput,
+            optionsList[start + offset]
+          )
         );
       const batchResult = await Promise.all(batchPromises);
       batchResults.push(batchResult);
