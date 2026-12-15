@@ -2016,6 +2016,37 @@ describe.concurrent.each(coreModelInfo)(
       }
       expect(usage.input_token_details).toHaveProperty("audio");
     });
+
+    describe.runIf(defaultGoogleParams?.apiHandler === "interactions")(
+      "interactions",
+      () => {
+        test("SystemMessage in conversation", async () => {
+          const llm = newChatGoogle({
+            store: true,
+          });
+
+          const first = await llm.invoke("What is two plus two?");
+          const id = first.response_metadata.interaction.id;
+          expect(id).toBeTruthy();
+          const next = await llm.invoke(
+            [
+              new SystemMessage("Give the next answer as a hint."),
+              new HumanMessage("What is three plus three?"),
+            ],
+            { previousInteractionId: id }
+          );
+          // The API may omit the previous ID from the response. Verify the request instead.
+          expect(recorder.request?.body?.previous_interaction_id).toBe(id);
+          if (model.startsWith("gemini-4-")) {
+            expect(recorder.request?.body?.input).toMatchObject([
+              { type: "system_input" },
+              { type: "user_input" },
+            ]);
+          }
+          expect(next.text.length).toBeGreaterThan(0);
+        });
+      }
+    );
   }
 );
 
