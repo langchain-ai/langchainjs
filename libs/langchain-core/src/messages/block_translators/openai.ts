@@ -241,8 +241,13 @@ function* mapToolOutputToV1Blocks(
 ): Iterable<ContentBlock.Standard> {
   if (_isContentBlock(toolOutput, "web_search_call")) {
     const webSearchArgs: Record<string, unknown> = {};
-    if (_isObject(toolOutput.action) && _isString(toolOutput.action.query)) {
-      webSearchArgs.query = toolOutput.action.query;
+    if (_isObject(toolOutput.action)) {
+      if (_isString(toolOutput.action.query)) {
+        webSearchArgs.query = toolOutput.action.query;
+      }
+      if (_isString(toolOutput.action.url)) {
+        webSearchArgs.url = toolOutput.action.url;
+      }
     }
     yield {
       id: toolOutput.id,
