@@ -436,10 +436,13 @@ export async function* convertInteractionsStreamToChunks(
             hasEmittedStepDelta = true;
             const sig = delta.signature ?? pendingThoughtSignature;
             pendingThoughtSignature = undefined;
+            const language = (
+              delta.arguments?.language ?? "python"
+            ).toUpperCase() as Gemini.GenContent.ExecutableCode["language"];
             const part: Gemini.Part = {
               executableCode: {
                 code: delta.arguments?.code ?? "",
-                language: "PYTHON",
+                language,
               },
               ...(sig ? { thoughtSignature: sig } : {}),
             };
@@ -464,9 +467,19 @@ export async function* convertInteractionsStreamToChunks(
             hasEmittedStepDelta = true;
             const sig = delta.signature ?? pendingThoughtSignature;
             pendingThoughtSignature = undefined;
+            const output =
+              typeof delta.result === "string"
+                ? delta.result
+                : Array.isArray(delta.result)
+                  ? delta.result
+                      .map((item) =>
+                        item.type === "text" ? item.text : JSON.stringify(item)
+                      )
+                      .join("\n")
+                  : "";
             const part: Gemini.Part = {
               codeExecutionResult: {
-                output: delta.result ?? "",
+                output,
                 outcome: delta.is_error ? "OUTCOME_FAILED" : "OUTCOME_OK",
               },
               ...(sig ? { thoughtSignature: sig } : {}),
@@ -499,7 +512,9 @@ export async function* convertInteractionsStreamToChunks(
           case "mcp_server_tool_call":
           case "mcp_server_tool_result":
           case "processing_call":
-          case "processing_result": {
+          case "processing_result":
+          case "tool_search_call":
+          case "tool_search_result": {
             builtInToolSteps.push(delta as unknown as Gemini.Interactions.Step);
             break;
           }
@@ -630,7 +645,13 @@ export async function* convertInteractionsStreamToChunks(
                 step.type === "file_search_call" ||
                 step.type === "file_search_result" ||
                 step.type === "url_context_call" ||
-                step.type === "url_context_result"
+                step.type === "url_context_result" ||
+                step.type === "mcp_server_tool_call" ||
+                step.type === "mcp_server_tool_result" ||
+                step.type === "processing_call" ||
+                step.type === "processing_result" ||
+                step.type === "tool_search_call" ||
+                step.type === "tool_search_result"
               ) {
                 builtInToolSteps.push(step);
               }
@@ -1127,7 +1148,13 @@ export async function* convertInteractionsStream(
         delta.type === "file_search_call" ||
         delta.type === "file_search_result" ||
         delta.type === "url_context_call" ||
-        delta.type === "url_context_result"
+        delta.type === "url_context_result" ||
+        delta.type === "mcp_server_tool_call" ||
+        delta.type === "mcp_server_tool_result" ||
+        delta.type === "processing_call" ||
+        delta.type === "processing_result" ||
+        delta.type === "tool_search_call" ||
+        delta.type === "tool_search_result"
       ) {
         builtInToolSteps.push(delta as unknown as Gemini.Interactions.Step);
       }
