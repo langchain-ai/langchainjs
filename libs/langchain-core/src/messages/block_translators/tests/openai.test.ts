@@ -230,6 +230,7 @@ describe("openaiTranslator", () => {
         },
         {
           type: "server_tool_call_result",
+          name: "code_interpreter",
           toolCallId: "call_456",
           status: "success",
           output: {
@@ -356,6 +357,7 @@ describe("openaiTranslator", () => {
         },
         {
           type: "server_tool_call_result",
+          name: "web_search",
           toolCallId: "ws_abc123",
           status: "success",
           output: {},
@@ -395,6 +397,7 @@ describe("openaiTranslator", () => {
         },
         {
           type: "server_tool_call_result",
+          name: "web_search",
           toolCallId: "ws_abc456",
           status: "success",
           output: {
@@ -469,6 +472,7 @@ describe("openaiTranslator", () => {
           },
           {
             type: "server_tool_call_result",
+            name: "web_search",
             toolCallId: "ws_open",
             status: "success",
             output: { action: openPageItem.action },
@@ -581,6 +585,7 @@ describe("openaiTranslator", () => {
         },
         {
           type: "server_tool_call_result",
+          name: "file_search",
           toolCallId: "fs_abc123",
           status: "success",
           output: {
@@ -629,6 +634,7 @@ describe("openaiTranslator", () => {
       });
       expect(serverToolCallResult).toEqual({
         type: "server_tool_call_result",
+        name: "file_search",
         toolCallId: "fs_abc456",
         status: "success",
         output: {},
@@ -655,6 +661,7 @@ describe("openaiTranslator", () => {
 
       expect(result).toEqual({
         type: "server_tool_call_result",
+        name: "web_search",
         toolCallId: "ws_fail",
         status: "error",
         output: {},
@@ -781,6 +788,7 @@ describe("openaiTranslator", () => {
       expect(result).toBeDefined();
       expect(result.status).toBe("success");
       expect(result.toolCallId).toBe("tso_001");
+      expect(result).toHaveProperty("name", "tool_search");
       expect(result.output).toEqual({
         tools: [
           {

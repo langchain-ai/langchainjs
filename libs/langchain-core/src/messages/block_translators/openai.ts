@@ -263,6 +263,7 @@ function* mapToolOutputToV1Blocks(
       }
       yield {
         type: "server_tool_call_result",
+        name: "web_search",
         toolCallId: _isString(toolOutput.id) ? toolOutput.id : "",
         status: toolOutput.status === "completed" ? "success" : "error",
         output,
@@ -283,6 +284,7 @@ function* mapToolOutputToV1Blocks(
     if (toolOutput.status === "completed" || toolOutput.status === "failed") {
       yield {
         type: "server_tool_call_result",
+        name: "file_search",
         toolCallId: _isString(toolOutput.id) ? toolOutput.id : "",
         status: toolOutput.status === "completed" ? "success" : "error",
         output: _isArray(toolOutput.results)
@@ -318,6 +320,7 @@ function* mapToolOutputToV1Blocks(
         if (_isContentBlock(output, "logs")) {
           yield {
             type: "server_tool_call_result",
+            name: "code_interpreter",
             toolCallId: toolOutput.id ?? "",
             status: "success",
             output: {
@@ -393,6 +396,7 @@ function* mapToolOutputToV1Blocks(
     }
     yield {
       type: "server_tool_call_result",
+      name: "tool_search",
       toolCallId: _isString(toolOutput.id) ? toolOutput.id : "",
       status:
         toolOutput.status === "completed"
