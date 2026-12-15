@@ -370,3 +370,62 @@ describe("tool_choice", () => {
     expect(params.tool_choice).toBeUndefined();
   });
 });
+
+describe("Chat Completions tool_choice shapes on the Responses path", () => {
+  const tools = [
+    {
+      type: "function" as const,
+      function: {
+        name: "lookup",
+        parameters: { type: "object", properties: {} },
+      },
+    },
+  ];
+
+  it("flattens allowed_tools instead of forwarding the nested payload", () => {
+    const model = new ChatOpenAIResponses({ model: "gpt-4o" });
+    const tool_choice = {
+      type: "allowed_tools" as const,
+      allowed_tools: {
+        mode: "required" as const,
+        tools: [{ type: "function" as const, function: { name: "lookup" } }],
+      },
+    };
+
+    expect(model.invocationParams({ tools, tool_choice }).tool_choice).toEqual({
+      type: "allowed_tools",
+      mode: "required",
+      tools: [{ type: "function", function: { name: "lookup" } }],
+    });
+  });
+
+  it("flattens custom instead of forwarding the nested payload", () => {
+    const model = new ChatOpenAIResponses({ model: "gpt-4o" });
+    const tool_choice = {
+      type: "custom" as const,
+      custom: { name: "grammar_tool" },
+    };
+
+    expect(model.invocationParams({ tools, tool_choice }).tool_choice).toEqual({
+      type: "custom",
+      name: "grammar_tool",
+    });
+  });
+
+  it("forwards an already flat Responses choice unchanged", () => {
+    const model = new ChatOpenAIResponses({ model: "gpt-4o" });
+    const allowed = {
+      type: "allowed_tools" as const,
+      mode: "auto" as const,
+      tools: [{ type: "function" as const, function: { name: "lookup" } }],
+    };
+    const custom = { type: "custom" as const, name: "grammar_tool" };
+
+    expect(
+      model.invocationParams({ tools, tool_choice: allowed }).tool_choice
+    ).toEqual(allowed);
+    expect(
+      model.invocationParams({ tools, tool_choice: custom }).tool_choice
+    ).toEqual(custom);
+  });
+});

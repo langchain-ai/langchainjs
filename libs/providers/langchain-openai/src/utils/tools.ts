@@ -269,6 +269,23 @@ export function hasProviderToolDefinition(
   );
 }
 
+/**
+ * Whether a `tool_choice` still carries the Chat Completions nesting for a
+ * choice type that Responses keeps flat: `allowed_tools.allowed_tools` and
+ * `custom.custom`. Such a choice must be converted before it reaches the
+ * Responses request body, so it is not a built-in choice as-is.
+ */
+function hasChatCompletionsToolChoicePayload(tool_choice: object): boolean {
+  if (!("type" in tool_choice)) return false;
+  if (tool_choice.type === "allowed_tools") {
+    return "allowed_tools" in tool_choice;
+  }
+  if (tool_choice.type === "custom") {
+    return "custom" in tool_choice;
+  }
+  return false;
+}
+
 export function isBuiltInToolChoice(
   tool_choice: OpenAIToolChoice | ResponsesToolChoice | undefined
 ): tool_choice is ResponsesToolChoice {
@@ -276,7 +293,8 @@ export function isBuiltInToolChoice(
     tool_choice != null &&
     typeof tool_choice === "object" &&
     "type" in tool_choice &&
-    tool_choice.type !== "function"
+    tool_choice.type !== "function" &&
+    !hasChatCompletionsToolChoicePayload(tool_choice)
   );
 }
 
