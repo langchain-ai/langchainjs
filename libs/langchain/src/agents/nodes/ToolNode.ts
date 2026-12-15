@@ -1,7 +1,11 @@
 /* oxlint-disable @typescript-eslint/no-explicit-any */
 /* oxlint-disable no-instanceof/no-instanceof */
 import { BaseMessage, ToolMessage, AIMessage } from "@langchain/core/messages";
-import { RunnableConfig, RunnableToolLike } from "@langchain/core/runnables";
+import {
+  mergeConfigs,
+  RunnableConfig,
+  RunnableToolLike,
+} from "@langchain/core/runnables";
 import {
   DynamicTool,
   StructuredToolInterface,
@@ -318,9 +322,19 @@ export class ToolNode<
 
   protected async runTool(
     call: ToolCall,
-    config: RunnableConfig,
+    nodeConfig: RunnableConfig,
     state: AgentBuiltInState
   ): Promise<ToolMessage | Command> {
+    /**
+     * The tool runs with its call's id in its metadata, as `lc_tool_call_id`,
+     * so the runs it traces and the graphs it runs carry the id, and
+     * checkpointers that copy config metadata store it. A call without an id
+     * sets it to `undefined`, so they don't name an outer call.
+     */
+    const config = mergeConfigs<RunnableConfig>(nodeConfig, {
+      metadata: { lc_tool_call_id: call.id },
+    });
+
     /**
      * Build runtime from LangGraph config
      */
