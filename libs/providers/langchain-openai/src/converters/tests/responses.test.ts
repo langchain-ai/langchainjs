@@ -4093,7 +4093,10 @@ describe("persistent reasoning items", () => {
       model: "gpt-6.3-astra",
     });
 
-    expect(input.slice(1)).toEqual(timingItems);
+    expect(input).toEqual([
+      ...timingItems,
+      { type: "message", role: "assistant", content: "Done." },
+    ]);
   });
 
   it.each(timingItems)("keeps streamed $type items", (item) => {

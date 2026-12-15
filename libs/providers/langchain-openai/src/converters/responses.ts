@@ -1718,6 +1718,18 @@ export const convertMessagesToResponsesInput: Converter<
           input.push(reasoningItem);
         }
 
+        const toolOutputs = (
+          (responseMetadata?.output as Array<ResponsesInputItem>)?.length
+            ? responseMetadata?.output
+            : additional_kwargs.tool_outputs
+        ) as Array<ResponsesInputItem> | undefined;
+
+        input.push(
+          ...(toolOutputs ?? []).filter((item) =>
+            PERSISTENT_REASONING_ITEM_TYPES.includes(item.type ?? "")
+          )
+        );
+
         // ai content
         let { content } = lcMsg;
         const hasRefusalPart =
@@ -1844,26 +1856,18 @@ export const convertMessagesToResponsesInput: Converter<
           );
         }
 
-        const toolOutputs = (
-          responseMetadata?.output as Array<ResponsesInputItem>
-        )?.length
-          ? responseMetadata?.output
-          : additional_kwargs.tool_outputs;
-
-        const fallthroughCallTypes: string[] = [
+        const fallthroughCallTypes: ResponsesInputItem["type"][] = [
           "computer_call",
           "mcp_call",
           "code_interpreter_call",
           "image_generation_call",
           "shell_call",
           "local_shell_call",
-          ...PERSISTENT_REASONING_ITEM_TYPES,
         ];
 
         if (toolOutputs != null) {
-          const castToolOutputs = toolOutputs as Array<ResponsesInputItem>;
-          const fallthroughCalls = castToolOutputs?.filter((item) =>
-            fallthroughCallTypes.includes(item.type ?? "")
+          const fallthroughCalls = toolOutputs.filter((item) =>
+            fallthroughCallTypes.includes(item.type)
           );
           if (fallthroughCalls.length > 0) input.push(...fallthroughCalls);
         }
