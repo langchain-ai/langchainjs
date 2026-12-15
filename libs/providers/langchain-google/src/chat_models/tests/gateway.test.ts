@@ -167,7 +167,7 @@ describe("ChatGoogle gateway routing (end to end)", () => {
     await model.invoke("hi");
 
     expect(apiClient.request?.url).toBe(
-      "https://gateway.smith.langchain.com/vertex/v1/publishers/google/models/gemini-2.5-flash:generateContent"
+      "https://gateway.smith.langchain.com/vertex/v1beta1/publishers/google/models/gemini-2.5-flash:generateContent"
     );
   });
 
@@ -186,7 +186,7 @@ describe("ChatGoogle gateway routing (end to end)", () => {
     await model.invoke("hi");
 
     expect(apiClient.request?.url).toBe(
-      "https://europe-west4-aiplatform.googleapis.com/v1/projects/test-project/locations/europe-west4/publishers/google/models/gemini-2.5-flash:generateContent"
+      "https://europe-west4-aiplatform.googleapis.com/v1beta1/projects/test-project/locations/europe-west4/publishers/google/models/gemini-2.5-flash:generateContent"
     );
   });
 
