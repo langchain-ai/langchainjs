@@ -449,6 +449,21 @@ export function convertToV1FromAnthropicMessage(
         };
         continue;
       }
+      // WebSearchToolResultBlock with a WebSearchToolResultError
+      else if (
+        _isContentBlock(block, "web_search_tool_result") &&
+        _isString(block.tool_use_id) &&
+        _isContentBlock(block.content, "web_search_tool_result_error")
+      ) {
+        yield {
+          type: "server_tool_call_result",
+          name: "web_search",
+          toolCallId: block.tool_use_id,
+          status: "error",
+          output: block.content,
+        };
+        continue;
+      }
       // CodeExecutionToolResultBlock
       else if (
         _isContentBlock(block, "code_execution_tool_result") &&
@@ -459,7 +474,12 @@ export function convertToV1FromAnthropicMessage(
           type: "server_tool_call_result",
           name: "code_execution",
           toolCallId: block.tool_use_id,
-          status: "success",
+          status: _isContentBlock(
+            block.content,
+            "code_execution_tool_result_error"
+          )
+            ? "error"
+            : "success",
           output: block.content,
         };
         continue;
@@ -484,7 +504,7 @@ export function convertToV1FromAnthropicMessage(
           type: "server_tool_call_result",
           name: "mcp_tool_use",
           toolCallId: block.tool_use_id,
-          status: "success",
+          status: block.is_error === true ? "error" : "success",
           output: block.content,
         };
         continue;

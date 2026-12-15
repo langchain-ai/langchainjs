@@ -514,4 +514,115 @@ describe("anthropicTranslator", () => {
     expect(message2.contentBlocks).toEqual(expectedContent);
     expect(message2.content).toEqual(expectedContent);
   });
+
+  it("should translate failed server tool results to error results", () => {
+    const message = new AIMessage({
+      content: [
+        {
+          type: "server_tool_use",
+          id: "srvtoolu_search",
+          name: "web_search",
+          input: { query: "latest news" },
+        },
+        {
+          type: "web_search_tool_result",
+          tool_use_id: "srvtoolu_search",
+          content: {
+            type: "web_search_tool_result_error",
+            error_code: "max_uses_exceeded",
+          },
+        },
+        {
+          type: "server_tool_use",
+          id: "srvtoolu_code",
+          name: "code_execution",
+          input: { code: "print(1)" },
+        },
+        {
+          type: "code_execution_tool_result",
+          tool_use_id: "srvtoolu_code",
+          content: {
+            type: "code_execution_tool_result_error",
+            error_code: "unavailable",
+          },
+        },
+        {
+          type: "mcp_tool_use",
+          id: "mcptoolu_1",
+          name: "echo",
+          server_name: "example",
+          input: { text: "hi" },
+        },
+        {
+          type: "mcp_tool_result",
+          tool_use_id: "mcptoolu_1",
+          is_error: true,
+          content: [{ type: "text", text: "Tool failed" }],
+        },
+      ],
+      response_metadata: { model_provider: "anthropic" },
+    });
+
+    expect(
+      message.contentBlocks.filter((b) => b.type === "server_tool_call_result")
+    ).toEqual([
+      {
+        type: "server_tool_call_result",
+        name: "web_search",
+        toolCallId: "srvtoolu_search",
+        status: "error",
+        output: {
+          type: "web_search_tool_result_error",
+          error_code: "max_uses_exceeded",
+        },
+      },
+      {
+        type: "server_tool_call_result",
+        name: "code_execution",
+        toolCallId: "srvtoolu_code",
+        status: "error",
+        output: {
+          type: "code_execution_tool_result_error",
+          error_code: "unavailable",
+        },
+      },
+      {
+        type: "server_tool_call_result",
+        name: "mcp_tool_use",
+        toolCallId: "mcptoolu_1",
+        status: "error",
+        output: [{ type: "text", text: "Tool failed" }],
+      },
+    ]);
+  });
+
+  it("should translate a streamed failed web search result chunk", () => {
+    const chunk = new AIMessageChunk({
+      content: [
+        {
+          index: 1,
+          type: "web_search_tool_result",
+          tool_use_id: "srvtoolu_search",
+          content: {
+            type: "web_search_tool_result_error",
+            error_code: "too_many_requests",
+          },
+        },
+      ],
+      response_metadata: { model_provider: "anthropic" },
+    });
+
+    expect(chunk.contentBlocks).toEqual([
+      {
+        type: "server_tool_call_result",
+        name: "web_search",
+        toolCallId: "srvtoolu_search",
+        status: "error",
+        output: {
+          type: "web_search_tool_result_error",
+          error_code: "too_many_requests",
+        },
+      },
+    ]);
+  });
 });
