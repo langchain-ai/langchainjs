@@ -8,6 +8,9 @@ on:
   push:
     branches:
       - main
+  schedule:
+    - cron: "0 12 * * *"
+    - cron: "0 13 * * *"
   workflow_dispatch:
     inputs:
       npm_tag:
@@ -15,13 +18,14 @@ on:
         required: false
         default: "dev"
         type: string
+      release:
+        description: "Run the production Changesets release instead of a dev release"
+        required: false
+        default: false
+        type: boolean
 
 env:
   CI: true
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 
 # OIDC permissions for trusted publishing - these must be in the entry point workflow
 # Job-level overrides grant write only where needed
@@ -31,9 +35,13 @@ permissions:
   pull-requests: write
 
 jobs:
-  # Production release - triggered by push to main
+  # Production release - triggered by push to main, or dispatched after the
+  # version PR is auto-merged
   release:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.release)
+    concurrency:
+      group: changesets-release
+      cancel-in-progress: false
     uses: ./.github/workflows/publish.yml
     permissions:
       id-token: write
@@ -41,9 +49,50 @@ jobs:
       pull-requests: write
     secrets: inherit
 
+  # Merge the version PR once every check is green: minor releases as soon as
+  # possible, patch-only releases at 8:00 America/New_York, majors never
+  auto-merge-version-pr:
+    name: 🤖 Auto-merge version PR
+    needs: release
+    if: >-
+      always() &&
+      github.repository == 'langchain-ai/langchainjs' &&
+      (github.event_name == 'schedule' ||
+      (github.event_name == 'push' && needs.release.result == 'success'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    concurrency:
+      group: auto-merge-version-pr-${{ github.event_name }}-${{ github.event.schedule }}
+      cancel-in-progress: true
+    permissions:
+      actions: write
+      checks: read
+      contents: write
+      pull-requests: write
+      statuses: read
+    steps:
+      - name: ⬇️ Checkout repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: ⎔ Setup node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: ".nvmrc"
+
+      - name: 🤖 Gate and merge the version PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node .github/workflows/scripts/auto-merge-version-pr.mjs
+
   # Dev release - triggered by workflow_dispatch
   dev-release:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && !inputs.release
+    concurrency:
+      group: dev-release-${{ github.ref }}
+      cancel-in-progress: true
     uses: ./.github/workflows/dev-release.yml
     permissions:
       id-token: write
