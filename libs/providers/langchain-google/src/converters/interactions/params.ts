@@ -172,22 +172,25 @@ export function convertFieldsToInteractionsSpeechConfig(
  * (snake_case) into an Interactions `ImageResponseFormat` (omitting `type`).
  */
 export function convertFieldsToInteractionsImageConfig(
-  imageConfig?:
-    | Gemini.GenContent.ImageConfig
-    | Partial<Gemini.Interactions.ImageResponseFormat>
+  imageConfig?: ChatGoogleFields["imageConfig"]
 ): Omit<Gemini.Interactions.ImageResponseFormat, "type"> | undefined {
   if (!imageConfig) {
     return undefined;
   }
 
-  const raw = imageConfig as Gemini.GenContent.ImageConfig &
-    Partial<Gemini.Interactions.ImageResponseFormat>;
-  const aspectRatio = raw.aspect_ratio ?? raw.aspectRatio;
-  const imageSize = raw.image_size ?? raw.imageSize;
-  const mimeType = raw.mime_type;
-  const delivery = raw.delivery;
+  const aspectRatio = imageConfig.aspectRatio ?? imageConfig.aspect_ratio;
+  const imageSize = imageConfig.imageSize ?? imageConfig.image_size;
+  const mimeType = imageConfig.mimeType ?? imageConfig.mime_type;
+  const delivery = imageConfig.delivery;
 
-  if (!aspectRatio && !imageSize && !mimeType && !delivery) {
+  const rawBackground = imageConfig.background;
+  const normalizedBackground = rawBackground?.toLowerCase();
+  const background =
+    normalizedBackground && normalizedBackground !== "background_unspecified"
+      ? (normalizedBackground as Gemini.Interactions.ImageResponseFormat["background"])
+      : undefined;
+
+  if (!aspectRatio && !imageSize && !mimeType && !delivery && !background) {
     return undefined;
   }
 
@@ -198,6 +201,7 @@ export function convertFieldsToInteractionsImageConfig(
             aspectRatio as Gemini.Interactions.ImageResponseFormat["aspect_ratio"],
         }
       : {}),
+    ...(background ? { background } : {}),
     ...(imageSize
       ? {
           image_size:
@@ -206,6 +210,29 @@ export function convertFieldsToInteractionsImageConfig(
       : {}),
     ...(mimeType ? { mime_type: mimeType } : {}),
     ...(delivery ? { delivery } : {}),
+  };
+}
+
+/**
+ * Extracts `imageConfig.task` (e.g. `"UPSCALE"` / `"upscale"`, `"SVG_LAYERING"` / `"svg_layering"`)
+ * into `generation_config.image_config` for the Interactions API, where `task` lives on
+ * `ImageConfig` alongside `ImageResponseFormat` in `response_format`.
+ */
+export function convertFieldsToInteractionsImageTask(
+  imageConfig?: ChatGoogleFields["imageConfig"]
+): Gemini.Interactions.ImageConfig | undefined {
+  const rawTask = imageConfig?.task;
+  if (!rawTask) {
+    return undefined;
+  }
+
+  const normalizedTask = rawTask.toLowerCase();
+  if (normalizedTask === "task_unspecified") {
+    return undefined;
+  }
+
+  return {
+    task: normalizedTask as Gemini.Interactions.ImageConfig["task"],
   };
 }
 
