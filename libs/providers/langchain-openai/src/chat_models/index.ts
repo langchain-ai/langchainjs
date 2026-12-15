@@ -706,7 +706,10 @@ export class ChatOpenAI<
       options?.truncation != null ||
       options?.include != null ||
       options?.reasoning?.summary != null ||
-      this.reasoning?.summary != null;
+      this.reasoning?.summary != null ||
+      [options?.reasoning, this.reasoning].some(
+        (reasoning) => reasoning != null && "experimental" in reasoning
+      );
     const hasCustomTools =
       options?.tools?.some(isOpenAICustomTool) ||
       options?.tools?.some(isCustomTool);

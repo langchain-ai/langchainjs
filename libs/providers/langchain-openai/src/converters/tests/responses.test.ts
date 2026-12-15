@@ -4021,3 +4021,88 @@ describe("phase parameter support", () => {
     });
   });
 });
+
+describe("persistent reasoning items", () => {
+  const timingItems = [
+    {
+      type: "reasoning_deadline",
+      id: "rd_1",
+      deadline: "2026-12-08T14:00:00Z",
+      reason: "activated",
+    },
+    {
+      type: "current_time_reminder",
+      id: "ctr_1",
+      current_time: "2026-12-07T14:00:00Z",
+    },
+    { type: "clock_call", id: "cc_1", call_id: "call_1" },
+    {
+      type: "clock_call_output",
+      id: "cco_1",
+      call_id: "call_1",
+      output: "2026-12-07T14:20:00Z",
+    },
+  ];
+  const messageItem = {
+    type: "message",
+    id: "msg_1",
+    role: "assistant",
+    status: "completed",
+    content: [{ type: "output_text", text: "Done.", annotations: [] }],
+  };
+  const response = {
+    id: "resp_123",
+    object: "response",
+    created_at: 1234567890,
+    model: "gpt-6.3-astra",
+    status: "completed",
+    output: [...timingItems, messageItem],
+  } as any;
+
+  it("keeps them as tool outputs without creating tool calls", () => {
+    const message = convertResponsesMessageToAIMessage(response);
+
+    expect(message.additional_kwargs.tool_outputs).toEqual(timingItems);
+    expect(message.tool_calls).toEqual([]);
+  });
+
+  it.each([false, true])(
+    "replays them in order (zdrEnabled: %s)",
+    (zdrEnabled) => {
+      const message = convertResponsesMessageToAIMessage(response);
+
+      const input = convertMessagesToResponsesInput({
+        messages: [message],
+        zdrEnabled,
+        model: "gpt-6.3-astra",
+      });
+
+      expect(input).toEqual([...timingItems, messageItem]);
+    }
+  );
+
+  it("replays them from tool outputs when the raw output is missing", () => {
+    const message = new AIMessage({
+      content: "Done.",
+      additional_kwargs: { tool_outputs: timingItems },
+    });
+
+    const input = convertMessagesToResponsesInput({
+      messages: [message],
+      zdrEnabled: true,
+      model: "gpt-6.3-astra",
+    });
+
+    expect(input.slice(1)).toEqual(timingItems);
+  });
+
+  it.each(timingItems)("keeps streamed $type items", (item) => {
+    const chunk = convertResponsesDeltaToChatGenerationChunk({
+      type: "response.output_item.done",
+      output_index: 0,
+      item,
+    } as any);
+
+    expect(chunk?.message.additional_kwargs.tool_outputs).toEqual([item]);
+  });
+});
