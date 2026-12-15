@@ -478,8 +478,17 @@ export class InteractionsApiHandler extends GoogleChatApiHandler<
       ...(fields.seed !== undefined ? { seed: fields.seed } : {}),
       ...thinking,
       ...(imageTaskConfig ? { image_config: imageTaskConfig } : {}),
-      ...(speechConfig ? { speech_config: speechConfig } : {}),
+      ...(speechConfig ? { structured_speech_config: speechConfig } : {}),
       ...(toolChoice ? { tool_choice: toolChoice } : {}),
+      ...(fields.streamFunctionCallArguments !== undefined
+        ? {
+            stream_function_call_arguments: fields.streamFunctionCallArguments,
+          }
+        : {}),
+      ...(fields.transcriptionConfig
+        ? { transcription_config: fields.transcriptionConfig }
+        : {}),
+      ...(fields.videoConfig ? { video_config: fields.videoConfig } : {}),
     };
 
     const hasGenerationConfig = Object.keys(generationConfig).length > 0;
@@ -500,6 +509,10 @@ export class InteractionsApiHandler extends GoogleChatApiHandler<
         ? { previous_interaction_id: fields.previousInteractionId }
         : {}),
       ...(fields.store !== undefined ? { store: fields.store } : {}),
+      ...(fields.labels ? { labels: fields.labels } : {}),
+      ...(fields.maxTotalTokens
+        ? { max_total_tokens: fields.maxTotalTokens }
+        : {}),
       ...(fields.background !== undefined
         ? { background: fields.background }
         : {}),

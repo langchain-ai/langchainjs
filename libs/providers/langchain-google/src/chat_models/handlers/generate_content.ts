@@ -55,6 +55,7 @@ import {
 import {
   combineGoogleChatModelFields,
   convertFieldsToImageConfig,
+  convertFieldsToResponseFormat,
   convertFieldsToSpeechConfig,
   convertFieldsToThinkingConfig,
   convertFieldsToServiceTier,
@@ -208,7 +209,7 @@ export class GenerateContentApiHandler extends GoogleChatApiHandler<
       if (trafficType?.startsWith("ON_DEMAND_")) {
         return trafficType?.substring("ON_DEMAND_".length).toLowerCase();
       }
-      return serviceTierHeader || "standard";
+      return data.usageMetadata?.serviceTier || serviceTierHeader || "standard";
     });
 
     return {
@@ -560,7 +561,7 @@ export class GenerateContentApiHandler extends GoogleChatApiHandler<
       | JsonSchema7Type
       | Record<string, unknown>
       | undefined;
-    let responseMimeType: string | undefined;
+    let responseMimeType: string | undefined = fields.responseMimeType;
 
     if (fields.responseSchema) {
       // Convert Zod schema to JSON Schema if needed
@@ -577,6 +578,7 @@ export class GenerateContentApiHandler extends GoogleChatApiHandler<
     }
 
     const imageConfig = convertFieldsToImageConfig(fields.imageConfig);
+    const responseFormat = convertFieldsToResponseFormat(fields);
 
     return {
       ...(tools && tools.length > 0 ? { tools } : {}),
@@ -592,6 +594,7 @@ export class GenerateContentApiHandler extends GoogleChatApiHandler<
         stopSequences: fields.stopSequences,
         ...(responseMimeType ? { responseMimeType } : {}),
         ...(responseJsonSchema ? { responseJsonSchema } : {}),
+        ...(responseFormat ? { responseFormat } : {}),
         ...(fields.responseModalities && fields.responseModalities.length > 0
           ? { responseModalities: fields.responseModalities }
           : {}),
@@ -602,16 +605,30 @@ export class GenerateContentApiHandler extends GoogleChatApiHandler<
         ...(fields.enableEnhancedCivicAnswers !== undefined
           ? { enableEnhancedCivicAnswers: fields.enableEnhancedCivicAnswers }
           : {}),
-        thinkingConfig: convertFieldsToThinkingConfig(
-          this.params.model,
-          fields,
-          this.params.platform
-        ),
+        ...(fields.audioTranscriptionConfig
+          ? { audioTranscriptionConfig: fields.audioTranscriptionConfig }
+          : {}),
+        ...(fields.enableAffectiveDialog !== undefined
+          ? { enableAffectiveDialog: fields.enableAffectiveDialog }
+          : {}),
+        ...(fields.translationConfig
+          ? { translationConfig: fields.translationConfig }
+          : {}),
+        thinkingConfig:
+          fields.thinkingConfig ??
+          convertFieldsToThinkingConfig(
+            this.params.model,
+            fields,
+            this.params.platform
+          ),
         speechConfig: convertFieldsToSpeechConfig(fields),
         ...(imageConfig ? { imageConfig } : {}),
         ...(mediaResolution ? { mediaResolution } : {}),
       },
       ...convertFieldsToServiceTier(this.params.platform, fields),
+      ...(fields.labels ? { labels: fields.labels } : {}),
+      ...(fields.cacheControl ? { cacheControl: fields.cacheControl } : {}),
+      ...(fields.store !== undefined ? { store: fields.store } : {}),
     };
   }
 

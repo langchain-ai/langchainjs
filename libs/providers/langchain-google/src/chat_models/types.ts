@@ -177,12 +177,14 @@ export interface BaseChatGoogleFields {
 
   /**
    * Speech generation configuration.
-   * You can use either Google's definition of the speech configuration,
-   * or a simplified version we've defined (which can be as simple
-   * as the name of a pre-defined voice).
+   * Accepts GenerateContent `SpeechConfig`, Interactions `SpeakerConfig` or
+   * `Array<SpeechConfig>`, or a simplified version we've defined (which can be
+   * as simple as the name of a pre-defined voice).
    */
   speechConfig?:
     | Prettify<GenContentNamespace.SpeechConfig>
+    | Prettify<Gemini.Interactions.SpeakerConfig>
+    | Array<Prettify<Gemini.Interactions.SpeechConfig>>
     | SimplifiedSpeechConfig;
 
   /**
@@ -213,6 +215,28 @@ export interface BaseChatGoogleFields {
    * Other values are treated as the standard service tier.
    */
   serviceTier?: GenContentNamespace.ServiceTier;
+
+  /**
+   * Response output format configuration shared across both GenerateContent and
+   * Interactions APIs. Accepts a flat per-modality map (`{ text?, image?, audio?, video? }`),
+   * Interactions-style typed entry/entries (`{ type: "image", ... }` or array), or a
+   * JSON Schema object, using friendly case-insensitive strings (e.g. `"1:1"`, `"1K"`,
+   * `"image/png"`, `"inline"`). Unrecognized strings are passed through as-is.
+   *
+   * Note: `responseSchema`, `responseModalities`, `responseMimeType`, and `imageConfig`
+   * are also automatically translated into `response_format` when using the Interactions API.
+   */
+  responseFormat?: Prettify<Gemini.Shared.ResponseFormat>;
+
+  /**
+   * Whether to store/log the request and response on the server.
+   */
+  store?: boolean;
+
+  /**
+   * User-defined metadata labels for the request.
+   */
+  labels?: Record<string, unknown>;
 }
 
 export interface GenerateContentSpecificFields {
@@ -234,25 +258,33 @@ export interface GenerateContentSpecificFields {
    * If true, enables enhanced civic answers feature.
    */
   enableEnhancedCivicAnswers?: boolean;
+
+  /**
+   * Request-level prefix caching controls (`{ mode: "OFF" | "MODE_UNSPECIFIED" }`).
+   */
+  cacheControl?: Prettify<GenContentNamespace.RequestCacheControl>;
+
+  /**
+   * Configuration for audio transcription (speech recognition).
+   */
+  audioTranscriptionConfig?: Prettify<GenContentNamespace.AudioTranscriptionConfig>;
+
+  /**
+   * If enabled, the model will detect emotions and adapt its responses accordingly.
+   */
+  enableAffectiveDialog?: boolean;
+
+  /**
+   * Configuration for translation tasks.
+   */
+  translationConfig?: Prettify<GenContentNamespace.TranslationConfig>;
 }
 
 export interface InteractionsSpecificFields {
   /**
-   * Native Interactions API `response_format` configuration (JSON Schema or media response format).
-   * Note: `responseSchema`, `responseModalities`, `responseMimeType`, and `imageConfig` are also
-   * automatically translated into `response_format` when using the Interactions API.
-   */
-  responseFormat?: Gemini.Interactions.CreateInteractionParameters["response_format"];
-
-  /**
    * The ID of a previous interaction to continue a stateful server-side conversation.
    */
   previousInteractionId?: string;
-
-  /**
-   * Whether to store the interaction on the server.
-   */
-  store?: boolean;
 
   /**
    * Whether to execute the interaction in the background (primarily for agents).
@@ -274,6 +306,26 @@ export interface InteractionsSpecificFields {
    * Optional webhook configuration for receiving asynchronous interaction events.
    */
   webhookConfig?: Gemini.Interactions.WebhookConfig;
+
+  /**
+   * When true, streams function call arguments incrementally in multiple `arguments_delta` events.
+   */
+  streamFunctionCallArguments?: boolean;
+
+  /**
+   * Configuration for speech recognition (transcription) in the Interactions API.
+   */
+  transcriptionConfig?: Prettify<Gemini.Interactions.TranscriptionConfig>;
+
+  /**
+   * Configuration options for video generation in the Interactions API.
+   */
+  videoConfig?: Prettify<Gemini.Interactions.VideoConfig>;
+
+  /**
+   * Max total tokens for an agent run in the Interactions API.
+   */
+  maxTotalTokens?: string;
 }
 
 export interface GenerateContentFields
@@ -536,6 +588,100 @@ export declare namespace Gemini {
     export type MediaResolution =
       GenContentNamespace.GenerationConfig["mediaResolution"];
     export type ThinkingLevel = GenContentNamespace.ThinkingLevel;
+
+    export type ResponseFormatDelivery = "inline" | "uri" | (string & {});
+
+    /**
+     * Shared text output format configuration using friendly case-insensitive
+     * strings (e.g. `"application/json"`, `"text/plain"`). Accepts both
+     * camelCase and snake_case keys; unrecognized strings pass through as-is.
+     */
+    export interface TextResponseFormat {
+      mimeType?: "application/json" | "text/plain" | (string & {});
+      mime_type?: "application/json" | "text/plain" | (string & {});
+      schema?: Record<string, unknown>;
+    }
+
+    /**
+     * Shared image output format configuration using friendly case-insensitive
+     * strings (e.g. `"1:1"`, `"16:9"`, `"1K"`, `"2K"`, `"image/png"`, `"inline"`).
+     * Accepts both camelCase and snake_case keys; unrecognized strings pass
+     * through as-is.
+     *
+     * Note: `background` is supported by the Interactions API and is dropped on
+     * GenerateContent `responseFormat` (use `imageConfig.background` there).
+     */
+    export interface ImageResponseFormat {
+      aspectRatio?: Gemini.Interactions.ImageResponseFormat["aspect_ratio"];
+      aspect_ratio?: Gemini.Interactions.ImageResponseFormat["aspect_ratio"];
+      background?: Gemini.Interactions.ImageResponseFormat["background"];
+      delivery?: ResponseFormatDelivery;
+      imageSize?: Gemini.Interactions.ImageResponseFormat["image_size"];
+      image_size?: Gemini.Interactions.ImageResponseFormat["image_size"];
+      mimeType?: Gemini.Interactions.ImageResponseFormat["mime_type"];
+      mime_type?: Gemini.Interactions.ImageResponseFormat["mime_type"];
+    }
+
+    /**
+     * Shared audio output format configuration using friendly case-insensitive
+     * strings (e.g. `"audio/mp3"`, `"audio/wav"`, `"inline"`). Accepts both
+     * camelCase and snake_case keys; unrecognized strings pass through as-is.
+     */
+    export interface AudioResponseFormat {
+      bitRate?: number;
+      bit_rate?: number;
+      delivery?: ResponseFormatDelivery;
+      mimeType?: Gemini.Interactions.AudioResponseFormat["mime_type"];
+      mime_type?: Gemini.Interactions.AudioResponseFormat["mime_type"];
+      sampleRate?: number;
+      sample_rate?: number;
+    }
+
+    /**
+     * Shared video output format configuration (Interactions API only; dropped
+     * on GenerateContent `responseFormat`).
+     */
+    export interface VideoResponseFormat {
+      aspectRatio?: Gemini.Interactions.VideoResponseFormat["aspect_ratio"];
+      aspect_ratio?: Gemini.Interactions.VideoResponseFormat["aspect_ratio"];
+      delivery?: ResponseFormatDelivery;
+      duration?: string;
+      resolution?: Gemini.Interactions.VideoResponseFormat["resolution"];
+      mimeType?: string;
+      mime_type?: string;
+    }
+
+    /**
+     * Flat per-modality response format map (`{ text?, image?, audio?, video? }`).
+     */
+    export interface ResponseFormatConfig {
+      text?: TextResponseFormat;
+      image?: ImageResponseFormat;
+      audio?: AudioResponseFormat;
+      /** Interactions API only; dropped on GenerateContent. */
+      video?: VideoResponseFormat;
+    }
+
+    /**
+     * Discriminated-union response format entry (Interactions API style) using
+     * the shared friendly string values.
+     */
+    export type ResponseFormatEntry =
+      | ({ type: "text" } & TextResponseFormat)
+      | ({ type: "image" } & ImageResponseFormat)
+      | ({ type: "audio" } & AudioResponseFormat)
+      | ({ type: "video" } & VideoResponseFormat);
+
+    /**
+     * Unified `responseFormat` accepted by both GenerateContent and Interactions
+     * handlers: a flat modality map, a typed entry, an array of typed entries,
+     * or a raw JSON Schema object.
+     */
+    export type ResponseFormat =
+      | ResponseFormatConfig
+      | ResponseFormatEntry
+      | Array<ResponseFormatEntry>
+      | Record<string, unknown>;
   }
 
   export namespace GenContent {
@@ -580,6 +726,7 @@ export declare namespace Gemini {
     export type AudioResponseFormat = GenContentNamespace.AudioResponseFormat;
     export type ImageResponseFormat = GenContentNamespace.ImageResponseFormat;
     export type TextResponseFormat = GenContentNamespace.TextResponseFormat;
+    export type ExecutableCode = GenContentNamespace.ExecutableCode;
     export type V1mainMediaResolution =
       GenContentNamespace.V1mainMediaResolution;
     export type Role = GenContentNamespace.Role;
@@ -674,6 +821,7 @@ export declare namespace Gemini {
   export type TranslationConfig = GenContentNamespace.TranslationConfig;
   export type RequestCacheControl = GenContentNamespace.RequestCacheControl;
   export type ResponseFormatConfig = GenContentNamespace.ResponseFormatConfig;
+  export type ExecutableCode = GenContentNamespace.ExecutableCode;
   export type Role = GenContentNamespace.Role;
   export type GroundingSupport = GenContentNamespace.GroundingSupport;
   export type GroundingMetadata = GenContentNamespace.GroundingMetadata;

@@ -557,4 +557,102 @@ describe("Interactions stream image thoughts and image annotations", () => {
       })
     );
   });
+
+  test("streams bash code execution, array code_execution_result, and tool_search steps", async () => {
+    const events: Gemini.Interactions.InteractionSseEvent[] = [
+      {
+        event_type: "step.delta",
+        index: 0,
+        delta: {
+          type: "tool_search_call",
+          id: "ts-1",
+          arguments: { query: "weather" },
+        },
+      },
+      {
+        event_type: "step.delta",
+        index: 1,
+        delta: {
+          type: "tool_search_result",
+          call_id: "ts-1",
+          result: [{ type: "function", name: "get_weather" }],
+        },
+      },
+      {
+        event_type: "step.delta",
+        index: 2,
+        delta: {
+          type: "code_execution_call",
+          id: "ce-1",
+          arguments: { language: "bash", code: "ls -la" },
+        },
+      },
+      {
+        event_type: "step.delta",
+        index: 3,
+        delta: {
+          type: "code_execution_result",
+          call_id: "ce-1",
+          is_error: false,
+          result: [{ type: "text", text: "file.txt" }],
+        },
+      },
+      {
+        event_type: "interaction.completed",
+        interaction: {
+          id: "int-code-1",
+          status: "completed",
+          created: "2026-12-10T00:00:00Z",
+          updated: "2026-12-10T00:00:01Z",
+        },
+      },
+    ];
+
+    const chunks = await collectInteractionsChunks(events);
+    expect(chunks[0].message.content).toEqual([
+      expect.objectContaining({
+        type: "executableCode",
+        executableCode: { code: "ls -la", language: "BASH" },
+      }),
+    ]);
+    expect(chunks[1].message.content).toEqual([
+      expect.objectContaining({
+        type: "codeExecutionResult",
+        codeExecutionResult: { output: "file.txt", outcome: "OUTCOME_OK" },
+      }),
+    ]);
+
+    const finalChunk = chunks[chunks.length - 1];
+    expect(finalChunk.message.response_metadata?.interaction).toMatchObject({
+      id: "int-code-1",
+      status: "completed",
+    });
+    expect(
+      (
+        finalChunk.message.response_metadata?.interactionSteps as Array<{
+          type: string;
+        }>
+      ).map((s) => s.type)
+    ).toEqual(["tool_search_call", "tool_search_result"]);
+  });
+
+  test("maps new GenContent finishReasons (ESCALATION, PUP_LIMITED_DISABLED)", async () => {
+    const escalationEvents = await collectEvents([
+      { candidates: [{ finishReason: "ESCALATION" }] },
+    ]);
+    expect(
+      escalationEvents.find((e) => e.event === "message-finish")
+    ).toMatchObject({
+      reason: "content_filter",
+      normalizedFinishReason: "content_filter",
+    });
+
+    const pupEvents = await collectEvents([
+      { candidates: [{ finishReason: "PUP_LIMITED_DISABLED" }] },
+    ]);
+    expect(pupEvents.find((e) => e.event === "message-finish")).toMatchObject({
+      reason: "content_filter",
+      normalizedFinishReason: "content_filter",
+    });
+  });
 });

@@ -1815,4 +1815,202 @@ describe("imageMetadata and Interactions image editing / image thoughts", () => 
       },
     ]);
   });
+
+  test("forwards audio, document, spreadsheet, and video processing metadata to Interactions content", () => {
+    const msg = new HumanMessage({
+      content: [
+        {
+          type: "audio",
+          mimeType: "audio/mp3",
+          data: "QVVESU8=",
+          metadata: {
+            audioMetadata: { startOffset: "5s", endOffset: "15s" },
+          },
+        },
+        {
+          type: "file",
+          mimeType: "application/pdf",
+          url: "gs://bucket/report.pdf",
+          metadata: {
+            mediaResolution: "MEDIA_RESOLUTION_HIGH",
+            documentMetadata: {
+              startPage: 1,
+              endPage: 3,
+              contentLayers: ["PAGE_IMAGE", "PAGE_TEXT"],
+            },
+          },
+        },
+        {
+          type: "file",
+          mimeType:
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          url: "gs://bucket/data.xlsx",
+          metadata: {
+            spreadsheetMetadata: {
+              sheetIndex: 1,
+              visibleCells: "A1:C10",
+              contentLayers: ["DATA", "FORMULAS"],
+            },
+          },
+        },
+        {
+          type: "video",
+          mimeType: "video/mp4",
+          url: "gs://bucket/clip.mp4",
+          metadata: {
+            videoMetadata: {
+              startOffset: "0s",
+              endOffset: "10s",
+              fps: 2,
+              contentLayers: ["FRAMES", "TRANSCRIPT"],
+            },
+          },
+        },
+        {
+          type: "video",
+          mimeType: "video/mp4",
+          url: "gs://bucket/agentic.mp4",
+          metadata: {
+            mediaProcessing: "AGENTIC",
+          },
+        },
+      ],
+      response_metadata: { output_version: "v1" },
+    });
+
+    const input = convertMessagesToInteractionsInput([msg]);
+    expect(input).toEqual([
+      {
+        type: "user_input",
+        content: [
+          {
+            type: "audio",
+            mime_type: "audio/mp3",
+            data: "QVVESU8=",
+            processing: {
+              type: "static",
+              start_offset: "5s",
+              end_offset: "15s",
+            },
+          },
+          {
+            type: "document",
+            mime_type: "application/pdf",
+            uri: "gs://bucket/report.pdf",
+            resolution: "high",
+            processing: {
+              type: "static",
+              page_options: {
+                start_page: 1,
+                end_page: 3,
+                content_layers: ["page_image", "page_text"],
+              },
+            },
+          },
+          {
+            type: "document",
+            mime_type:
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            uri: "gs://bucket/data.xlsx",
+            processing: {
+              type: "static",
+              spreadsheet_options: {
+                sheet_index: 1,
+                visible_cells: "A1:C10",
+                content_layers: ["data", "formulas"],
+              },
+            },
+          },
+          {
+            type: "video",
+            mime_type: "video/mp4",
+            uri: "gs://bucket/clip.mp4",
+            processing: {
+              type: "static",
+              start_offset: "0s",
+              end_offset: "10s",
+              fps: 2,
+              content_layers: ["frames", "transcript"],
+            },
+          },
+          {
+            type: "video",
+            mime_type: "video/mp4",
+            uri: "gs://bucket/agentic.mp4",
+            processing: "agentic",
+          },
+        ],
+      },
+    ]);
+  });
+
+  test("handles bash code_execution_call, array code_execution_result, and tool_search steps", () => {
+    const { message } = convertInteractionToAIMessage({
+      id: "int-section3",
+      status: "completed",
+      created: "2026-12-10T00:00:00Z",
+      updated: "2026-12-10T00:00:01Z",
+      steps: [
+        {
+          type: "tool_search_call",
+          id: "ts-1",
+          arguments: { query: "invoice" },
+        },
+        {
+          type: "tool_search_result",
+          call_id: "ts-1",
+          result: [
+            {
+              type: "function",
+              name: "lookup_invoice",
+              description: "Lookup invoice",
+            },
+          ],
+        },
+        {
+          type: "code_execution_call",
+          id: "ce-1",
+          arguments: { language: "bash", code: "echo hello" },
+        },
+        {
+          type: "code_execution_result",
+          call_id: "ce-1",
+          is_error: false,
+          result: [{ type: "text", text: "hello" }],
+        },
+      ],
+    });
+
+    expect(message.content).toEqual([
+      expect.objectContaining({
+        type: "executableCode",
+        executableCode: { code: "echo hello", language: "BASH" },
+      }),
+      expect.objectContaining({
+        type: "codeExecutionResult",
+        codeExecutionResult: { output: "hello", outcome: "OUTCOME_OK" },
+      }),
+    ]);
+    expect(message.response_metadata?.interaction).toMatchObject({
+      id: "int-section3",
+      status: "completed",
+    });
+    expect(message.response_metadata?.interactionSteps).toHaveLength(2);
+    expect(
+      (
+        message.response_metadata?.interactionSteps as Array<{ type: string }>
+      ).map((s) => s.type)
+    ).toEqual(["tool_search_call", "tool_search_result"]);
+
+    // Echoing bash executableCode back preserves language: "bash"
+    const roundTripped = convertMessagesToInteractionsInput([message]);
+    expect(roundTripped).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: "code_execution_call",
+          arguments: { code: "echo hello", language: "bash" },
+        }),
+      ])
+    );
+  });
 });
