@@ -1,3 +1,5 @@
+const IPV4_EMBEDDING_RANGES = ["::ffff:0:0/96", "::/96", "64:ff9b::/96"];
+
 // Private IP ranges (RFC 1918, loopback, link-local, etc.)
 const PRIVATE_IP_RANGES = [
   "10.0.0.0/8",
@@ -10,6 +12,10 @@ const PRIVATE_IP_RANGES = [
   "fc00::/7",
   "fe80::/10",
   "ff00::/8",
+  ...IPV4_EMBEDDING_RANGES,
+  "2002::/16",
+  "2001::/32",
+  "64:ff9b:1::/48",
 ];
 
 // Cloud metadata IPs
@@ -43,39 +49,17 @@ function isIPv4(ip: string): boolean {
 }
 
 /**
- * Check if a string is a valid IPv6 address.
- * Uses expandIpv6 for validation.
- */
-function isIPv6(ip: string): boolean {
-  return expandIpv6(ip) !== null;
-}
-
-/**
- * Check if a string is a valid IP address (IPv4 or IPv6).
- */
-function isIP(ip: string): boolean {
-  return isIPv4(ip) || isIPv6(ip);
-}
-
-/**
- * Parse an IP address string to an array of integers (for IPv4) or an array of 16-bit values (for IPv6)
- * Returns null if the IP is invalid.
+ * Parse an IPv4 or IPv6 address into numeric groups.
  */
 function parseIp(ip: string): number[] | null {
   if (isIPv4(ip)) {
-    return ip.split(".").map((octet) => parseInt(octet, 10));
-  } else if (isIPv6(ip)) {
-    // Normalize IPv6
-    const expanded = expandIpv6(ip);
-    if (!expanded) return null;
-    const parts = expanded.split(":");
-    const result: number[] = [];
-    for (const part of parts) {
-      result.push(parseInt(part, 16));
-    }
-    return result;
+    return ip.split(".").map(Number);
   }
-  return null;
+  return (
+    expandIpv6(ip)
+      ?.split(":")
+      .map((group) => parseInt(group, 16)) ?? null
+  );
 }
 
 /**
@@ -88,10 +72,16 @@ function expandIpv6(ip: string): string | null {
   // Must contain at least one colon
   if (!ip.includes(":")) return null;
 
-  // Check for invalid characters
-  if (!/^[0-9a-fA-F:]+$/.test(ip)) return null;
-
   let normalized = ip;
+  if (ip.includes(".")) {
+    const tailStart = ip.lastIndexOf(":") + 1;
+    const ipv4 = ip.slice(tailStart);
+    if (!isIPv4(ipv4)) return null;
+
+    const [a, b, c, d] = ipv4.split(".").map(Number);
+    normalized = `${ip.slice(0, tailStart)}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+  }
+  if (!/^[0-9a-fA-F:]+$/.test(normalized)) return null;
 
   // Handle :: compression
   if (normalized.includes("::")) {
@@ -103,12 +93,12 @@ function expandIpv6(ip: string): string | null {
     const rightParts = right ? right.split(":") : [];
     const missing = 8 - (leftParts.length + rightParts.length);
 
-    if (missing < 0) return null;
+    if (missing <= 0 || leftParts.includes("") || rightParts.includes("")) {
+      return null;
+    }
 
     const zeros = Array(missing).fill("0");
-    normalized = [...leftParts, ...zeros, ...rightParts]
-      .filter((p) => p !== "")
-      .join(":");
+    normalized = [...leftParts, ...zeros, ...rightParts].join(":");
   }
 
   const parts = normalized.split(":");
@@ -126,141 +116,85 @@ function expandIpv6(ip: string): string | null {
 /**
  * Parse CIDR notation (e.g., "192.168.0.0/24") into network address and prefix length.
  */
-function parseCidr(
-  cidr: string
-): { addr: number[]; prefixLen: number; isIpv6: boolean } | null {
+function parseCidr(cidr: string): { addr: number[]; prefixLen: number } | null {
   const [addrStr, prefixStr] = cidr.split("/");
-  if (!addrStr || !prefixStr) {
-    return null;
-  }
-
   const addr = parseIp(addrStr);
-  if (!addr) {
+  const prefixLen = Number(prefixStr);
+  if (
+    !addr ||
+    !prefixStr ||
+    !Number.isInteger(prefixLen) ||
+    prefixLen < 0 ||
+    prefixLen > (addr.length === 4 ? 32 : 128)
+  ) {
     return null;
   }
 
-  const prefixLen = parseInt(prefixStr, 10);
-  if (isNaN(prefixLen)) {
-    return null;
-  }
-
-  const isIpv6 = isIPv6(addrStr);
-
-  if (isIpv6 && prefixLen > 128) {
-    return null;
-  }
-  if (!isIpv6 && prefixLen > 32) {
-    return null;
-  }
-
-  return { addr, prefixLen, isIpv6 };
+  return { addr, prefixLen };
 }
 
-/**
- * Check if an IP address is in a given CIDR range.
- */
-function isIpInCidr(ip: string, cidr: string): boolean {
-  const ipParsed = parseIp(ip);
-  if (!ipParsed) {
-    return false;
+function isIpInCidr(ip: number[], cidr: string): boolean {
+  const network = parseCidr(cidr);
+  if (!network || ip.length !== network.addr.length) return false;
+
+  const groupSize = ip.length === 4 ? 8 : 16;
+  const { addr, prefixLen } = network;
+  for (let i = 0; i < Math.ceil(prefixLen / groupSize); i++) {
+    const shift = Math.max(groupSize - (prefixLen - i * groupSize), 0);
+    if (ip[i] >>> shift !== addr[i] >>> shift) return false;
   }
-
-  const cidrParsed = parseCidr(cidr);
-  if (!cidrParsed) {
-    return false;
-  }
-
-  // Check IPv4 vs IPv6 mismatch
-  const isIpv6 = isIPv6(ip);
-  if (isIpv6 !== cidrParsed.isIpv6) {
-    return false;
-  }
-
-  const { addr: cidrAddr, prefixLen } = cidrParsed;
-
-  // Convert to bits and compare
-  if (isIpv6) {
-    // IPv6: each element is 16 bits
-    for (let i = 0; i < Math.ceil(prefixLen / 16); i++) {
-      const bitsToCheck = Math.min(16, prefixLen - i * 16);
-      const mask = (0xffff << (16 - bitsToCheck)) & 0xffff;
-      if ((ipParsed[i] & mask) !== (cidrAddr[i] & mask)) {
-        return false;
-      }
-    }
-  } else {
-    // IPv4: each element is 8 bits
-    for (let i = 0; i < Math.ceil(prefixLen / 8); i++) {
-      const bitsToCheck = Math.min(8, prefixLen - i * 8);
-      const mask = (0xff << (8 - bitsToCheck)) & 0xff;
-      if ((ipParsed[i] & mask) !== (cidrAddr[i] & mask)) {
-        return false;
-      }
-    }
-  }
-
   return true;
+}
+
+function embeddedIpv4(ip: number[]): number[] | undefined {
+  if (!IPV4_EMBEDDING_RANGES.some((range) => isIpInCidr(ip, range))) {
+    return undefined;
+  }
+  const high = ip[6];
+  const low = ip[7];
+  return [high >>> 8, high & 0xff, low >>> 8, low & 0xff];
+}
+
+function isPrivateAddress(ip: number[]): boolean {
+  return PRIVATE_IP_RANGES.some((range) => isIpInCidr(ip, range));
 }
 
 /**
  * Check if an IP address is private (RFC 1918, loopback, link-local, etc.)
  */
 export function isPrivateIp(ip: string): boolean {
-  // Validate it's a proper IP
-  if (!isIP(ip)) {
-    return false;
-  }
+  const address = parseIp(ip);
+  return address !== null && isPrivateAddress(address);
+}
 
-  for (const range of PRIVATE_IP_RANGES) {
-    if (isIpInCidr(ip, range)) {
-      return true;
-    }
-  }
-
-  return false;
+function matchesHostname(hostname: string, names: string[]): boolean {
+  return names.some(
+    (name) => hostname === name || hostname.endsWith(`.${name}`)
+  );
 }
 
 /**
  * Check if a hostname or IP is a known cloud metadata endpoint.
  */
 export function isCloudMetadata(hostname: string, ip?: string): boolean {
-  // Check if it's a known metadata IP
-  if (CLOUD_METADATA_IPS.includes(ip || "")) {
-    return true;
-  }
+  return (
+    (ip !== undefined && CLOUD_METADATA_IPS.includes(ip)) ||
+    matchesHostname(hostname.toLowerCase(), CLOUD_METADATA_HOSTNAMES)
+  );
+}
 
-  // Check if hostname matches (case-insensitive)
-  const lowerHostname = hostname.toLowerCase();
-  if (CLOUD_METADATA_HOSTNAMES.includes(lowerHostname)) {
-    return true;
-  }
-
-  return false;
+function isLoopbackIp(ip: string): boolean {
+  return ip === "::1" || ip === "0.0.0.0" || ip.startsWith("127.");
 }
 
 /**
  * Check if a hostname or IP is localhost.
  */
 export function isLocalhost(hostname: string, ip?: string): boolean {
-  // Check if it's a localhost IP
-  if (ip) {
-    // Check for typical localhost IPs (loopback range)
-    if (ip === "127.0.0.1" || ip === "::1" || ip === "0.0.0.0") {
-      return true;
-    }
-    // Check if IP starts with 127. (entire loopback range)
-    if (ip.startsWith("127.")) {
-      return true;
-    }
-  }
-
-  // Check if hostname is localhost
-  const lowerHostname = hostname.toLowerCase();
-  if (LOCALHOST_NAMES.includes(lowerHostname)) {
-    return true;
-  }
-
-  return false;
+  return (
+    (ip !== undefined && isLoopbackIp(ip)) ||
+    matchesHostname(hostname.toLowerCase(), LOCALHOST_NAMES)
+  );
 }
 
 /**
@@ -289,22 +223,21 @@ export function validateSafeUrl(
       throw new Error(`Invalid URL: ${url}`);
     }
 
-    const hostname = parsedUrl.hostname;
+    const hostname = parsedUrl.hostname
+      .replace(/^\[(.*)\]$/, "$1")
+      .replace(/\.$/, "")
+      .toLowerCase();
     if (!hostname) {
       throw new Error("URL missing hostname.");
     }
 
     // Check if it's a cloud metadata endpoint (always blocked)
-    if (isCloudMetadata(hostname)) {
+    if (matchesHostname(hostname, CLOUD_METADATA_HOSTNAMES)) {
       throw new Error(`URL points to cloud metadata endpoint: ${hostname}`);
     }
 
-    // Check if it's localhost (blocked unless allowPrivate is true)
-    if (isLocalhost(hostname)) {
-      if (!allowPrivate) {
-        throw new Error(`URL points to localhost: ${hostname}`);
-      }
-      return url;
+    if (!allowPrivate && matchesHostname(hostname, LOCALHOST_NAMES)) {
+      throw new Error(`URL points to localhost: ${hostname}`);
     }
 
     // Check scheme (after localhost checks to give better error messages)
@@ -321,40 +254,32 @@ export function validateSafeUrl(
       );
     }
 
-    // If hostname is already an IP, validate it directly
-    if (isIP(hostname)) {
-      const ip = hostname;
+    const address = parseIp(hostname);
+    if (address) {
+      const embedded = embeddedIpv4(address);
+      const ip = embedded?.join(".") ?? hostname;
 
-      // Check if it's localhost first (before private IP check)
-      if (isLocalhost(hostname, ip)) {
-        if (!allowPrivate) {
-          throw new Error(`URL points to localhost: ${hostname}`);
-        }
-        return url;
-      }
-
-      // Cloud metadata is always blocked
-      if (isCloudMetadata(hostname, ip)) {
+      if (CLOUD_METADATA_IPS.includes(ip)) {
         throw new Error(
           `URL resolves to cloud metadata IP: ${ip} (${hostname})`
         );
       }
 
-      // Check private IPs
-      if (isPrivateIp(ip)) {
-        if (!allowPrivate) {
+      if (!allowPrivate) {
+        if (isLoopbackIp(hostname) || isLoopbackIp(ip)) {
+          throw new Error(`URL points to localhost: ${hostname}`);
+        }
+        if (
+          (embedded && isPrivateAddress(embedded)) ||
+          isPrivateAddress(address)
+        ) {
           throw new Error(
-            `URL resolves to private IP: ${ip} (${hostname}). Set allowPrivate: true to allow.`
+            `URL resolves to private IP: ${hostname}. Set allowPrivate: true to allow.`
           );
         }
       }
-
-      return url;
     }
 
-    // For regular hostnames, we've already done all hostname-based checks above
-    // (cloud metadata, localhost). If those passed, the URL is safe.
-    // We don't perform DNS resolution in this environment-agnostic function.
     return url;
   } catch (error) {
     if (error && typeof error === "object" && "message" in error) {

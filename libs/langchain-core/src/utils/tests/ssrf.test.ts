@@ -64,6 +64,11 @@ describe("isPrivateIp", () => {
     expect(isPrivateIp("2001:4860:4860::8888")).toBe(false); // Google Public DNS
   });
 
+  test("should classify dotted IPv4 in IPv6 as a transition address", () => {
+    expect(isPrivateIp("::ffff:192.0.2.1")).toBe(true);
+    expect(isPrivateIp("::ffff:192.0.2.256")).toBe(false);
+  });
+
   test("should reject invalid IPs", () => {
     expect(isPrivateIp("invalid")).toBe(false);
     expect(isPrivateIp("256.256.256.256")).toBe(false);
@@ -182,6 +187,51 @@ describe("validateSafeUrl", () => {
     expect(() => validateSafeUrl("https://instance-data")).toThrow(
       /instance-data/
     );
+  });
+
+  test.each(["LOCALHOST.", "app.localhost.", "[::1]"])(
+    "should reject localhost URL host %s by default",
+    (host) => {
+      expect(() => validateSafeUrl(`https://${host}/`)).toThrow(/localhost/);
+    }
+  );
+
+  test.each([
+    "metadata.google.internal.",
+    "app.metadata.google.internal.",
+    "[::ffff:169.254.169.254]",
+  ])("should block metadata URL host %s even with allowPrivate", (host) => {
+    expect(() =>
+      validateSafeUrl(`https://${host}/`, { allowPrivate: true })
+    ).toThrow(/cloud metadata/);
+  });
+
+  test.each([
+    "[fd00::1]",
+    "[fe80::1]",
+    "[::ffff:192.0.2.1]",
+    "[::192.0.2.1]",
+    "[2002:c000:201::1]",
+    "[2001:0::1]",
+    "[64:ff9b::192.0.2.1]",
+    "[64:ff9b:1::1]",
+  ])("should require allowPrivate for IPv6 URL host %s", (host) => {
+    const url = `https://${host}/`;
+    expect(() => validateSafeUrl(url)).toThrow(/private IP/);
+    expect(validateSafeUrl(url, { allowPrivate: true })).toBe(url);
+  });
+
+  test.each(["https://notlocalhost./", "https://[2606:4700::1111]/"])(
+    "should accept public URL %s unchanged",
+    (url) => {
+      expect(validateSafeUrl(url)).toBe(url);
+    }
+  );
+
+  test("should enforce the scheme on localhost even with allowPrivate", () => {
+    expect(() =>
+      validateSafeUrl("http://localhost./", { allowPrivate: true })
+    ).toThrow(/HTTP scheme not allowed/);
   });
 
   test("should reject private IPs by default", () => {
