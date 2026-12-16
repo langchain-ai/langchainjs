@@ -232,11 +232,43 @@ describe("validateSafeUrl", () => {
     }
   );
 
-  test("should enforce the scheme on localhost even with allowPrivate", () => {
+  test.each(["localhost", "localhost.localdomain."])(
+    "should allow HTTP on %s with allowPrivate alone",
+    (host) => {
+      const url = `http://${host}/`;
+      expect(validateSafeUrl(url, { allowPrivate: true })).toBe(url);
+      expect(() => validateSafeUrl(url, { allowHttp: true })).toThrow(
+        /localhost/
+      );
+    }
+  );
+
+  test.each(["example.localhost", "127.0.0.1", "example.com"])(
+    "should still require allowHttp for %s",
+    (host) => {
+      expect(() =>
+        validateSafeUrl(`http://${host}/`, { allowPrivate: true })
+      ).toThrow(/HTTP scheme not allowed/);
+    }
+  );
+
+  test("should reject non-HTTP(S) schemes on localhost even with both opt-ins", () => {
     expect(() =>
-      validateSafeUrl("http://localhost./", { allowPrivate: true })
-    ).toThrow(/HTTP scheme not allowed/);
+      validateSafeUrl("ftp://localhost/", {
+        allowPrivate: true,
+        allowHttp: true,
+      })
+    ).toThrow(/Invalid URL scheme/);
   });
+
+  test.each(["100.64.0.0", "198.19.255.255", "224.0.0.0", "240.0.0.0"])(
+    "should require allowPrivate for special-use IPv4 address %s",
+    (ip) => {
+      const url = `https://${ip}/`;
+      expect(() => validateSafeUrl(url)).toThrow(/private IP/);
+      expect(validateSafeUrl(url, { allowPrivate: true })).toBe(url);
+    }
+  );
 
   test("should reject private IPs by default", () => {
     expect(() => validateSafeUrl("https://192.168.1.1")).toThrow(

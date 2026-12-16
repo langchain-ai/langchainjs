@@ -8,6 +8,10 @@ const PRIVATE_IP_RANGES = [
   "127.0.0.0/8",
   "169.254.0.0/16",
   "0.0.0.0/8",
+  "100.64.0.0/10",
+  "198.18.0.0/15",
+  "224.0.0.0/4",
+  "240.0.0.0/4",
   "::1/128",
   "fc00::/7",
   "fe80::/10",
@@ -177,7 +181,7 @@ export function isLocalhost(hostname: string, ip?: string): boolean {
  *
  * @param url URL to validate
  * @param options.allowPrivate Allow private IPs (default: false)
- * @param options.allowHttp Allow http:// scheme (default: false)
+ * @param options.allowHttp Allow HTTP (default: false; localhost names also allow HTTP with allowPrivate)
  * @returns The validated URL
  * @throws Error if URL is not safe
  */
@@ -221,7 +225,8 @@ export function validateSafeUrl(
       );
     }
 
-    if (scheme === "http:" && !allowHttp) {
+    const allowLocalHttp = allowPrivate && LOCALHOST_NAMES.includes(hostname);
+    if (scheme === "http:" && !allowHttp && !allowLocalHttp) {
       throw new Error(
         "HTTP scheme not allowed. Use HTTPS or set allowHttp: true."
       );
@@ -242,10 +247,7 @@ export function validateSafeUrl(
         if (isLoopbackIp(hostname) || isLoopbackIp(ip)) {
           throw new Error(`URL points to localhost: ${hostname}`);
         }
-        if (
-          (embedded && isPrivateAddress(embedded)) ||
-          isPrivateAddress(address)
-        ) {
+        if (isPrivateAddress(address)) {
           throw new Error(
             `URL resolves to private IP: ${hostname}. Set allowPrivate: true to allow.`
           );
@@ -267,7 +269,7 @@ export function validateSafeUrl(
  *
  * @param url URL to check
  * @param options.allowPrivate Allow private IPs (default: false)
- * @param options.allowHttp Allow http:// scheme (default: false)
+ * @param options.allowHttp Allow HTTP (default: false; localhost names also allow HTTP with allowPrivate)
  * @returns true if URL is safe, false otherwise
  */
 export function isSafeUrl(
