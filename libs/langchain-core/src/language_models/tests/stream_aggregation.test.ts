@@ -1,6 +1,8 @@
 import { describe, expect, test, vi } from "vitest";
 import { AIMessageChunk } from "../../messages/ai.js";
 import { HumanMessageChunk } from "../../messages/human.js";
+import type { OpenAIToolCall } from "../../messages/base.js";
+import type { ToolCallChunk } from "../../messages/tool.js";
 import { ChatGenerationChunk } from "../../outputs.js";
 import {
   ChatGenerationChunkAggregator,
@@ -261,6 +263,58 @@ const fixtures: Record<string, () => ChatGenerationChunk[]> = {
     gen({ content: "b", id: "msg_late" }),
     gen({ content: "c", id: "msg_later" }),
   ],
+  // Chat Completions shape: each call opens with its id, then its argument
+  // deltas name it by `index` alone, in `tool_call_chunks` and in the raw
+  // `additional_kwargs.tool_calls`. Enough calls to index the merged lists.
+  "many parallel tool calls streamed by index": () => {
+    const chunks: ChatGenerationChunk[] = [];
+    const calls = 100;
+    for (let index = 0; index < calls; index++) {
+      chunks.push(
+        gen({
+          content: "",
+          tool_call_chunks: [
+            {
+              type: "tool_call_chunk",
+              id: `call_${index}`,
+              name: "lookup",
+              args: "",
+              index,
+            },
+          ],
+          additional_kwargs: {
+            tool_calls: [
+              {
+                index,
+                id: `call_${index}`,
+                type: "function",
+                function: { name: "lookup", arguments: "" },
+              },
+            ],
+          },
+        })
+      );
+    }
+    // Arguments arrive out of order, split across chunks.
+    for (const part of ['{"id": ', "1}"]) {
+      for (let index = calls - 1; index >= 0; index--) {
+        chunks.push(
+          gen({
+            content: "",
+            tool_call_chunks: [
+              { type: "tool_call_chunk", args: part, index },
+            ] as ToolCallChunk[],
+            additional_kwargs: {
+              tool_calls: [
+                { index, function: { arguments: part } },
+              ] as unknown as OpenAIToolCall[],
+            },
+          })
+        );
+      }
+    }
+    return chunks;
+  },
 };
 
 describe("mergeChatGenerationChunks", () => {
