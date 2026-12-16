@@ -66,12 +66,16 @@ describe("isPrivateIp", () => {
 
   test("should classify dotted IPv4 in IPv6 as a transition address", () => {
     expect(isPrivateIp("::ffff:192.0.2.1")).toBe(true);
+    expect(isPrivateIp("0:0:0:0:0:FFFF:C000:201")).toBe(true);
     expect(isPrivateIp("::ffff:192.0.2.256")).toBe(false);
   });
 
   test("should reject invalid IPs", () => {
     expect(isPrivateIp("invalid")).toBe(false);
     expect(isPrivateIp("256.256.256.256")).toBe(false);
+    expect(isPrivateIp("127.1")).toBe(false);
+    expect(isPrivateIp("[::1]:80")).toBe(false);
+    expect(isPrivateIp("::\t1")).toBe(false);
     expect(isPrivateIp("")).toBe(false);
   });
 });

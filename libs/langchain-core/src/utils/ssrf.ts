@@ -55,68 +55,37 @@ function parseIp(ip: string): number[] | null {
   if (isIPv4(ip)) {
     return ip.split(".").map(Number);
   }
-  return (
-    expandIpv6(ip)
-      ?.split(":")
-      .map((group) => parseInt(group, 16)) ?? null
-  );
-}
-
-/**
- * Expand compressed IPv6 address to full form.
- */
-function expandIpv6(ip: string): string | null {
-  // Basic structural validation
-  if (!ip || typeof ip !== "string") return null;
-
-  // Must contain at least one colon
-  if (!ip.includes(":")) return null;
-
-  let normalized = ip;
-  if (ip.includes(".")) {
-    const tailStart = ip.lastIndexOf(":") + 1;
-    const ipv4 = ip.slice(tailStart);
-    if (!isIPv4(ipv4)) return null;
-
-    const [a, b, c, d] = ipv4.split(".").map(Number);
-    normalized = `${ip.slice(0, tailStart)}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
-  }
-  if (!/^[0-9a-fA-F:]+$/.test(normalized)) return null;
-
-  // Handle :: compression
-  if (normalized.includes("::")) {
-    const parts = normalized.split("::");
-    if (parts.length > 2) return null; // Multiple :: is invalid
-
-    const [left, right] = parts;
-    const leftParts = left ? left.split(":") : [];
-    const rightParts = right ? right.split(":") : [];
-    const missing = 8 - (leftParts.length + rightParts.length);
-
-    if (missing <= 0 || leftParts.includes("") || rightParts.includes("")) {
-      return null;
-    }
-
-    const zeros = Array(missing).fill("0");
-    normalized = [...leftParts, ...zeros, ...rightParts].join(":");
+  if (typeof ip !== "string" || !ip.includes(":") || /[^0-9a-f:.]/i.test(ip)) {
+    return null;
   }
 
-  const parts = normalized.split(":");
-  if (parts.length !== 8) return null;
-
-  // Validate each part is a valid hex group (1-4 chars)
-  for (const part of parts) {
-    if (part.length === 0 || part.length > 4) return null;
-    if (!/^[0-9a-fA-F]+$/.test(part)) return null;
+  let hostname: string;
+  try {
+    hostname = new URL(`http://[${ip}]/`).hostname;
+  } catch {
+    return null;
   }
 
-  return parts.map((p) => p.padStart(4, "0").toLowerCase()).join(":");
+  const [left, right] = hostname.slice(1, -1).split("::");
+  const leftGroups = left ? left.split(":") : [];
+  const rightGroups = right ? right.split(":") : [];
+  const groups =
+    right === undefined
+      ? leftGroups
+      : [
+          ...leftGroups,
+          ...Array<string>(8 - leftGroups.length - rightGroups.length).fill(
+            "0"
+          ),
+          ...rightGroups,
+        ];
+  return groups.map((group) => Number.parseInt(group, 16));
 }
 
 /**
  * Parse CIDR notation (e.g., "192.168.0.0/24") into network address and prefix length.
  */
-function parseCidr(cidr: string): { addr: number[]; prefixLen: number } | null {
+function parseCidr(cidr: string): { addr: number[]; prefixLen: number } {
   const [addrStr, prefixStr] = cidr.split("/");
   const addr = parseIp(addrStr);
   const prefixLen = Number(prefixStr);
@@ -127,18 +96,22 @@ function parseCidr(cidr: string): { addr: number[]; prefixLen: number } | null {
     prefixLen < 0 ||
     prefixLen > (addr.length === 4 ? 32 : 128)
   ) {
-    return null;
+    throw new Error(`Invalid CIDR: ${cidr}`);
   }
 
   return { addr, prefixLen };
 }
 
-function isIpInCidr(ip: number[], cidr: string): boolean {
-  const network = parseCidr(cidr);
-  if (!network || ip.length !== network.addr.length) return false;
+const privateNetworks = PRIVATE_IP_RANGES.map(parseCidr);
+const embeddingNetworks = IPV4_EMBEDDING_RANGES.map(parseCidr);
+
+function isIpInCidr(
+  ip: number[],
+  { addr, prefixLen }: ReturnType<typeof parseCidr>
+): boolean {
+  if (ip.length !== addr.length) return false;
 
   const groupSize = ip.length === 4 ? 8 : 16;
-  const { addr, prefixLen } = network;
   for (let i = 0; i < Math.ceil(prefixLen / groupSize); i++) {
     const shift = Math.max(groupSize - (prefixLen - i * groupSize), 0);
     if (ip[i] >>> shift !== addr[i] >>> shift) return false;
@@ -147,7 +120,7 @@ function isIpInCidr(ip: number[], cidr: string): boolean {
 }
 
 function embeddedIpv4(ip: number[]): number[] | undefined {
-  if (!IPV4_EMBEDDING_RANGES.some((range) => isIpInCidr(ip, range))) {
+  if (!embeddingNetworks.some((network) => isIpInCidr(ip, network))) {
     return undefined;
   }
   const high = ip[6];
@@ -156,7 +129,7 @@ function embeddedIpv4(ip: number[]): number[] | undefined {
 }
 
 function isPrivateAddress(ip: number[]): boolean {
-  return PRIVATE_IP_RANGES.some((range) => isIpInCidr(ip, range));
+  return privateNetworks.some((network) => isIpInCidr(ip, network));
 }
 
 /**
