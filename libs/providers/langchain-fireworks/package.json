@@ -1,6 +1,6 @@
 {
   "name": "@langchain/fireworks",
-  "version": "0.2.29",
+  "version": "0.2.30",
   "description": "Fireworks integration for LangChain.js",
   "author": "LangChain",
   "license": "MIT",

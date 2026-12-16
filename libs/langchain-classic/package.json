@@ -1,6 +1,6 @@
 {
   "name": "@langchain/classic",
-  "version": "1.0.66",
+  "version": "1.0.67",
   "description": "Old abstractions from LangChain.js",
   "author": "LangChain",
   "license": "MIT",
