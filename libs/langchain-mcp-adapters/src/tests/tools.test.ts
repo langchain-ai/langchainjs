@@ -79,6 +79,29 @@ describe("Simplified Tool Adapter Tests", () => {
       expect(tools[1].name).toBe("tool2");
     });
 
+    test("rejects over-depth schemas without discarding other tools in skip mode", async () => {
+      let inputSchema: Awaited<
+        ReturnType<Client["listTools"]>
+      >["tools"][number]["inputSchema"] = { type: "object" };
+      for (let level = 0; level < 65; level += 1) {
+        inputSchema = { type: "object", properties: { child: inputSchema } };
+      }
+      mockClient.listTools.mockResolvedValue({
+        tools: [
+          { name: "nested", inputSchema },
+          { name: "shallow", inputSchema: { type: "object" } },
+        ],
+      });
+
+      await expect(loadMcpTools("mockServer", mockClient)).rejects.toThrow(
+        /maximum depth/
+      );
+      const tools = await loadMcpTools("mockServer", mockClient, {
+        throwOnLoadError: false,
+      });
+      expect(tools.map((tool) => tool.name)).toEqual(["shallow"]);
+    });
+
     test("should validate tool input against input schema", async () => {
       // Set up mock response
       mockClient.listTools.mockReturnValueOnce(
