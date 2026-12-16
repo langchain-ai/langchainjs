@@ -282,4 +282,83 @@ describe("_makeMessageChunkFromAnthropicEvent", () => {
       { index: 2, ...contentBlock, input: undefined },
     ]);
   });
+
+  test("content_block_start keeps code execution and MCP blocks", () => {
+    const blocks = [
+      {
+        type: "code_execution_tool_result",
+        tool_use_id: "srvtoolu_code",
+        content: {
+          type: "code_execution_tool_result_error",
+          error_code: "unavailable",
+        },
+      },
+      {
+        type: "bash_code_execution_tool_result",
+        tool_use_id: "srvtoolu_bash",
+        content: {
+          type: "bash_code_execution_result",
+          stdout: "hi\n",
+          stderr: "",
+          return_code: 0,
+          content: [],
+        },
+      },
+      {
+        type: "text_editor_code_execution_tool_result",
+        tool_use_id: "srvtoolu_edit",
+        content: {
+          type: "text_editor_code_execution_tool_result_error",
+          error_code: "file_not_found",
+          error_message: null,
+        },
+      },
+      {
+        type: "mcp_tool_result",
+        tool_use_id: "mcptoolu_1",
+        is_error: true,
+        content: [{ type: "text", text: "Tool failed" }],
+      },
+    ];
+    for (const [index, contentBlock] of blocks.entries()) {
+      const event = {
+        type: "content_block_start",
+        index,
+        content_block: contentBlock,
+      };
+      // oxlint-disable-next-line @typescript-eslint/no-explicit-any
+      const result = _makeMessageChunkFromAnthropicEvent(event as any, fields);
+      expect(result?.chunk.content).toEqual([
+        { index, ...contentBlock, input: undefined },
+      ]);
+    }
+  });
+
+  test("content_block_start keeps mcp_tool_use with an empty input to stream into", () => {
+    const event = {
+      type: "content_block_start" as const,
+      index: 1,
+      content_block: {
+        type: "mcp_tool_use" as const,
+        id: "mcptoolu_1",
+        name: "echo",
+        server_name: "example",
+        input: {},
+      },
+    };
+
+    // oxlint-disable-next-line @typescript-eslint/no-explicit-any
+    const result = _makeMessageChunkFromAnthropicEvent(event as any, fields);
+    expect(result?.chunk.content).toEqual([
+      {
+        index: 1,
+        type: "mcp_tool_use",
+        id: "mcptoolu_1",
+        name: "echo",
+        server_name: "example",
+        input: "",
+      },
+    ]);
+    expect(result?.chunk.tool_call_chunks).toEqual([]);
+  });
 });
