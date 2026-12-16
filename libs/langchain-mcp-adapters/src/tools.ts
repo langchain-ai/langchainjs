@@ -35,10 +35,10 @@ import { getDebugLog } from "./logging.js";
 const debugLog = getDebugLog("tools");
 const MAX_SCHEMA_DEPTH = 128;
 
-function checkSchemaDepth(depth: number): void {
+function checkSchemaDepth(depth: number, kind = "schema traversal"): void {
   if (depth > MAX_SCHEMA_DEPTH) {
     throw new Error(
-      `MCP tool input schema exceeds the maximum depth of ${MAX_SCHEMA_DEPTH}`
+      `MCP tool input schema exceeds the maximum ${kind} depth of ${MAX_SCHEMA_DEPTH}`
     );
   }
 }
@@ -83,13 +83,15 @@ function dereferenceJsonSchema(schema: JsonSchemaObject): JsonSchemaObject {
   /**
    * Recursively resolve $ref pointers in the schema.
    * Tracks visited refs to prevent infinite recursion with circular references.
+   * Depth counts raw JSON traversal (including containers like `properties`),
+   * plus each followed `$ref`, rather than only nested subschemas.
    */
   function resolveRefs(
     obj: JsonSchemaObject,
     visitedRefs: Set<string> = new Set(),
     depth = 0
   ): JsonSchemaObject {
-    checkSchemaDepth(depth);
+    checkSchemaDepth(depth, "JSON nesting");
     if (typeof obj !== "object" || obj === null) {
       return obj;
     }

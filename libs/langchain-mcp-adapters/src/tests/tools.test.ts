@@ -79,7 +79,7 @@ describe("Simplified Tool Adapter Tests", () => {
       expect(tools[1].name).toBe("tool2");
     });
 
-    test("rejects over-depth schemas without discarding other tools in skip mode", async () => {
+    test("rejects schemas beyond the JSON nesting limit without discarding other tools in skip mode", async () => {
       let inputSchema: Awaited<
         ReturnType<Client["listTools"]>
       >["tools"][number]["inputSchema"] = { type: "object" };
@@ -94,7 +94,7 @@ describe("Simplified Tool Adapter Tests", () => {
       });
 
       await expect(loadMcpTools("mockServer", mockClient)).rejects.toThrow(
-        /maximum depth/
+        "MCP tool input schema exceeds the maximum JSON nesting depth of 128"
       );
       const tools = await loadMcpTools("mockServer", mockClient, {
         throwOnLoadError: false,
