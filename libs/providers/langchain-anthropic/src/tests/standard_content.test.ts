@@ -175,4 +175,56 @@ describe("_formatStandardContent", () => {
       _formatStandardContent(createAnthropicMessage(message.contentBlocks))
     ).toEqual(anthropicContent);
   });
+
+  it("round-trips web fetch calls and results", () => {
+    const anthropicContent = [
+      {
+        type: "server_tool_use",
+        id: "srvtoolu_fetch",
+        name: "web_fetch",
+        input: { url: "https://example.com/article" },
+      },
+      {
+        type: "web_fetch_tool_result",
+        tool_use_id: "srvtoolu_fetch",
+        content: {
+          type: "web_fetch_result",
+          url: "https://example.com/article",
+          retrieved_at: "2025-08-25T10:30:00Z",
+          content: {
+            type: "document",
+            source: {
+              type: "text",
+              media_type: "text/plain",
+              data: "Full text content of the article...",
+            },
+            title: "Article Title",
+            citations: { enabled: true },
+          },
+        },
+      },
+      {
+        type: "server_tool_use",
+        id: "srvtoolu_fetch_2",
+        name: "web_fetch",
+        input: { url: "https://example.com/private" },
+      },
+      {
+        type: "web_fetch_tool_result",
+        tool_use_id: "srvtoolu_fetch_2",
+        content: {
+          type: "web_fetch_tool_result_error",
+          error_code: "url_not_accessible",
+        },
+      },
+    ];
+    const message = new AIMessage({
+      content: anthropicContent,
+      response_metadata: { model_provider: "anthropic" },
+    });
+
+    expect(
+      _formatStandardContent(createAnthropicMessage(message.contentBlocks))
+    ).toEqual(anthropicContent);
+  });
 });

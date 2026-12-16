@@ -628,4 +628,110 @@ describe("anthropicTranslator", () => {
       },
     ]);
   });
+
+  it("should translate web fetch calls and results", () => {
+    const fetchResult = {
+      type: "web_fetch_tool_result",
+      tool_use_id: "srvtoolu_fetch",
+      content: {
+        type: "web_fetch_result",
+        url: "https://example.com/article",
+        retrieved_at: "2025-08-25T10:30:00Z",
+        content: {
+          type: "document",
+          source: {
+            type: "text",
+            media_type: "text/plain",
+            data: "Full text content of the article...",
+          },
+          title: "Article Title",
+          citations: { enabled: true },
+        },
+      },
+    };
+    const message = new AIMessage({
+      content: [
+        {
+          type: "server_tool_use",
+          id: "srvtoolu_fetch",
+          name: "web_fetch",
+          input: { url: "https://example.com/article" },
+        },
+        fetchResult,
+        {
+          type: "server_tool_use",
+          id: "srvtoolu_fetch_2",
+          name: "web_fetch",
+          input: { url: "https://example.com/private" },
+        },
+        {
+          type: "web_fetch_tool_result",
+          tool_use_id: "srvtoolu_fetch_2",
+          content: {
+            type: "web_fetch_tool_result_error",
+            error_code: "url_not_accessible",
+          },
+        },
+      ],
+      response_metadata: { model_provider: "anthropic" },
+    });
+
+    expect(message.contentBlocks).toEqual([
+      {
+        type: "server_tool_call",
+        id: "srvtoolu_fetch",
+        name: "web_fetch",
+        args: { url: "https://example.com/article" },
+      },
+      {
+        type: "server_tool_call_result",
+        name: "web_fetch",
+        toolCallId: "srvtoolu_fetch",
+        status: "success",
+        output: fetchResult.content,
+      },
+      {
+        type: "server_tool_call",
+        id: "srvtoolu_fetch_2",
+        name: "web_fetch",
+        args: { url: "https://example.com/private" },
+      },
+      {
+        type: "server_tool_call_result",
+        name: "web_fetch",
+        toolCallId: "srvtoolu_fetch_2",
+        status: "error",
+        errorCode: "url_not_accessible",
+        output: {
+          type: "web_fetch_tool_result_error",
+          error_code: "url_not_accessible",
+        },
+      },
+    ]);
+  });
+
+  it("should read the web fetch url from streamed partial_json", () => {
+    const chunk = new AIMessageChunk({
+      content: [
+        {
+          index: 0,
+          type: "server_tool_use",
+          id: "srvtoolu_fetch",
+          name: "web_fetch",
+          input: "",
+          partial_json: '{"url": "https://example.com/article"}',
+        },
+      ],
+      response_metadata: { model_provider: "anthropic" },
+    });
+
+    expect(chunk.contentBlocks).toEqual([
+      {
+        type: "server_tool_call",
+        id: "srvtoolu_fetch",
+        name: "web_fetch",
+        args: { url: "https://example.com/article" },
+      },
+    ]);
+  });
 });

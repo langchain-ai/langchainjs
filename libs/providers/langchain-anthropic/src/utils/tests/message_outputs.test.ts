@@ -259,4 +259,27 @@ describe("_makeMessageChunkFromAnthropicEvent", () => {
       });
     }
   );
+
+  test("content_block_start keeps a web_fetch_tool_result block", () => {
+    const contentBlock = {
+      type: "web_fetch_tool_result" as const,
+      tool_use_id: "srvtoolu_fetch",
+      content: {
+        type: "web_fetch_tool_result_error" as const,
+        error_code: "url_not_accessible" as const,
+      },
+    };
+    const event = {
+      type: "content_block_start" as const,
+      index: 2,
+      content_block: contentBlock,
+    };
+
+    // oxlint-disable-next-line @typescript-eslint/no-explicit-any
+    const result = _makeMessageChunkFromAnthropicEvent(event as any, fields);
+    expect(result).not.toBeNull();
+    expect(result!.chunk.content).toEqual([
+      { index: 2, ...contentBlock, input: undefined },
+    ]);
+  });
 });

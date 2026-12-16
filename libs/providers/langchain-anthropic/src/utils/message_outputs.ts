@@ -97,6 +97,7 @@ export function _makeMessageChunkFromAnthropicEvent(
       "document",
       "server_tool_use",
       "web_search_tool_result",
+      "web_fetch_tool_result",
       "tool_search_tool_result",
       "tool_search_tool_bm25_tool_result",
       "tool_search_tool_regex_tool_result",
