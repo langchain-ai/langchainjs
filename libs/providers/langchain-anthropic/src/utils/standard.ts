@@ -223,11 +223,14 @@ export function _formatStandardContent(
         signature: String(block.signature),
       });
     } else if (block.type === "server_tool_call" && isAnthropicMessage) {
-      if (
-        block.name === "web_search" ||
-        block.name === "web_fetch" ||
-        block.name === "code_execution"
-      ) {
+      if (block.name === "web_search") {
+        result.push({
+          type: "server_tool_use",
+          name: block.name,
+          id: block.id ?? "",
+          input: block.args,
+        });
+      } else if (block.name === "code_execution") {
         result.push({
           type: "server_tool_use",
           name: block.name,
@@ -236,17 +239,7 @@ export function _formatStandardContent(
         });
       }
     } else if (block.type === "server_tool_call_result" && isAnthropicMessage) {
-      if (block.name === "web_search" && block.status === "error") {
-        result.push({
-          type: "web_search_tool_result",
-          tool_use_id: block.toolCallId ?? "",
-          // oxlint-disable-next-line @typescript-eslint/no-explicit-any
-          content: block.output as any,
-        });
-      } else if (
-        block.name === "web_search" &&
-        Array.isArray(block.output.urls)
-      ) {
+      if (block.name === "web_search" && Array.isArray(block.output.urls)) {
         const content = block.output.urls.map((url) => ({
           type: "web_search_result" as const,
           title: "",
@@ -257,13 +250,6 @@ export function _formatStandardContent(
           type: "web_search_tool_result",
           tool_use_id: block.toolCallId ?? "",
           content,
-        });
-      } else if (block.name === "web_fetch") {
-        result.push({
-          type: "web_fetch_tool_result",
-          tool_use_id: block.toolCallId ?? "",
-          // oxlint-disable-next-line @typescript-eslint/no-explicit-any
-          content: block.output as any,
         });
       } else if (block.name === "code_execution") {
         result.push({
