@@ -6,6 +6,7 @@ import {
   RunnableConfig,
   RunnableToolLike,
 } from "@langchain/core/runnables";
+import { AsyncLocalStorageProviderSingleton } from "@langchain/core/singletons";
 import {
   DynamicTool,
   StructuredToolInterface,
@@ -329,7 +330,9 @@ export class ToolNode<
      * The tool runs with its call's id in its metadata, as `lc_tool_call_id`,
      * so the runs it traces and the graphs it runs carry the id, and
      * checkpointers that copy config metadata store it. A call without an id
-     * sets it to `undefined`, so they don't name an outer call.
+     * sets it to `undefined`, so they don't name an outer call. The tool runs
+     * in this config's async context too, so a graph it runs without passing
+     * its config on still gets the id.
      */
     const config = mergeConfigs<RunnableConfig>(nodeConfig, {
       metadata: { lc_tool_call_id: call.id },
@@ -401,18 +404,22 @@ export class ToolNode<
         | RunnableToolLike;
 
       try {
-        const output = await invokableTool.invoke(
-          { ...toolCall, type: "tool_call" },
-          {
-            ...config,
-            /**
-             * extend to match ToolRuntime
-             */
-            config,
-            toolCallId: toolCall.id!,
-            state,
-            signal: mergeAbortSignals(this.signal, config.signal),
-          }
+        const output = await AsyncLocalStorageProviderSingleton.runWithConfig(
+          config,
+          () =>
+            invokableTool.invoke(
+              { ...toolCall, type: "tool_call" },
+              {
+                ...config,
+                /**
+                 * extend to match ToolRuntime
+                 */
+                config,
+                toolCallId: toolCall.id!,
+                state,
+                signal: mergeAbortSignals(this.signal, config.signal),
+              }
+            )
         );
 
         if (ToolMessage.isInstance(output) || isCommand(output)) {

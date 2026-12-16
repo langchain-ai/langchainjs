@@ -1378,4 +1378,55 @@ describe("ToolNode tool call id", () => {
       eachGraphNamesItsCall
     );
   });
+
+  /**
+   * A tool that runs its graph without passing its config on. Only tools made
+   * with `tool()` run in their own config's async context.
+   */
+  class ResearchWithoutConfig extends StructuredTool {
+    name = "research";
+
+    description = "Research a topic.";
+
+    schema = z.object({ topic: z.string() });
+
+    async _call({ topic }: { topic: string }) {
+      await noteTaker.invoke({ topic });
+      return topic;
+    }
+  }
+
+  it("names the tool call when a tool runs a graph without passing its config", async () => {
+    const checkpointer = new MetadataCopyingSaver();
+    const graph = new StateGraph(MessagesAnnotation)
+      .addNode("tools", new ToolNode([new ResearchWithoutConfig()]))
+      .addEdge("__start__", "tools")
+      .compile({ checkpointer });
+    const config = { configurable: { thread_id: "1" } };
+
+    await graph.invoke(
+      { messages: [new AIMessage({ content: "", tool_calls: researchCalls })] },
+      config
+    );
+
+    expect(await namedCalls(checkpointer, config)).toEqual(
+      eachGraphNamesItsCall
+    );
+  });
+
+  it("names the tool call when createAgent runs a tool that doesn't pass its config", async () => {
+    const checkpointer = new MetadataCopyingSaver();
+    const agent = createAgent({
+      model: new FakeToolCallingModel({ toolCalls: [researchCalls, []] }),
+      tools: [new ResearchWithoutConfig()],
+      checkpointer,
+    });
+    const config = { configurable: { thread_id: "1" } };
+
+    await agent.invoke({ messages: [new HumanMessage("research")] }, config);
+
+    expect(await namedCalls(checkpointer, config)).toEqual(
+      eachGraphNamesItsCall
+    );
+  });
 });
