@@ -535,6 +535,20 @@ function parseWebMediaUrl(path?: string): URL | undefined {
   }
 }
 
+async function getWebMediaDns() {
+  const dnsModule = "node:dns/promises";
+  const dns: unknown = await import(dnsModule).catch(() => undefined);
+  if (
+    dns &&
+    typeof dns === "object" &&
+    "lookup" in dns &&
+    typeof dns.lookup === "function"
+  ) {
+    return { lookup: dns.lookup };
+  }
+  return undefined;
+}
+
 /** Fetches public web media on runtimes that support Node.js DNS lookup. */
 export class SimpleWebBlobStore extends BlobStore {
   private readonly timeoutMs: number;
@@ -558,24 +572,20 @@ export class SimpleWebBlobStore extends BlobStore {
     path: string | undefined,
     _opts?: BlobStoreStoreOptions
   ): Promise<boolean> {
-    return parseWebMediaUrl(path) !== undefined;
+    return (
+      parseWebMediaUrl(path) !== undefined &&
+      (await getWebMediaDns()) !== undefined
+    );
   }
 
   async _fetch(url: string): Promise<MediaBlob | undefined> {
     const target = parseWebMediaUrl(url);
     if (!target) return undefined;
 
+    const dns = await getWebMediaDns();
+    if (!dns) return undefined;
+
     const signal = AbortSignal.timeout(this.timeoutMs);
-    const dnsModule = "node:dns/promises";
-    const dns: unknown = await import(dnsModule);
-    if (
-      !dns ||
-      typeof dns !== "object" ||
-      !("lookup" in dns) ||
-      typeof dns.lookup !== "function"
-    ) {
-      throw new Error("Web media fetch requires Node.js DNS lookup");
-    }
     const addresses: unknown = await raceWithSignal(
       dns.lookup(target.hostname.replace(/^\[|\]$/g, ""), { all: true }),
       signal
@@ -600,9 +610,16 @@ export class SimpleWebBlobStore extends BlobStore {
     const metadata: Record<string, unknown> = {};
     const res = await fetch(target, {
       method: "GET",
-      redirect: "error",
+      redirect: "manual",
       signal,
     });
+    if (
+      res.type === "opaqueredirect" ||
+      [301, 302, 303, 307, 308].includes(res.status)
+    ) {
+      res.body?.cancel().catch(() => {});
+      return undefined;
+    }
     metadata.status = res.status;
 
     const headers: Record<string, string> = {};

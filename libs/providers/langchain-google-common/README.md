@@ -32,7 +32,7 @@ file storage.
 
 ## Experimental web media
 
-`SimpleWebBlobStore` uses Node.js DNS lookup to reject private network destinations before fetching and does not follow redirects. Set `timeoutMs` and `maxBytes` when constructing the store to override the 30-second timeout and 10 MiB decoded response limit. DNS is checked before the request, not at connection time; use network-level egress restrictions if resolving untrusted URLs.
+`SimpleWebBlobStore` uses Node.js DNS lookup to reject private network destinations before fetching. It treats redirects as missing media; pass the final URL directly. On runtimes without compatible DNS lookup, it skips web URLs; configure a trusted `MediaManager` resolver if you need web media there. Set `timeoutMs` and `maxBytes` when constructing the store to override the 30-second timeout and 10 MiB decoded response limit. DNS is checked before the request, not at connection time; use network-level egress restrictions if resolving untrusted URLs.
 
 ## Known Limitations
 

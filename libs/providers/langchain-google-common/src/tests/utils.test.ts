@@ -665,6 +665,40 @@ describe("media core", () => {
       expect(fetch).not.toHaveBeenCalled();
     });
 
+    test("skips web media when the DNS module cannot load", async () => {
+      vi.doMock("node:dns/promises", () => {
+        throw new Error("DNS module unavailable");
+      });
+      const fetch = vi.fn();
+      vi.stubGlobal("fetch", fetch);
+
+      try {
+        const store = new SimpleWebBlobStore();
+        const url = "https://example.test/media";
+        await expect(store.hasValidPath(url)).resolves.toBe(false);
+        await expect(store.fetch(url)).resolves.toBeUndefined();
+        expect(fetch).not.toHaveBeenCalled();
+      } finally {
+        vi.doUnmock("node:dns/promises");
+        vi.doMock("node:dns/promises", { spy: true });
+      }
+    });
+
+    test("treats a redirect as missing without following it", async () => {
+      const fetch = vi.fn((_url: URL, { redirect }: RequestInit) => {
+        if (redirect !== "manual") {
+          return Promise.reject(new TypeError("Redirect not handled manually"));
+        }
+        return Promise.resolve(Response.redirect("https://example.test/media"));
+      });
+      vi.stubGlobal("fetch", fetch);
+
+      await expect(
+        new SimpleWebBlobStore().fetch("https://1.1.1.1/media")
+      ).resolves.toBeUndefined();
+      expect(fetch).toHaveBeenCalledOnce();
+    });
+
     test("fetches public media without following redirects", async () => {
       const fetch = vi
         .fn()
@@ -677,7 +711,7 @@ describe("media core", () => {
 
       expect(fetch).toHaveBeenCalledWith(
         expect.anything(),
-        expect.objectContaining({ redirect: "error" })
+        expect.objectContaining({ redirect: "manual" })
       );
       expect(blob?.path).toBe(url);
       expect(blob?.mimetype).toBe("text/plain");
