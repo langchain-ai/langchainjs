@@ -102,6 +102,47 @@ describe("Simplified Tool Adapter Tests", () => {
       expect(tools.map((tool) => tool.name)).toEqual(["shallow"]);
     });
 
+    test("counts repeated references against one input schema node budget", async () => {
+      const shared = {
+        type: "object",
+        properties: Object.fromEntries(
+          Array.from({ length: 2_000 }, (_, index) => [
+            `field${index}`,
+            { type: "string" },
+          ])
+        ),
+      };
+      const reference = { $ref: "#/$defs/shared" };
+      mockClient.listTools.mockResolvedValue({
+        tools: [
+          {
+            name: "repeated",
+            inputSchema: {
+              type: "object",
+              $defs: { shared },
+              properties: { first: reference, second: reference },
+            },
+          },
+          {
+            name: "single",
+            inputSchema: {
+              type: "object",
+              $defs: { shared },
+              properties: { first: reference },
+            },
+          },
+        ],
+      });
+
+      await expect(loadMcpTools("mockServer", mockClient)).rejects.toThrow(
+        /schema node budget/
+      );
+      const tools = await loadMcpTools("mockServer", mockClient, {
+        throwOnLoadError: false,
+      });
+      expect(tools.map((tool) => tool.name)).toEqual(["single"]);
+    });
+
     test("should validate tool input against input schema", async () => {
       // Set up mock response
       mockClient.listTools.mockReturnValueOnce(

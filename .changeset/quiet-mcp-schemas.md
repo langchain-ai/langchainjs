@@ -2,4 +2,4 @@
 "@langchain/mcp-adapters": patch
 ---
 
-Bound MCP tool input schema traversal and report when dereferencing exceeds the JSON nesting limit.
+Reject MCP tool input schemas that exceed traversal depth or reference expansion limits.

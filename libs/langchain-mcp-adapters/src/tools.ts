@@ -34,6 +34,7 @@ import { getDebugLog } from "./logging.js";
 
 const debugLog = getDebugLog("tools");
 const MAX_SCHEMA_DEPTH = 128;
+const MAX_SCHEMA_NODES = 10_000;
 
 function checkSchemaDepth(depth: number, kind = "schema traversal"): void {
   if (depth > MAX_SCHEMA_DEPTH) {
@@ -79,6 +80,16 @@ type JsonSchemaObject = {
  */
 function dereferenceJsonSchema(schema: JsonSchemaObject): JsonSchemaObject {
   const definitions = schema.$defs ?? schema.definitions ?? {};
+  let remainingNodes = MAX_SCHEMA_NODES;
+
+  function consumeNodes(count: number): void {
+    remainingNodes -= count;
+    if (remainingNodes < 0) {
+      throw new Error(
+        `MCP tool input schema exceeds the schema node budget of ${MAX_SCHEMA_NODES}`
+      );
+    }
+  }
 
   /**
    * Recursively resolve $ref pointers in the schema.
@@ -92,12 +103,14 @@ function dereferenceJsonSchema(schema: JsonSchemaObject): JsonSchemaObject {
     depth = 0
   ): JsonSchemaObject {
     checkSchemaDepth(depth, "JSON nesting");
+    consumeNodes(1);
     if (typeof obj !== "object" || obj === null) {
       return obj;
     }
 
     // Handle $ref
     if (obj.$ref && typeof obj.$ref === "string") {
+      consumeNodes(Object.keys(obj).length);
       const refPath = obj.$ref;
 
       // Only handle local references to $defs or definitions
@@ -143,13 +156,16 @@ function dereferenceJsonSchema(schema: JsonSchemaObject): JsonSchemaObject {
     // Recursively process all properties
     const result: JsonSchemaObject = {};
 
-    for (const [key, value] of Object.entries(obj)) {
+    const entries = Object.entries(obj);
+    consumeNodes(entries.length);
+    for (const [key, value] of entries) {
       // Skip $defs and definitions as they're no longer needed after dereferencing
       if (key === "$defs" || key === "definitions") {
         continue;
       }
 
       if (Array.isArray(value)) {
+        consumeNodes(value.length);
         result[key] = value.map((item) =>
           typeof item === "object" && item !== null
             ? resolveRefs(item, visitedRefs, depth + 1)
