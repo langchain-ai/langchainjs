@@ -148,6 +148,10 @@ export declare namespace Tools {
      * The output of the server tool call
      */
     output: TOutput;
+    /**
+     * The provider's error code, when `status` is `"error"` and the provider sends one
+     */
+    errorCode?: string;
   }
 
   export type Standard =

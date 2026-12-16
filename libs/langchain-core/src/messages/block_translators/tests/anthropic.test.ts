@@ -575,6 +575,7 @@ describe("anthropicTranslator", () => {
           type: "web_search_tool_result_error",
           error_code: "max_uses_exceeded",
         },
+        errorCode: "max_uses_exceeded",
       },
       {
         type: "server_tool_call_result",
@@ -585,6 +586,7 @@ describe("anthropicTranslator", () => {
           type: "code_execution_tool_result_error",
           error_code: "unavailable",
         },
+        errorCode: "unavailable",
       },
       {
         type: "server_tool_call_result",
@@ -622,6 +624,7 @@ describe("anthropicTranslator", () => {
           type: "web_search_tool_result_error",
           error_code: "too_many_requests",
         },
+        errorCode: "too_many_requests",
       },
     ]);
   });
