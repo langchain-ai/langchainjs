@@ -639,7 +639,7 @@ describe("media core", () => {
       "http://169.254.1.1/",
       "http://[::1]/",
       "https://user@example.com/",
-      "https://@example.com/",
+      "https://:password@example.com/",
     ])("rejects a disallowed URL before fetching: %s", async (url) => {
       const fetch = vi.fn();
       vi.stubGlobal("fetch", fetch);
@@ -684,33 +684,56 @@ describe("media core", () => {
       }
     });
 
-    test("treats a redirect as missing without following it", async () => {
-      const fetch = vi.fn((_url: URL, { redirect }: RequestInit) => {
-        if (redirect !== "manual") {
-          return Promise.reject(new TypeError("Redirect not handled manually"));
-        }
-        return Promise.resolve(Response.redirect("https://example.test/media"));
-      });
+    test("rejects a redirect whose hostname resolves to a private address", async () => {
+      const dns = await import("node:dns/promises");
+      vi.mocked(dns.lookup)
+        .mockResolvedValueOnce([{ address: "1.1.1.1", family: 4 }])
+        .mockResolvedValueOnce([{ address: "192.168.1.1", family: 4 }]);
+      const fetch = vi
+        .fn()
+        .mockResolvedValueOnce(Response.redirect("https://example.test/media"));
       vi.stubGlobal("fetch", fetch);
 
       await expect(
         new SimpleWebBlobStore().fetch("https://1.1.1.1/media")
       ).resolves.toBeUndefined();
       expect(fetch).toHaveBeenCalledOnce();
+      expect(dns.lookup).toHaveBeenLastCalledWith("example.test", {
+        all: true,
+      });
     });
 
-    test("fetches public media without following redirects", async () => {
+    test("stops following redirects after five hops", async () => {
+      const fetch = vi.fn(() =>
+        Promise.resolve(
+          new Response(null, { status: 302, headers: { Location: "/media" } })
+        )
+      );
+      vi.stubGlobal("fetch", fetch);
+
+      await expect(
+        new SimpleWebBlobStore().fetch("https://1.1.1.1/media")
+      ).resolves.toBeUndefined();
+      expect(fetch).toHaveBeenCalledTimes(6);
+    });
+
+    test("follows HTTP to HTTPS and relative redirects to public media", async () => {
       const fetch = vi
         .fn()
-        .mockResolvedValue(
+        .mockResolvedValueOnce(Response.redirect("https://1.1.1.1/media"))
+        .mockResolvedValueOnce(
+          new Response(null, { status: 302, headers: { Location: "./final" } })
+        )
+        .mockResolvedValueOnce(
           new Response("hello", { headers: { "content-type": "text/plain" } })
         );
       vi.stubGlobal("fetch", fetch);
-      const url = "https://1.1.1.1/media";
+      const url = "http://1.1.1.1/media";
       const blob = await new SimpleWebBlobStore().fetch(url);
 
-      expect(fetch).toHaveBeenCalledWith(
-        expect.anything(),
+      expect(fetch).toHaveBeenCalledTimes(3);
+      expect(fetch).toHaveBeenLastCalledWith(
+        new URL("https://1.1.1.1/final"),
         expect.objectContaining({ redirect: "manual" })
       );
       expect(blob?.path).toBe(url);

@@ -504,7 +504,7 @@ export interface SimpleWebBlobStoreOptions extends BlobStoreOptions {
   /** Total time allowed for DNS lookup and downloading, in milliseconds (default: 30,000). */
   timeoutMs?: number;
 
-  /** Maximum decoded response body size in bytes (default: 10 MiB). */
+  /** Maximum decoded response body size in bytes (default: 50 MB). */
   maxBytes?: number;
 }
 
@@ -519,21 +519,27 @@ function isBlockedMediaHost(host: string): boolean {
   );
 }
 
-function parseWebMediaUrl(path?: string): URL | undefined {
-  const normalized = path?.trim().replace(/[\t\r\n]/g, "");
-  const authority = normalized?.match(/^https?:\/\/([^/\\?#]+)/i)?.[1];
-  if (normalized === undefined || !authority || authority.includes("@")) {
-    return undefined;
-  }
+function parseWebMediaUrl(path?: string, base?: URL): URL | undefined {
+  if (path === undefined) return undefined;
 
   try {
-    const url = new URL(normalized);
+    const url = new URL(path, base);
+    if (
+      (url.protocol !== "https:" && url.protocol !== "http:") ||
+      url.username ||
+      url.password
+    ) {
+      return undefined;
+    }
     const host = url.hostname.replace(/^\[|\]$|\.$/g, "");
     return isBlockedMediaHost(host) ? undefined : url;
   } catch {
     return undefined;
   }
 }
+
+const MAX_WEB_MEDIA_REDIRECTS = 5;
+const WEB_MEDIA_REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 async function getWebMediaDns() {
   const dnsModule = "node:dns/promises";
@@ -558,7 +564,7 @@ export class SimpleWebBlobStore extends BlobStore {
   constructor(opts?: SimpleWebBlobStoreOptions) {
     super(opts);
     this.timeoutMs = opts?.timeoutMs ?? 30_000;
-    this.maxBytes = opts?.maxBytes ?? 10 * 1024 * 1024;
+    this.maxBytes = opts?.maxBytes ?? 50_000_000;
     if (!Number.isSafeInteger(this.maxBytes) || this.maxBytes < 0) {
       throw new RangeError("maxBytes must be a non-negative safe integer");
     }
@@ -579,47 +585,51 @@ export class SimpleWebBlobStore extends BlobStore {
   }
 
   async _fetch(url: string): Promise<MediaBlob | undefined> {
-    const target = parseWebMediaUrl(url);
+    let target = parseWebMediaUrl(url);
     if (!target) return undefined;
 
     const dns = await getWebMediaDns();
     if (!dns) return undefined;
 
     const signal = AbortSignal.timeout(this.timeoutMs);
-    const addresses: unknown = await raceWithSignal(
-      dns.lookup(target.hostname.replace(/^\[|\]$/g, ""), { all: true }),
-      signal
-    );
-    if (
-      !Array.isArray(addresses) ||
-      !addresses.length ||
-      addresses.some(
-        (entry: unknown) =>
-          !entry ||
-          typeof entry !== "object" ||
-          !("address" in entry) ||
-          typeof entry.address !== "string" ||
-          isBlockedMediaHost(entry.address)
-      )
-    ) {
-      return undefined;
+    let res: Response;
+    for (let redirects = 0; ; redirects += 1) {
+      const addresses: unknown = await raceWithSignal(
+        dns.lookup(target.hostname.replace(/^\[|\]$/g, ""), { all: true }),
+        signal
+      );
+      if (
+        !Array.isArray(addresses) ||
+        !addresses.length ||
+        addresses.some(
+          (entry: unknown) =>
+            !entry ||
+            typeof entry !== "object" ||
+            !("address" in entry) ||
+            typeof entry.address !== "string" ||
+            isBlockedMediaHost(entry.address)
+        )
+      ) {
+        return undefined;
+      }
+      signal.throwIfAborted();
+
+      res = await fetch(target, { method: "GET", redirect: "manual", signal });
+      if (
+        res.type !== "opaqueredirect" &&
+        !WEB_MEDIA_REDIRECT_STATUSES.has(res.status)
+      ) {
+        break;
+      }
+      res.body?.cancel().catch(() => {});
+      const location = res.headers.get("location");
+      if (!location || redirects === MAX_WEB_MEDIA_REDIRECTS) return undefined;
+      target = parseWebMediaUrl(location, target);
+      if (!target) return undefined;
     }
-    signal.throwIfAborted();
 
     const ret = new MediaBlob({ path: url });
     const metadata: Record<string, unknown> = {};
-    const res = await fetch(target, {
-      method: "GET",
-      redirect: "manual",
-      signal,
-    });
-    if (
-      res.type === "opaqueredirect" ||
-      [301, 302, 303, 307, 308].includes(res.status)
-    ) {
-      res.body?.cancel().catch(() => {});
-      return undefined;
-    }
     metadata.status = res.status;
 
     const headers: Record<string, string> = {};
