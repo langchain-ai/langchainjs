@@ -42,7 +42,17 @@ function canMergeInPlace(chunk: ChatGenerationChunk): boolean {
  * way (subclasses overriding `concat`, values nested too deeply to copy) falls
  * back to folding with `concat`.
  *
- * @internal
+ * Use it in a `_generate` that consumes `_streamResponseChunks`:
+ *
+ * ```typescript
+ * const aggregator = new ChatGenerationChunkAggregator();
+ * for await (const chunk of this._streamResponseChunks(messages, options)) {
+ *   aggregator.add(chunk);
+ * }
+ * const finalChunk = aggregator.result();
+ * ```
+ *
+ * Chunks passed to `add` are not mutated.
  */
 export class ChatGenerationChunkAggregator {
   #first: ChatGenerationChunk | undefined;
