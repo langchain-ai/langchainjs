@@ -8,7 +8,6 @@ import { JsonStream } from "./utils/stream.js";
 
 import {
   BaseChatModel,
-  ChatGenerationChunkAggregator,
   LangSmithParams,
   type BaseChatModelParams,
 } from "@langchain/core/language_models/chat_models";
@@ -21,6 +20,7 @@ import {
 import { type ModelProfile } from "@langchain/core/language_models/profile";
 import { Runnable } from "@langchain/core/runnables";
 import { AsyncCaller } from "@langchain/core/utils/async_caller";
+import { concat } from "@langchain/core/utils/stream";
 import {
   InteropZodType,
   isInteropZodSchema,
@@ -369,11 +369,10 @@ export abstract class ChatGoogleBase<AuthOptions>
     const parameters = this.invocationParams(options);
     if (this.streaming) {
       const stream = this._streamResponseChunks(messages, options, runManager);
-      const aggregator = new ChatGenerationChunkAggregator();
+      let finalChunk: ChatGenerationChunk | null = null;
       for await (const chunk of stream) {
-        aggregator.add(chunk);
+        finalChunk = !finalChunk ? chunk : concat(finalChunk, chunk);
       }
-      const finalChunk = aggregator.result();
       if (!finalChunk) {
         throw new Error("No chunks were returned from the stream.");
       }
