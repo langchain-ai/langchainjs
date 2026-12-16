@@ -42,9 +42,7 @@ function canMergeInPlace(chunk: ChatGenerationChunk): boolean {
  * way (subclasses overriding `concat`, values nested too deeply to copy) falls
  * back to folding with `concat`.
  *
- * `BaseChatModel` uses it for its own stream aggregation. A chat model whose
- * `_generate` consumes its own `_streamResponseChunks` should use it too, in
- * place of `finalChunk = finalChunk.concat(chunk)`:
+ * Use it in a `_generate` that consumes `_streamResponseChunks`:
  *
  * ```typescript
  * const aggregator = new ChatGenerationChunkAggregator();
@@ -54,7 +52,7 @@ function canMergeInPlace(chunk: ChatGenerationChunk): boolean {
  * const finalChunk = aggregator.result();
  * ```
  *
- * The chunks passed to `add` are never mutated.
+ * Chunks passed to `add` are not mutated.
  */
 export class ChatGenerationChunkAggregator {
   #first: ChatGenerationChunk | undefined;
