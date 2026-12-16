@@ -423,25 +423,6 @@ export function convertToV1FromAnthropicMessage(
             args: { code },
           };
           continue;
-        } else if (block.name === "web_fetch") {
-          const url = iife(() => {
-            if (_isObject(block.input) && _isString(block.input.url)) {
-              return block.input.url;
-            } else if (_isString(block.partial_json)) {
-              const json = safeParseJson<{ url?: string }>(block.partial_json);
-              if (json?.url) {
-                return json.url;
-              }
-            }
-            return "";
-          });
-          yield {
-            id,
-            type: "server_tool_call",
-            name: "web_fetch",
-            args: { url },
-          };
-          continue;
         }
       }
       // WebSearchToolResultBlock
@@ -468,66 +449,18 @@ export function convertToV1FromAnthropicMessage(
         };
         continue;
       }
-      // WebSearchToolResultBlock with a WebSearchToolResultError
-      else if (
-        _isContentBlock(block, "web_search_tool_result") &&
-        _isString(block.tool_use_id) &&
-        _isContentBlock(block.content, "web_search_tool_result_error")
-      ) {
-        const { error_code } = block.content;
-        yield {
-          type: "server_tool_call_result",
-          name: "web_search",
-          toolCallId: block.tool_use_id,
-          status: "error",
-          output: block.content,
-          ...(_isString(error_code) ? { errorCode: error_code } : {}),
-        };
-        continue;
-      }
-      // WebFetchToolResultBlock
-      else if (
-        _isContentBlock(block, "web_fetch_tool_result") &&
-        _isString(block.tool_use_id) &&
-        _isObject(block.content)
-      ) {
-        const isError = _isContentBlock(
-          block.content,
-          "web_fetch_tool_result_error"
-        );
-        const { error_code } = block.content;
-        yield {
-          type: "server_tool_call_result",
-          name: "web_fetch",
-          toolCallId: block.tool_use_id,
-          status: isError ? "error" : "success",
-          output: block.content,
-          ...(isError && _isString(error_code)
-            ? { errorCode: error_code }
-            : {}),
-        };
-        continue;
-      }
       // CodeExecutionToolResultBlock
       else if (
         _isContentBlock(block, "code_execution_tool_result") &&
         _isString(block.tool_use_id) &&
         _isObject(block.content)
       ) {
-        const isError = _isContentBlock(
-          block.content,
-          "code_execution_tool_result_error"
-        );
-        const { error_code } = block.content;
         yield {
           type: "server_tool_call_result",
           name: "code_execution",
           toolCallId: block.tool_use_id,
-          status: isError ? "error" : "success",
+          status: "success",
           output: block.content,
-          ...(isError && _isString(error_code)
-            ? { errorCode: error_code }
-            : {}),
         };
         continue;
       }
@@ -551,7 +484,7 @@ export function convertToV1FromAnthropicMessage(
           type: "server_tool_call_result",
           name: "mcp_tool_use",
           toolCallId: block.tool_use_id,
-          status: block.is_error === true ? "error" : "success",
+          status: "success",
           output: block.content,
         };
         continue;
