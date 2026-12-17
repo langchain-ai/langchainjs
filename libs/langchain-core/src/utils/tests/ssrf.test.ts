@@ -210,14 +210,19 @@ describe("validateSafeUrl", () => {
     ).toThrow(/cloud metadata/);
   });
 
-  test.each(["[fd00::1]", "[fe80::1]", "[::ffff:192.168.0.1]"])(
-    "should require allowPrivate for URL host %s",
-    (host) => {
-      const url = `https://${host}/`;
-      expect(() => validateSafeUrl(url)).toThrow(/private IP/);
-      expect(validateSafeUrl(url, { allowPrivate: true })).toBe(url);
-    }
-  );
+  test.each([
+    "[fd00::1]",
+    "[fe80::1]",
+    "[::ffff:192.168.0.1]",
+    // Local-use NAT64 places the IPv4 by the operator's prefix length, so the
+    // last 32 bits may hold a decoy public address
+    "[64:ff9b:1:c0a8:100:0:808:808]",
+    "[64:ff9b:1:a9fe:a9:fe00::]",
+  ])("should require allowPrivate for URL host %s", (host) => {
+    const url = `https://${host}/`;
+    expect(() => validateSafeUrl(url)).toThrow(/private IP/);
+    expect(validateSafeUrl(url, { allowPrivate: true })).toBe(url);
+  });
 
   test.each(["https://[2606:4700::1111]/", "https://[::ffff:8.8.8.8]/"])(
     "should accept public IPv6 URL %s",

@@ -10,6 +10,9 @@ const PRIVATE_IP_RANGES = [
   "fc00::/7",
   "fe80::/10",
   "ff00::/8",
+  // Local-use NAT64: where the IPv4 sits depends on the operator's prefix
+  // length, so the whole range is treated as private
+  "64:ff9b:1::/48",
 ];
 
 // Cloud metadata IPs
@@ -30,12 +33,8 @@ const CLOUD_METADATA_HOSTNAMES = [
 const LOCALHOST_NAMES = ["localhost", "localhost.localdomain"];
 
 // IPv6 ranges that carry an IPv4 address in their last 32 bits
-// (IPv4-mapped and NAT64)
-const IPV4_EMBEDDING_RANGES = [
-  "::ffff:0:0/96",
-  "64:ff9b::/96",
-  "64:ff9b:1::/48",
-];
+// (IPv4-mapped and well-known NAT64)
+const IPV4_EMBEDDING_RANGES = ["::ffff:0:0/96", "64:ff9b::/96"];
 
 /**
  * IPv4 regex: four octets 0-255
