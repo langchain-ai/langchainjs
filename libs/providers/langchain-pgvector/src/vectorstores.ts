@@ -607,11 +607,11 @@ export class PGVectorStore extends VectorStore {
       columns.push("collection_id");
     }
 
-    if (
+    const rowsHaveIds =
       rows[0] !== undefined &&
       rows.length !== 0 &&
-      columns.length === rows[0].length - 1
-    ) {
+      columns.length === rows[0].length - 1;
+    if (rowsHaveIds) {
       columns.push(this.idColumnName);
     }
 
@@ -620,17 +620,54 @@ export class PGVectorStore extends VectorStore {
       .join(", ");
 
     const text = `
-      INSERT INTO ${this.computedTableName}(
+      INSERT INTO ${this.computedTableName} AS target(
         ${columns.map((column) => `"${column}"`).join(", ")}
       )
       VALUES ${valuesPlaceholders}
+      ${rowsHaveIds ? this.buildUpdateOnConflictClause(collectionId) : ""}
     `;
     return text;
   }
 
   /**
+   * Updates rows whose id already exists, only within the store's collection.
+   */
+  private buildUpdateOnConflictClause(collectionId?: string) {
+    const updatedColumns = [
+      this.contentColumnName,
+      this.vectorColumnName,
+      this.metadataColumnName,
+    ];
+    const assignments = updatedColumns
+      .map((column) => `"${column}" = EXCLUDED."${column}"`)
+      .join(", ");
+    const sameCollectionOnly = collectionId
+      ? `WHERE target."collection_id" = EXCLUDED."collection_id"`
+      : "";
+    return `ON CONFLICT ("${this.idColumnName}") DO UPDATE SET ${assignments} ${sameCollectionOnly}`;
+  }
+
+  /** Throws before writing if any of the ids belongs to another collection. */
+  private async assertIdsAreNotInOtherCollections(
+    ids: string[],
+    collectionId: string
+  ) {
+    const queryString = `
+      SELECT "${this.idColumnName}" FROM ${this.computedTableName}
+      WHERE "${this.idColumnName}" = ANY($1)
+      AND collection_id IS DISTINCT FROM $2
+    `;
+    const result = await this.pool.query(queryString, [ids, collectionId]);
+    if (result.rows.length > 0) {
+      throw new Error(
+        `${result.rows.length} of ${ids.length} ids already exist outside this collection.`
+      );
+    }
+  }
+
+  /**
    * Method to add vectors to the vector store. It converts the vectors into
-   * rows and inserts them into the database.
+   * rows and inserts them into the database, updating rows whose id exists.
    *
    * @param vectors - Array of vectors.
    * @param documents - Array of `Document` instances.
@@ -679,6 +716,12 @@ export class PGVectorStore extends VectorStore {
       const insertQuery = await this.buildInsertQuery(chunk);
       const flatValues = chunk.flat();
       try {
+        if (ids && collectionId) {
+          await this.assertIdsAreNotInOtherCollections(
+            ids.slice(i, i + this.chunkSize),
+            collectionId
+          );
+        }
         await this.pool.query(insertQuery, flatValues);
       } catch (e) {
         console.error(e);
