@@ -204,6 +204,9 @@ describe("validateSafeUrl", () => {
     "metadata.google.internal.",
     "[::ffff:169.254.169.254]",
     "[64:ff9b::169.254.169.254]",
+    "169.254.170.23",
+    "[fd00:ec2::254]",
+    "[fd00:ec2:0:0::23]",
   ])("should block metadata URL host %s even with allowPrivate", (host) => {
     expect(() =>
       validateSafeUrl(`https://${host}/`, { allowPrivate: true })

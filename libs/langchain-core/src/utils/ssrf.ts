@@ -19,7 +19,10 @@ const PRIVATE_IP_RANGES = [
 const CLOUD_METADATA_IPS = [
   "169.254.169.254",
   "169.254.170.2",
+  "169.254.170.23", // AWS EKS Pod Identity Agent
   "100.100.100.200",
+  "fd00:ec2::254", // AWS EC2 metadata over IPv6
+  "fd00:ec2::23", // AWS EKS Pod Identity Agent over IPv6
 ];
 
 // Cloud metadata hostnames (case-insensitive)
