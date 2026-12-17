@@ -33,6 +33,16 @@ import type { Client } from "./connection.js";
 import { getDebugLog } from "./logging.js";
 
 const debugLog = getDebugLog("tools");
+const MAX_SCHEMA_DEPTH = 128;
+const MAX_REF_EXPANSION_NODES = 100_000;
+
+function checkSchemaDepth(depth: number): void {
+  if (depth > MAX_SCHEMA_DEPTH) {
+    throw new Error(
+      `MCP tool input schema exceeds the maximum nesting depth of ${MAX_SCHEMA_DEPTH}`
+    );
+  }
+}
 
 /**
  * JSON Schema type definitions for dereferencing $defs.
@@ -70,6 +80,18 @@ type JsonSchemaObject = {
  */
 function dereferenceJsonSchema(schema: JsonSchemaObject): JsonSchemaObject {
   const definitions = schema.$defs ?? schema.definitions ?? {};
+  // Inlining copies each referenced definition, so definitions that reference
+  // each other repeatedly can grow the output exponentially.
+  let remainingRefExpansionNodes = MAX_REF_EXPANSION_NODES;
+
+  function chargeRefExpansion(nodes: number): void {
+    remainingRefExpansionNodes -= nodes;
+    if (remainingRefExpansionNodes < 0) {
+      throw new Error(
+        `MCP tool input schema exceeds the $ref expansion limit of ${MAX_REF_EXPANSION_NODES} nodes`
+      );
+    }
+  }
 
   /**
    * Recursively resolve $ref pointers in the schema.
@@ -77,10 +99,15 @@ function dereferenceJsonSchema(schema: JsonSchemaObject): JsonSchemaObject {
    */
   function resolveRefs(
     obj: JsonSchemaObject,
-    visitedRefs: Set<string> = new Set()
+    visitedRefs: Set<string> = new Set(),
+    depth = 0
   ): JsonSchemaObject {
+    checkSchemaDepth(depth);
     if (typeof obj !== "object" || obj === null) {
       return obj;
+    }
+    if (visitedRefs.size > 0) {
+      chargeRefExpansion(Object.keys(obj).length || 1);
     }
 
     // Handle $ref
@@ -113,7 +140,11 @@ function dereferenceJsonSchema(schema: JsonSchemaObject): JsonSchemaObject {
           // Merge the resolved definition with any other properties from the original object
           // (excluding $ref itself)
           const { $ref: _, ...restOfObj } = obj;
-          const resolvedDef = resolveRefs(definition, newVisitedRefs);
+          const resolvedDef = resolveRefs(
+            definition,
+            newVisitedRefs,
+            depth + 1
+          );
           return { ...resolvedDef, ...restOfObj };
         } else {
           debugLog(`WARNING: Could not resolve $ref: ${refPath}`);
@@ -133,13 +164,20 @@ function dereferenceJsonSchema(schema: JsonSchemaObject): JsonSchemaObject {
       }
 
       if (Array.isArray(value)) {
+        if (visitedRefs.size > 0) {
+          chargeRefExpansion(value.length);
+        }
         result[key] = value.map((item) =>
           typeof item === "object" && item !== null
-            ? resolveRefs(item as JsonSchemaObject, visitedRefs)
+            ? resolveRefs(item as JsonSchemaObject, visitedRefs, depth + 1)
             : item
         );
       } else if (typeof value === "object" && value !== null) {
-        result[key] = resolveRefs(value as JsonSchemaObject, visitedRefs);
+        result[key] = resolveRefs(
+          value as JsonSchemaObject,
+          visitedRefs,
+          depth + 1
+        );
       } else {
         result[key] = value;
       }
@@ -148,7 +186,18 @@ function dereferenceJsonSchema(schema: JsonSchemaObject): JsonSchemaObject {
     return result;
   }
 
-  return resolveRefs(schema);
+  const resolved = resolveRefs(schema);
+  // $ref siblings and non-local refs are copied without being walked, so check
+  // the result too; later passes recurse once per level of it.
+  const stack: [unknown, number][] = [[resolved, 0]];
+  while (stack.length > 0) {
+    const [node, depth] = stack.pop()!;
+    checkSchemaDepth(depth);
+    if (typeof node === "object" && node !== null) {
+      for (const child of Object.values(node)) stack.push([child, depth + 1]);
+    }
+  }
+  return resolved;
 }
 
 /**
