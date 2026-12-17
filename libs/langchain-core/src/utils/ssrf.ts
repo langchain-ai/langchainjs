@@ -294,7 +294,9 @@ export function isLocalhost(hostname: string, ip?: string): boolean {
 /**
  * Validate that a URL is safe to connect to.
  * Performs static validation checks against hostnames and direct IP addresses.
- * Does not perform DNS resolution.
+ * Does not perform DNS resolution, so a public name that points at an internal
+ * address passes. On Node.js, `@langchain/core/utils/ssrf/node` also checks
+ * where the name resolves and pins the connection to that address.
  *
  * @param url URL to validate
  * @param options.allowPrivate Allow private IPs (default: false)
