@@ -26,6 +26,7 @@ import { getEnvironmentVariable } from "@langchain/core/utils/env";
 import { resolveLangSmithGatewayConfig } from "@langchain/core/utils/gateway";
 import {
   BaseChatModel,
+  ChatGenerationChunkAggregator,
   type BaseChatModelCallOptions,
   type LangSmithParams,
   type BaseChatModelParams,
@@ -79,6 +80,33 @@ export type BaseMessageExamplePair = {
   input: BaseMessage;
   output: BaseMessage;
 };
+
+const GOOGLE_GENAI_CLIENT_HEADER = `langchainjs-google-genai/${__PKG_VERSION__}`;
+
+const DEFAULT_CLIENT_HEADERS: Record<string, string> = {
+  "User-Agent": GOOGLE_GENAI_CLIENT_HEADER,
+};
+
+function mergeClientHeaders(
+  ...headerSets: Array<HeadersInit | undefined>
+): Record<string, string> {
+  const merged: Record<string, string> = { ...DEFAULT_CLIENT_HEADERS };
+  for (const headerSet of headerSets) {
+    if (!headerSet) continue;
+    if (headerSet instanceof Headers) {
+      headerSet.forEach((value, key) => {
+        merged[key] = value;
+      });
+    } else if (Array.isArray(headerSet)) {
+      for (const [key, value] of headerSet) {
+        merged[key] = value;
+      }
+    } else {
+      Object.assign(merged, headerSet);
+    }
+  }
+  return merged;
+}
 
 export interface GoogleGenerativeAIChatCallOptions extends BaseChatModelCallOptions {
   tools?: GoogleGenerativeAIToolType[];
@@ -638,6 +666,8 @@ export class ChatGoogleGenerativeAI
 
   baseUrl?: string;
 
+  customHeaders?: Record<string, string>;
+
   streaming = false;
 
   json?: boolean;
@@ -746,6 +776,8 @@ export class ChatGoogleGenerativeAI
       fields.thinkingConfig ?? this.thinkingConfig
     );
 
+    this.customHeaders = fields.customHeaders;
+
     this.client = new GenerativeAI(this.apiKey).getGenerativeModel(
       {
         model: this.model,
@@ -765,7 +797,8 @@ export class ChatGoogleGenerativeAI
       {
         apiVersion: fields.apiVersion,
         baseUrl: this.baseUrl,
-        customHeaders: fields.customHeaders,
+        apiClient: GOOGLE_GENAI_CLIENT_HEADER,
+        customHeaders: mergeClientHeaders(this.customHeaders),
       }
     );
     this.streamUsage = fields.streamUsage ?? this.streamUsage;
@@ -784,6 +817,13 @@ export class ChatGoogleGenerativeAI
     const resolvedRequestOptions: RequestOptions = {
       baseUrl: this.baseUrl,
       ...requestOptions,
+      apiClient: requestOptions?.apiClient
+        ? `${GOOGLE_GENAI_CLIENT_HEADER} ${requestOptions.apiClient}`
+        : GOOGLE_GENAI_CLIENT_HEADER,
+      customHeaders: mergeClientHeaders(
+        this.customHeaders,
+        requestOptions?.customHeaders
+      ),
     };
     this.client = new GenerativeAI(
       this.apiKey
@@ -931,20 +971,22 @@ export class ChatGoogleGenerativeAI
     if (this.streaming) {
       const tokenUsage: TokenUsage = {};
       const stream = this._streamResponseChunks(messages, options, runManager);
-      const finalChunks: ChatGenerationChunk[] = [];
+      // One aggregator per candidate, read back in index order.
+      const aggregators = new Map<number, ChatGenerationChunkAggregator>();
 
       for await (const chunk of stream) {
         const index =
           (chunk.generationInfo as NewTokenIndices)?.completion ?? 0;
-        if (finalChunks[index] === undefined) {
-          finalChunks[index] = chunk;
-        } else {
-          finalChunks[index] = finalChunks[index].concat(chunk);
+        let aggregator = aggregators.get(index);
+        if (aggregator === undefined) {
+          aggregator = new ChatGenerationChunkAggregator();
+          aggregators.set(index, aggregator);
         }
+        aggregator.add(chunk);
       }
-      const generations = finalChunks.filter(
-        (c): c is ChatGenerationChunk => c !== undefined
-      );
+      const generations = [...aggregators.entries()]
+        .sort(([a], [b]) => a - b)
+        .map(([, aggregator]) => aggregator.result() as ChatGenerationChunk);
 
       return { generations, llmOutput: { estimatedTokenUsage: tokenUsage } };
     }

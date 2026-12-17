@@ -92,6 +92,8 @@ export class AzureChatOpenAIResponses<
     const fields = getAzureChatOpenAIParams(deploymentOrFields, fieldsArg);
     super(fields);
     _constructAzureFields.call(this, fields);
+    // Azure is not OpenAI's own API, so leave the finish-signal check off.
+    this.openAIApiDefault = false;
   }
 
   override _getClientOptions(

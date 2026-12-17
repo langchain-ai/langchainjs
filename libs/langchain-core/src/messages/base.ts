@@ -111,6 +111,14 @@ export function mergeContent(
   firstContent: MessageContent,
   secondContent: MessageContent
 ): MessageContent {
+  return mergeContentImpl(firstContent, secondContent, false);
+}
+
+function mergeContentImpl(
+  firstContent: MessageContent,
+  secondContent: MessageContent,
+  inPlace: boolean
+): MessageContent {
   // If first content is a string
   if (typeof firstContent === "string") {
     if (firstContent === "") {
@@ -138,7 +146,12 @@ export function mergeContent(
     // If both are arrays
   } else if (Array.isArray(secondContent)) {
     const left = contentBlocksFromNonStringFirst(firstContent);
-    return _mergeLists(left, secondContent) ?? [...left, ...secondContent];
+    return (
+      mergeListsImpl(left, secondContent, undefined, inPlace) ?? [
+        ...left,
+        ...secondContent,
+      ]
+    );
   } else {
     if (secondContent === "") {
       return firstContent;
@@ -485,6 +498,18 @@ export function _mergeDicts(
   options?: MergeDictsOptions
   // oxlint-disable-next-line @typescript-eslint/no-explicit-any
 ): Record<string, any> | undefined {
+  return mergeDictsImpl(left, right, options, false);
+}
+
+function mergeDictsImpl(
+  // oxlint-disable-next-line @typescript-eslint/no-explicit-any
+  left: Record<string, any> | undefined,
+  // oxlint-disable-next-line @typescript-eslint/no-explicit-any
+  right: Record<string, any> | undefined,
+  options: MergeDictsOptions | undefined,
+  inPlace: boolean
+  // oxlint-disable-next-line @typescript-eslint/no-explicit-any
+): Record<string, any> | undefined {
   /**
    * The keys to ignore during merging.
    */
@@ -495,8 +520,14 @@ export function _mergeDicts(
   if (left == null || right == null) {
     return left ?? right;
   }
-  const merged = { ...left };
-  for (const [key, value] of Object.entries(right)) {
+  const merged = inPlace ? left : { ...left };
+  // A class instance's children belong to whoever passed it in: copy them
+  // before they become part of an in-place aggregate.
+  const source =
+    inPlace && !isPlainObject(right) ? ownedMergeTarget(right) : right;
+  for (const [key, value] of Object.entries(source)) {
+    // A `__proto__` key (e.g. from parsed JSON) would replace the prototype.
+    if (key === "__proto__") continue;
     if (merged[key] == null) {
       merged[key] = value;
     } else if (value == null) {
@@ -531,10 +562,20 @@ export function _mergeDicts(
         continue;
       }
       merged[key] = merged[key] + value;
-    } else if (typeof merged[key] === "object" && !Array.isArray(merged[key])) {
-      merged[key] = _mergeDicts(merged[key], value, options);
-    } else if (Array.isArray(merged[key])) {
-      merged[key] = _mergeLists(merged[key], value, options);
+    } else if (
+      Object.hasOwn(merged, key) &&
+      typeof merged[key] === "object" &&
+      !Array.isArray(merged[key])
+    ) {
+      // Only own properties are merged into, never inherited ones.
+      merged[key] = mergeDictsImpl(
+        inPlace ? ownedMergeTarget(merged[key]) : merged[key],
+        value,
+        options,
+        inPlace
+      );
+    } else if (Object.hasOwn(merged, key) && Array.isArray(merged[key])) {
+      merged[key] = mergeListsImpl(merged[key], value, options, inPlace);
     } else if (merged[key] === value) {
       continue;
     } else {
@@ -608,27 +649,153 @@ function _findMergeTarget<Content extends ContentBlock>(
 
   if (!itemHasIndex && !itemHasId) return -1;
 
-  return merged.findIndex((leftItem) => {
-    const leftHasIndex = hasMergeableIndex(leftItem);
-    const leftHasId = hasMergeableId(leftItem);
+  return merged.findIndex((leftItem) =>
+    isMergeTarget(leftItem, item, itemHasIndex, itemHasId)
+  );
+}
 
-    if (itemHasIndex && leftHasIndex) {
-      // Both have index: match on index, with id as tiebreaker
-      const indicesMatch = leftItem.index === item.index;
-      if (!indicesMatch) return false;
-      if (hasMismatchedMergeableType(leftItem, item)) return false;
-      if (leftHasId && itemHasId) return leftItem.id === item.id;
-      return true; // indices match, one or both missing id
+function isMergeTarget(
+  leftItem: unknown,
+  item: unknown,
+  itemHasIndex: boolean,
+  itemHasId: boolean
+): boolean {
+  const leftHasIndex = hasMergeableIndex(leftItem);
+  const leftHasId = hasMergeableId(leftItem);
+
+  if (itemHasIndex && leftHasIndex) {
+    // Both have index: match on index, with id as tiebreaker
+    const indicesMatch =
+      leftItem.index === (item as { index: number | string }).index;
+    if (!indicesMatch) return false;
+    if (hasMismatchedMergeableType(leftItem, item)) return false;
+    if (leftHasId && itemHasId) {
+      return leftItem.id === (item as { id: string | number }).id;
     }
+    return true; // indices match, one or both missing id
+  }
 
-    if (!itemHasIndex && !leftHasIndex && itemHasId && leftHasId) {
-      // Neither has index: fall back to id-only matching. Handles providers
-      // that don't include `index` on streaming tool call deltas.
-      return leftItem.id === item.id;
+  if (!itemHasIndex && !leftHasIndex && itemHasId && leftHasId) {
+    // Neither has index: fall back to id-only matching. Handles providers
+    // that don't include `index` on streaming tool call deltas.
+    return leftItem.id === (item as { id: string | number }).id;
+  }
+
+  return false;
+}
+
+// Below this length an in-place merge scans the list, as `_mergeLists` does.
+const MERGE_TARGET_INDEX_MIN_LENGTH = 32;
+
+/**
+ * The positions in a list that `_findMergeTarget` can match, keyed the way it
+ * matches them: by `index` for items that have one, and by `id` for items that
+ * have no `index` but have an `id`. Each bucket holds positions in ascending
+ * order, so testing them with `isMergeTarget` in order finds the same item
+ * `findIndex` finds, without scanning the whole list.
+ *
+ * An in-place merge keeps one per list it merges into, since the list stays
+ * the aggregate's own between merges. Items only change through the merge
+ * (which updates the index) or are appended (which `length` tracks).
+ */
+class MergeTargetIndex {
+  #byIndex = new Map<unknown, number[]>();
+
+  #byId = new Map<unknown, number[]>();
+
+  // The bucket each position is in, to move it when a merge changes its key.
+  #buckets: (number[] | undefined)[] = [];
+
+  constructor(list: readonly unknown[]) {
+    for (let position = 0; position < list.length; position += 1) {
+      this.#add(position, list[position]);
     }
+  }
 
-    return false;
-  });
+  get length(): number {
+    return this.#buckets.length;
+  }
+
+  find(list: readonly unknown[], item: unknown): number {
+    const itemHasIndex = hasMergeableIndex(item);
+    const itemHasId = hasMergeableId(item);
+    let bucket: number[] | undefined;
+    if (itemHasIndex) {
+      bucket = this.#byIndex.get(item.index);
+    } else if (itemHasId) {
+      bucket = this.#byId.get(item.id);
+    }
+    if (bucket === undefined) return -1;
+    for (const position of bucket) {
+      if (isMergeTarget(list[position], item, itemHasIndex, itemHasId)) {
+        return position;
+      }
+    }
+    return -1;
+  }
+
+  /** Records `list[position]` after a merge replaced it. */
+  update(position: number, value: unknown): void {
+    const bucket = this.#bucketFor(value);
+    if (bucket === this.#buckets[position]) return;
+    const previous = this.#buckets[position];
+    if (previous !== undefined) {
+      previous.splice(previous.indexOf(position), 1);
+    }
+    if (bucket !== undefined) {
+      let at = bucket.length;
+      while (at > 0 && bucket[at - 1] > position) at -= 1;
+      bucket.splice(at, 0, position);
+    }
+    this.#buckets[position] = bucket;
+  }
+
+  /** Records an item appended at the end of the list. */
+  push(value: unknown): void {
+    this.#add(this.#buckets.length, value);
+  }
+
+  #add(position: number, value: unknown): void {
+    const bucket = this.#bucketFor(value);
+    bucket?.push(position);
+    this.#buckets[position] = bucket;
+  }
+
+  // Creates the bucket if needed, so `update` can compare buckets by identity.
+  #bucketFor(value: unknown): number[] | undefined {
+    let map: Map<unknown, number[]>;
+    let key: unknown;
+    if (hasMergeableIndex(value)) {
+      map = this.#byIndex;
+      key = value.index;
+    } else if (hasMergeableId(value)) {
+      map = this.#byId;
+      key = value.id;
+    } else {
+      return undefined;
+    }
+    let bucket = map.get(key);
+    if (bucket === undefined) {
+      bucket = [];
+      map.set(key, bucket);
+    }
+    return bucket;
+  }
+}
+
+const mergeTargetIndexes = new WeakMap<object, MergeTargetIndex>();
+
+function mergeTargetIndexFor(
+  list: readonly unknown[]
+): MergeTargetIndex | undefined {
+  if (list.length < MERGE_TARGET_INDEX_MIN_LENGTH) return undefined;
+  let index = mergeTargetIndexes.get(list);
+  // A list whose length changed outside a merge gets a fresh index.
+  if (index === undefined || index.length !== list.length) {
+    index = new MergeTargetIndex(list);
+    mergeTargetIndexes.set(list, index);
+  }
+  return index;
 }
 
 export function _mergeLists<Content extends ContentBlock>(
@@ -636,20 +803,36 @@ export function _mergeLists<Content extends ContentBlock>(
   right?: Content[],
   options?: MergeDictsOptions
 ): Content[] | undefined {
+  return mergeListsImpl(left, right, options, false);
+}
+
+function mergeListsImpl<Content extends ContentBlock>(
+  left: Content[] | undefined,
+  right: Content[] | undefined,
+  options: MergeDictsOptions | undefined,
+  inPlace: boolean
+): Content[] | undefined {
   if (left == null && right == null) {
     return undefined;
   } else if (left == null || right == null) {
     return left || right;
   } else {
-    const merged = [...left];
+    const merged = inPlace ? left : [...left];
+    // A copied list is new on every call, so only an in-place merge indexes.
+    let index = inPlace ? mergeTargetIndexFor(merged) : undefined;
     for (const item of right) {
-      const toMerge = _findMergeTarget(merged, item);
+      const toMerge =
+        index !== undefined
+          ? index.find(merged, item)
+          : _findMergeTarget(merged, item);
       if (toMerge !== -1) {
-        merged[toMerge] = _mergeDicts(
-          merged[toMerge],
+        merged[toMerge] = mergeDictsImpl(
+          inPlace ? ownedMergeTarget(merged[toMerge]) : merged[toMerge],
           item,
-          options
+          options,
+          inPlace
         ) as Content;
+        index?.update(toMerge, merged[toMerge]);
       } else if (
         typeof item === "object" &&
         item !== null &&
@@ -659,10 +842,137 @@ export function _mergeLists<Content extends ContentBlock>(
         continue;
       } else {
         merged.push(item);
+        if (index !== undefined) {
+          index.push(item);
+        } else if (inPlace) {
+          index = mergeTargetIndexFor(merged);
+        }
       }
     }
     return merged;
   }
+}
+
+const MAX_MERGE_CLONE_DEPTH = 100;
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+  if (value === Object.prototype) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+/**
+ * Deep-copies the arrays and plain objects in `value` for an in-place merge.
+ * Other values, such as class instances, are kept by reference: an in-place
+ * merge copies them before merging into them (see `ownedMergeTarget`).
+ *
+ * Throws a `RangeError` if `value` nests deeper than the merge supports, for
+ * example because it is cyclic.
+ *
+ * @internal
+ */
+export function _cloneForMerge<T>(value: T): T {
+  return cloneValue(value, 0) as T;
+}
+
+function cloneValue(value: unknown, depth: number): unknown {
+  if (typeof value !== "object" || value === null) return value;
+  if (depth > MAX_MERGE_CLONE_DEPTH) {
+    throw new RangeError("Value is nested too deeply to merge in place.");
+  }
+  if (Array.isArray(value)) {
+    const length = value.length;
+    const copy = new Array(length);
+    for (let i = 0; i < length; i += 1) {
+      copy[i] = cloneValue(value[i], depth + 1);
+    }
+    return copy;
+  }
+  if (!isPlainObject(value)) return value;
+  const copy: Record<string, unknown> = { ...value };
+  for (const key in copy) {
+    const item = copy[key];
+    if (typeof item === "object" && item !== null) {
+      copy[key] = cloneValue(item, depth + 1);
+    }
+  }
+  return copy;
+}
+
+// In an in-place merge every array and plain object is the merge's own copy;
+// anything else is copied (as `_mergeDicts` would) before it is merged into.
+// Its children may be cyclic, so this copy tolerates cycles and never throws.
+function ownedMergeTarget(value: unknown): Record<string, unknown> {
+  if (isPlainObject(value)) return value;
+  return cloneGraph({ ...(value as object) }, new Map()) as Record<
+    string,
+    unknown
+  >;
+}
+
+function cloneGraph(value: unknown, seen: Map<object, unknown>): unknown {
+  if (typeof value !== "object" || value === null) return value;
+  const known = seen.get(value);
+  if (known !== undefined) return known;
+  if (Array.isArray(value)) {
+    const copy = new Array(value.length);
+    seen.set(value, copy);
+    for (let i = 0; i < value.length; i += 1) {
+      copy[i] = cloneGraph(value[i], seen);
+    }
+    return copy;
+  }
+  if (!isPlainObject(value)) return value;
+  const copy: Record<string, unknown> = { ...value };
+  seen.set(value, copy);
+  for (const key in copy) copy[key] = cloneGraph(copy[key], seen);
+  return copy;
+}
+
+/**
+ * {@link mergeContent} that updates `target` in place instead of copying it.
+ * Both arguments must come from {@link _cloneForMerge} or earlier in-place
+ * merges, and nothing else may hold them.
+ *
+ * @internal
+ */
+export function _mergeContentInPlace(
+  target: MessageContent,
+  source: MessageContent
+): MessageContent {
+  return mergeContentImpl(target, source, true);
+}
+
+/**
+ * {@link _mergeDicts} that updates `target` in place. Same contract as
+ * {@link _mergeContentInPlace}.
+ *
+ * @internal
+ */
+export function _mergeDictsInPlace(
+  // oxlint-disable-next-line @typescript-eslint/no-explicit-any
+  target: Record<string, any> | undefined,
+  // oxlint-disable-next-line @typescript-eslint/no-explicit-any
+  source: Record<string, any> | undefined
+  // oxlint-disable-next-line @typescript-eslint/no-explicit-any
+): Record<string, any> | undefined {
+  return mergeDictsImpl(target, source, undefined, true);
+}
+
+/**
+ * {@link _mergeLists} that updates `target` in place. Same contract as
+ * {@link _mergeContentInPlace}.
+ *
+ * @internal
+ */
+export function _mergeListsInPlace<Content extends ContentBlock>(
+  target: Content[] | undefined,
+  source: Content[] | undefined
+): Content[] | undefined {
+  return mergeListsImpl(target, source, undefined, true);
 }
 
 // oxlint-disable-next-line @typescript-eslint/no-explicit-any

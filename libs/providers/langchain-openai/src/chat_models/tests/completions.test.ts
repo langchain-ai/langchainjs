@@ -8,6 +8,7 @@ import {
   ToolMessage,
 } from "@langchain/core/messages";
 import { CallbackManagerForLLMRun } from "@langchain/core/callbacks/manager";
+import { ChatGenerationChunk } from "@langchain/core/outputs";
 import { ChatOpenAICompletions } from "../completions.js";
 
 describe("ChatOpenAICompletions constructor", () => {
@@ -444,5 +445,239 @@ describe("ChatOpenAICompletions tool image errors", () => {
     ).catch((e) => e);
 
     expect(error.message).not.toContain("does not support images");
+  });
+});
+
+describe("ChatOpenAICompletions streaming deltas without a role (LC-720)", () => {
+  // Some OpenAI-compatible proxies (e.g. LiteLLM with
+  // stream_options.include_usage) omit `role` from every delta.
+  const streamWith = async (deltas: Record<string, unknown>[]) => {
+    const chunk = (delta: Record<string, unknown>, finish: string | null) => ({
+      id: "chatcmpl-1",
+      object: "chat.completion.chunk",
+      created: 1,
+      model: "m",
+      choices: [{ index: 0, delta, finish_reason: finish }],
+    });
+    const events = [
+      ...deltas.map((d) => chunk(d, null)),
+      chunk({}, "stop"),
+      {
+        id: "chatcmpl-1",
+        object: "chat.completion.chunk",
+        created: 1,
+        model: "m",
+        choices: [],
+        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+      },
+    ];
+    const body = `${events
+      .map((e) => `data: ${JSON.stringify(e)}\n\n`)
+      .join("")}data: [DONE]\n\n`;
+    const fetch = vi.fn(
+      async () =>
+        new Response(body, {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        })
+    );
+    const model = new ChatOpenAICompletions({
+      model: "m",
+      apiKey: "test-key",
+      maxRetries: 0,
+      configuration: { fetch },
+    });
+    const chunks: AIMessageChunk[] = [];
+    for await (const c of await model.stream("hi")) chunks.push(c);
+    return chunks;
+  };
+
+  it.each([
+    ["empty content first", [{ content: "" }, { content: "hello" }]],
+    ["empty delta first", [{}, { content: "hello" }]],
+    ["reasoning first", [{ reasoning_content: "think" }, { content: "hello" }]],
+    ["empty reply", [{ content: "" }]],
+    ["empty-string role", [{ role: "", content: "" }, { content: "hello" }]],
+    [
+      "tool call first",
+      [
+        {
+          tool_calls: [
+            {
+              index: 0,
+              id: "call_1",
+              type: "function",
+              function: { name: "get_weather", arguments: "{}" },
+            },
+          ],
+        },
+      ],
+    ],
+  ])("treats a role-less %s stream as AI", async (_name, deltas) => {
+    const chunks = await streamWith(deltas);
+
+    expect(chunks.map((c) => c._getType())).toEqual(chunks.map(() => "ai"));
+    const aggregated = chunks.reduce((acc, c) => acc.concat(c));
+    expect(aggregated._getType()).toBe("ai");
+    expect(aggregated.id).toBe("chatcmpl-1");
+  });
+
+  it("still produces AI chunks when the first delta has role assistant", async () => {
+    const chunks = await streamWith([
+      { role: "assistant", content: "" },
+      { content: "hello" },
+    ]);
+    const aggregated = chunks.reduce((acc, c) => acc.concat(c));
+    expect(aggregated._getType()).toBe("ai");
+    expect(aggregated.id).toBe("chatcmpl-1");
+  });
+
+  // https://github.com/langchain-ai/langchainjs/issues/11468
+  it("keeps streamed tool calls when the server sends an empty-string role", async () => {
+    const chunks = await streamWith([
+      {
+        role: "",
+        tool_calls: [
+          {
+            index: 0,
+            id: "call_1",
+            type: "function",
+            function: { name: "get_weather", arguments: '{"city":"BJ"}' },
+          },
+        ],
+      },
+    ]);
+
+    expect(chunks[0].tool_call_chunks).toEqual([
+      {
+        name: "get_weather",
+        args: '{"city":"BJ"}',
+        id: "call_1",
+        index: 0,
+        type: "tool_call_chunk",
+      },
+    ]);
+    const aggregated = chunks.reduce((acc, c) => acc.concat(c));
+    expect(aggregated.tool_calls).toEqual([
+      {
+        name: "get_weather",
+        args: { city: "BJ" },
+        id: "call_1",
+        type: "tool_call",
+      },
+    ]);
+  });
+});
+
+describe("ChatOpenAICompletions _generate with streaming", () => {
+  const TOOL_CALLS = 1_000;
+
+  // Two completions (`n: 2`), interleaved, each with many parallel tool calls.
+  function* parallelToolCallChunks() {
+    for (let i = 0; i < TOOL_CALLS; i += 1) {
+      for (const choice of [0, 1]) {
+        yield {
+          id: "chatcmpl_1",
+          model: "gpt-4o-mini",
+          choices: [
+            {
+              index: choice,
+              delta: {
+                ...(i === 0 ? { role: "assistant" as const } : {}),
+                tool_calls: [
+                  {
+                    index: i,
+                    id: `call_${choice}_${i}`,
+                    type: "function" as const,
+                    function: { name: "lookup", arguments: "" },
+                  },
+                ],
+              },
+              finish_reason: null,
+              logprobs: null,
+            },
+          ],
+        };
+        yield {
+          id: "chatcmpl_1",
+          model: "gpt-4o-mini",
+          choices: [
+            {
+              index: choice,
+              delta: {
+                tool_calls: [
+                  { index: i, function: { arguments: `{"id": ${i}}` } },
+                ],
+              },
+              finish_reason: null,
+              logprobs: null,
+            },
+          ],
+        };
+      }
+    }
+  }
+
+  function makeModel() {
+    const model = new ChatOpenAICompletions({
+      model: "gpt-4o-mini",
+      apiKey: "test-key",
+      streaming: true,
+      n: 2,
+    });
+    model.completionWithRetry = vi.fn(async () =>
+      (async function* () {
+        yield* parallelToolCallChunks();
+      })()
+    ) as unknown as typeof model.completionWithRetry;
+    // Token counting is not under test, and would load a tokenizer.
+    vi.spyOn(model, "getNumTokens").mockResolvedValue(0);
+    return model;
+  }
+
+  // What `_generate` returned when it folded each completion with `concat`.
+  async function concatFold() {
+    const folded: ChatGenerationChunk[] = [];
+    for await (const chunk of makeModel()._streamResponseChunks(
+      [new HumanMessage("hi")],
+      {}
+    )) {
+      chunk.message.response_metadata = {
+        ...chunk.generationInfo,
+        ...chunk.message.response_metadata,
+      };
+      const index = chunk.generationInfo?.completion ?? 0;
+      folded[index] = folded[index]?.concat(chunk) ?? chunk;
+    }
+    return folded;
+  }
+
+  it("aggregates each completion without folding concat", async () => {
+    const expected = await concatFold();
+    const generationConcat = vi.spyOn(ChatGenerationChunk.prototype, "concat");
+    const messageConcat = vi.spyOn(AIMessageChunk.prototype, "concat");
+    try {
+      const result = await makeModel()._generate(
+        [new HumanMessage("hi")],
+        {} as ChatOpenAICompletions["ParsedCallOptions"]
+      );
+
+      expect(generationConcat).not.toHaveBeenCalled();
+      expect(messageConcat).not.toHaveBeenCalled();
+      expect(result.generations).toHaveLength(2);
+      for (const [index, generation] of result.generations.entries()) {
+        expect(generation.message).toEqual(expected[index].message);
+        expect(generation.text).toEqual(expected[index].text);
+        const toolCalls = (generation.message as AIMessage).tool_calls;
+        expect(toolCalls).toHaveLength(TOOL_CALLS);
+        expect(toolCalls?.[TOOL_CALLS - 1]).toMatchObject({
+          id: `call_${index}_${TOOL_CALLS - 1}`,
+          args: { id: TOOL_CALLS - 1 },
+        });
+      }
+    } finally {
+      generationConcat.mockRestore();
+      messageConcat.mockRestore();
+    }
   });
 });

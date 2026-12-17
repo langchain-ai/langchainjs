@@ -551,6 +551,80 @@ export function convertToChunk(message: BaseMessage) {
   }
 }
 
+// Whether `chunk` belongs to the group that `first` started.
+function matchesToolCallChunkGroup(
+  chunk: ToolCallChunk,
+  first: ToolCallChunk
+): boolean {
+  // If chunk has an id and index, match if both are present
+  if (
+    "id" in chunk &&
+    chunk.id &&
+    "index" in chunk &&
+    chunk.index !== undefined
+  ) {
+    return chunk.id === first.id && chunk.index === first.index;
+  }
+  // If chunk has an id, we match on id
+  if ("id" in chunk && chunk.id) {
+    return chunk.id === first.id;
+  }
+  // If chunk has an index, we match on index
+  if ("index" in chunk && chunk.index !== undefined) {
+    return chunk.index === first.index;
+  }
+  return false;
+}
+
+/**
+ * Groups `chunks` by the first earlier group they match, in order. A group is
+ * matched by its first chunk, which never changes, so the first group with a
+ * given id, index, or id and index is the one a scan of the groups finds.
+ * Looking it up in a map keeps the grouping linear in the number of chunks.
+ */
+function groupToolCallChunks(chunks: ToolCallChunk[]): ToolCallChunk[][] {
+  const groups: ToolCallChunk[][] = [];
+  const byIdAndIndex = new Map<unknown, Map<unknown, number>>();
+  const byId = new Map<unknown, number>();
+  const byIndex = new Map<unknown, number>();
+  for (const chunk of chunks) {
+    let group: number | undefined;
+    if (
+      "id" in chunk &&
+      chunk.id &&
+      "index" in chunk &&
+      chunk.index !== undefined
+    ) {
+      group = byIdAndIndex.get(chunk.id)?.get(chunk.index);
+    } else if ("id" in chunk && chunk.id) {
+      group = byId.get(chunk.id);
+    } else if ("index" in chunk && chunk.index !== undefined) {
+      group = byIndex.get(chunk.index);
+    }
+    // Map keys match NaN, which `===` never matches: confirm the match.
+    if (
+      group !== undefined &&
+      matchesToolCallChunkGroup(chunk, groups[group][0])
+    ) {
+      groups[group].push(chunk);
+      continue;
+    }
+    const position = groups.length;
+    groups.push([chunk]);
+    let byIndexForId = byIdAndIndex.get(chunk.id);
+    if (byIndexForId === undefined) {
+      byIndexForId = new Map();
+      byIdAndIndex.set(chunk.id, byIndexForId);
+    }
+    if (!byIndexForId.has(chunk.index)) {
+      byIndexForId.set(chunk.index, position);
+    }
+    if (!byId.has(chunk.id)) byId.set(chunk.id, position);
+    if (!byIndex.has(chunk.index)) byIndex.set(chunk.index, position);
+  }
+  return groups;
+}
+
 /**
  * Collapses an array of tool call chunks into complete tool calls.
  *
@@ -582,34 +656,7 @@ export function collapseToolCallChunks(chunks: ToolCallChunk[]): {
   tool_calls: ToolCall[];
   invalid_tool_calls: InvalidToolCall[];
 } {
-  const groupedToolCallChunks = chunks.reduce((acc, chunk) => {
-    const matchedChunkIndex = acc.findIndex(([match]) => {
-      // If chunk has an id and index, match if both are present
-      if (
-        "id" in chunk &&
-        chunk.id &&
-        "index" in chunk &&
-        chunk.index !== undefined
-      ) {
-        return chunk.id === match.id && chunk.index === match.index;
-      }
-      // If chunk has an id, we match on id
-      if ("id" in chunk && chunk.id) {
-        return chunk.id === match.id;
-      }
-      // If chunk has an index, we match on index
-      if ("index" in chunk && chunk.index !== undefined) {
-        return chunk.index === match.index;
-      }
-      return false;
-    });
-    if (matchedChunkIndex !== -1) {
-      acc[matchedChunkIndex].push(chunk);
-    } else {
-      acc.push([chunk]);
-    }
-    return acc;
-  }, [] as ToolCallChunk[][]);
+  const groupedToolCallChunks = groupToolCallChunks(chunks);
 
   const toolCalls: ToolCall[] = [];
   const invalidToolCalls: InvalidToolCall[] = [];

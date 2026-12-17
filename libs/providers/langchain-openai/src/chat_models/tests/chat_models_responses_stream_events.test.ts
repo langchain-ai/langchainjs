@@ -251,6 +251,8 @@ describe("ChatOpenAIResponses._streamChatModelEvents", () => {
       const model = new MockStreamChatOpenAIResponses(
         toolEventsWithInitialArgs()
       );
+      // The fixture stops without `response.completed`.
+      model.requireFinishSignal = false;
       const stream = model.streamEvents("Hello");
       const events: ChatModelStreamEvent[] = [];
       for await (const event of stream) {

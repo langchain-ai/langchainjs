@@ -67,7 +67,11 @@ class MockStreamingApiClient extends ApiClient {
 
 const textChunks: Gemini.GenerateContentResponse[] = [
   { candidates: [{ content: { parts: [{ text: "Hello" }] } }] },
-  { candidates: [{ content: { parts: [{ text: " world" }] } }] },
+  {
+    candidates: [
+      { content: { parts: [{ text: " world" }] }, finishReason: "STOP" },
+    ],
+  },
 ];
 
 const reasoningChunks: Gemini.GenerateContentResponse[] = [
@@ -77,6 +81,7 @@ const reasoningChunks: Gemini.GenerateContentResponse[] = [
         content: {
           parts: [{ text: "Let me reason...", thought: true }],
         },
+        finishReason: "STOP",
       },
     ],
   },
@@ -97,6 +102,7 @@ const toolChunks: Gemini.GenerateContentResponse[] = [
             },
           ],
         },
+        finishReason: "STOP",
       },
     ],
   },
@@ -109,7 +115,9 @@ const usageChunks: Gemini.GenerateContentResponse[] = [
       candidatesTokenCount: 4,
       totalTokenCount: 14,
     },
-    candidates: [{ content: { parts: [{ text: "Hi" }] } }],
+    candidates: [
+      { content: { parts: [{ text: "Hi" }] }, finishReason: "STOP" },
+    ],
   },
 ];
 

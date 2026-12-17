@@ -135,12 +135,17 @@ export class GoogleGenerativeAIEmbeddings
       );
     }
 
+    const clientHeader = `langchainjs-google-genai/${__PKG_VERSION__}`;
     this.client = new GoogleGenerativeAI(this.apiKey).getGenerativeModel(
       {
         model: this.model,
       },
       {
         baseUrl: fields?.baseUrl,
+        apiClient: clientHeader,
+        customHeaders: {
+          "User-Agent": clientHeader,
+        },
       }
     );
   }

@@ -1,5 +1,63 @@
 provider = "google"
 output = "src/chat_models/profiles.ts"
 
+# Reasoning-effort levels mirror the Python `langchain-google-genai` profiles.
+# `convertFieldsToThinkingConfig` reads them to decide whether a model accepts
+# the MINIMAL and XHIGH thinking levels.
+
+[overrides."gemini-3-flash"]
+reasoningEffortLevels = ["minimal", "low", "medium", "high"]
+reasoningEffortDefault = "high"
+
+[overrides."gemini-3-flash-preview"]
+reasoningEffortLevels = ["minimal", "low", "medium", "high"]
+reasoningEffortDefault = "high"
+
+[overrides."gemini-3.1-flash-image-preview"]
+reasoningEffortLevels = ["minimal", "high"]
+reasoningEffortDefault = "minimal"
+
+[overrides."gemini-3.1-flash-lite"]
+reasoningEffortLevels = ["minimal", "low", "medium", "high"]
+reasoningEffortDefault = "minimal"
+
+[overrides."gemini-3.1-flash-lite-preview"]
+reasoningEffortLevels = ["minimal", "low", "medium", "high"]
+reasoningEffortDefault = "minimal"
+
+[overrides."gemini-3.1-pro-preview"]
+reasoningEffortLevels = ["low", "medium", "high"]
+reasoningEffortDefault = "high"
+
+[overrides."gemini-3.1-pro-preview-customtools"]
+reasoningEffortLevels = ["low", "medium", "high"]
+reasoningEffortDefault = "high"
+
+[overrides."gemini-3.5-flash"]
+reasoningEffortLevels = ["minimal", "low", "medium", "high"]
+reasoningEffortDefault = "medium"
+
+[overrides."gemini-3.5-flash-lite"]
+reasoningEffortLevels = ["minimal", "low", "medium", "high"]
+reasoningEffortDefault = "minimal"
+
+[overrides."gemini-3.6-flash"]
+reasoningEffortLevels = ["minimal", "low", "medium", "high"]
+reasoningEffortDefault = "medium"
+
 [overrides."gemini-4-argon"]
 maxOutputTokens = 65536
+reasoningEffortLevels = ["low", "medium", "high"]
+reasoningEffortDefault = "medium"
+
+[overrides."gemini-4-carbon"]
+reasoningEffortLevels = ["low", "medium", "high"]
+reasoningEffortDefault = "medium"
+
+[overrides."gemini-4-hydrogen"]
+reasoningEffortLevels = ["low", "medium", "high", "xhigh"]
+reasoningEffortDefault = "high"
+
+[overrides."gemini-4-neon"]
+reasoningEffortLevels = ["low", "medium", "high", "xhigh"]
+reasoningEffortDefault = "high"

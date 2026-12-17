@@ -10,7 +10,7 @@ import {
   ToolMessage,
 } from "@langchain/core/messages";
 import { z } from "zod/v3";
-import { RunnableLambda } from "@langchain/core/runnables";
+import { RunnableLambda, type RunnableConfig } from "@langchain/core/runnables";
 import { CallbackManager } from "@langchain/core/callbacks/manager";
 import { BaseCallbackHandler } from "@langchain/core/callbacks/base";
 import {
@@ -25,6 +25,11 @@ import {
   MessagesAnnotation,
   MessagesZodState,
 } from "@langchain/langgraph";
+import {
+  MemorySaver,
+  type Checkpoint,
+  type CheckpointMetadata,
+} from "@langchain/langgraph-checkpoint";
 
 import { ToolNode } from "../ToolNode.js";
 import { MiddlewareError } from "../../errors.js";
@@ -863,10 +868,16 @@ describe("ToolNode error handling", () => {
         toolCalls: [[{ name: "drained", args: {}, id: "1" }], []],
       }),
       tools: [drainedTool],
+      // Without a checkpointer to inherit, the inner graph can't resume, so
+      // it finishes instead of draining.
+      checkpointer: new MemorySaverAssertImmutable(),
     });
 
     await expect(
-      agent.invoke({ messages: [new HumanMessage("run the drained tool")] })
+      agent.invoke(
+        { messages: [new HumanMessage("run the drained tool")] },
+        { configurable: { thread_id: "1" } }
+      )
     ).rejects.toThrow(GraphDrained);
   });
 
@@ -1266,5 +1277,156 @@ describe("ToolNode error handling", () => {
     expect(toolMessage.content).toContain("get_weather");
     expect(toolMessage.tool_call_id).toBe("call_custom");
     expect(toolMessage.status).toBe("error");
+  });
+});
+
+describe("ToolNode tool call id", () => {
+  /** Copies config metadata into each checkpoint, as the Agent Server does. */
+  class MetadataCopyingSaver extends MemorySaver {
+    async put(
+      config: RunnableConfig,
+      checkpoint: Checkpoint,
+      metadata: CheckpointMetadata
+    ): Promise<RunnableConfig> {
+      return super.put(config, checkpoint, { ...config.metadata, ...metadata });
+    }
+  }
+
+  /** A graph for a tool to run, as a Deep Agents subagent is run. */
+  const noteTaker = new StateGraph(
+    Annotation.Root({ topic: Annotation<string> })
+  )
+    .addNode("note", (state) => ({ topic: state.topic }))
+    .addEdge("__start__", "note")
+    .compile();
+
+  const research = tool(
+    async ({ topic }, config) => {
+      // A tool runs its graph with metadata of its own on top of the tool's,
+      // as Deep Agents does.
+      await noteTaker.invoke(
+        { topic },
+        { metadata: { ...config.metadata, lc_subagent_tool_call_id: "own" } }
+      );
+      return topic;
+    },
+    {
+      name: "research",
+      description: "Research a topic.",
+      schema: z.object({ topic: z.string() }),
+    }
+  );
+
+  const researchCalls = ["apples", "bananas"].map((topic) => ({
+    name: "research",
+    args: { topic },
+    id: `call_${topic}`,
+    type: "tool_call" as const,
+  }));
+
+  /**
+   * The tool call ids the parent's checkpoints name, and the
+   * "<call id> <topic>" pairs the tools' graphs' checkpoints name.
+   */
+  async function namedCalls(checkpointer: MemorySaver, config: RunnableConfig) {
+    const parentCalls = new Set<unknown>();
+    const toolGraphCalls = new Set<string>();
+    for await (const c of checkpointer.list(config)) {
+      const call = (c.metadata as Record<string, unknown>).lc_tool_call_id;
+      const topic = c.checkpoint.channel_values.topic;
+      if (!c.config.configurable?.checkpoint_ns) parentCalls.add(call);
+      else if (topic) toolGraphCalls.add(`${call} ${topic}`);
+    }
+    return { parentCalls, toolGraphCalls };
+  }
+
+  const eachGraphNamesItsCall = {
+    parentCalls: new Set([undefined]),
+    toolGraphCalls: new Set(["call_apples apples", "call_bananas bananas"]),
+  };
+
+  it("names the tool call in the checkpoints of graphs tools run", async () => {
+    const checkpointer = new MetadataCopyingSaver();
+    const graph = new StateGraph(MessagesAnnotation)
+      .addNode("tools", new ToolNode([research]))
+      .addEdge("__start__", "tools")
+      .compile({ checkpointer });
+    const config = { configurable: { thread_id: "1" } };
+
+    await graph.invoke(
+      { messages: [new AIMessage({ content: "", tool_calls: researchCalls })] },
+      config
+    );
+
+    expect(await namedCalls(checkpointer, config)).toEqual(
+      eachGraphNamesItsCall
+    );
+  });
+
+  it("names the tool call when createAgent sends each call to ToolNode", async () => {
+    const checkpointer = new MetadataCopyingSaver();
+    const agent = createAgent({
+      model: new FakeToolCallingModel({ toolCalls: [researchCalls, []] }),
+      tools: [research],
+      checkpointer,
+    });
+    const config = { configurable: { thread_id: "1" } };
+
+    await agent.invoke({ messages: [new HumanMessage("research")] }, config);
+
+    expect(await namedCalls(checkpointer, config)).toEqual(
+      eachGraphNamesItsCall
+    );
+  });
+
+  /**
+   * A tool that runs its graph without passing its config on. Only tools made
+   * with `tool()` run in their own config's async context.
+   */
+  class ResearchWithoutConfig extends StructuredTool {
+    name = "research";
+
+    description = "Research a topic.";
+
+    schema = z.object({ topic: z.string() });
+
+    async _call({ topic }: { topic: string }) {
+      await noteTaker.invoke({ topic });
+      return topic;
+    }
+  }
+
+  it("names the tool call when a tool runs a graph without passing its config", async () => {
+    const checkpointer = new MetadataCopyingSaver();
+    const graph = new StateGraph(MessagesAnnotation)
+      .addNode("tools", new ToolNode([new ResearchWithoutConfig()]))
+      .addEdge("__start__", "tools")
+      .compile({ checkpointer });
+    const config = { configurable: { thread_id: "1" } };
+
+    await graph.invoke(
+      { messages: [new AIMessage({ content: "", tool_calls: researchCalls })] },
+      config
+    );
+
+    expect(await namedCalls(checkpointer, config)).toEqual(
+      eachGraphNamesItsCall
+    );
+  });
+
+  it("names the tool call when createAgent runs a tool that doesn't pass its config", async () => {
+    const checkpointer = new MetadataCopyingSaver();
+    const agent = createAgent({
+      model: new FakeToolCallingModel({ toolCalls: [researchCalls, []] }),
+      tools: [new ResearchWithoutConfig()],
+      checkpointer,
+    });
+    const config = { configurable: { thread_id: "1" } };
+
+    await agent.invoke({ messages: [new HumanMessage("research")] }, config);
+
+    expect(await namedCalls(checkpointer, config)).toEqual(
+      eachGraphNamesItsCall
+    );
   });
 });

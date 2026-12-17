@@ -1,5 +1,23 @@
 # langchain
 
+## 1.6.12
+
+### Patch Changes
+
+- [#12534](https://github.com/langchain-ai/langchainjs/pull/12534) [`6b020fb`](https://github.com/langchain-ai/langchainjs/commit/6b020fb1a603bdab281634eecad5a6649dea13e3) Thanks [@eliornl](https://github.com/eliornl)! - Content-block `streamEvents()` on chat models is no longer marked deprecated, and `streamV2` points to it again. The agent's `streamEvents(..., { version: "v3" })` stays deprecated.
+
+## 1.6.11
+
+### Patch Changes
+
+- [#12443](https://github.com/langchain-ai/langchainjs/pull/12443) [`b55a6bc`](https://github.com/langchain-ai/langchainjs/commit/b55a6bc2d8bb600c978a2adac140a3a70553346c) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - fix(core,langchain,classic): `load()` no longer builds classes from optional entrypoints (such as `chat_models/universal`) unless they are passed in `optionalImportsMap`
+
+## 1.6.10
+
+### Patch Changes
+
+- [#12422](https://github.com/langchain-ai/langchainjs/pull/12422) [`ecba987`](https://github.com/langchain-ai/langchainjs/commit/ecba98731aee52a4cf62e9f77767363c8291f65e) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - feat(langchain): add `anthropicPauseTurnMiddleware` to finish turns Anthropic pauses with `stop_reason: "pause_turn"` during server-tool use, instead of ending the agent run on the paused turn
+
 ## 1.6.9
 
 ### Patch Changes

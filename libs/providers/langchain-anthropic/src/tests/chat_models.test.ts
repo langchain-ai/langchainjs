@@ -1363,6 +1363,11 @@ describe("Mid-conversation tool change beta auto-append", () => {
           type: "message_start",
           message: { ...responseMessage, content: [], stop_reason: null },
         },
+        {
+          type: "message_delta",
+          delta: { stop_reason: "end_turn", stop_sequence: null },
+          usage: { output_tokens: 1 },
+        },
         { type: "message_stop" },
       ];
       return new Response(

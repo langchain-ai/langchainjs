@@ -1,5 +1,6 @@
 import { OpenAI as OpenAIClient } from "openai";
 import { CallbackManagerForLLMRun } from "@langchain/core/callbacks/manager";
+import { ChatGenerationChunkAggregator } from "@langchain/core/language_models/chat_models";
 import type { ChatModelStreamEvent } from "@langchain/core/language_models/event";
 import {
   AIMessage,
@@ -222,7 +223,7 @@ export class ChatOpenAICompletions<
 
     if (params.stream) {
       const stream = this._streamResponseChunks(messages, options, runManager);
-      const finalChunks: Record<number, ChatGenerationChunk> = {};
+      const aggregators = new Map<number, ChatGenerationChunkAggregator>();
       for await (const chunk of stream) {
         chunk.message.response_metadata = {
           ...chunk.generationInfo,
@@ -230,15 +231,16 @@ export class ChatOpenAICompletions<
         };
         const index =
           (chunk.generationInfo as NewTokenIndices)?.completion ?? 0;
-        if (finalChunks[index] === undefined) {
-          finalChunks[index] = chunk;
-        } else {
-          finalChunks[index] = finalChunks[index].concat(chunk);
+        let aggregator = aggregators.get(index);
+        if (aggregator === undefined) {
+          aggregator = new ChatGenerationChunkAggregator();
+          aggregators.set(index, aggregator);
         }
+        aggregator.add(chunk);
       }
-      const generations = Object.entries(finalChunks)
-        .sort(([aKey], [bKey]) => parseInt(aKey, 10) - parseInt(bKey, 10))
-        .map(([_, value]) => value);
+      const generations = [...aggregators.entries()]
+        .sort(([aKey], [bKey]) => aKey - bKey)
+        .map(([_, aggregator]) => aggregator.result() as ChatGenerationChunk);
 
       const { functions, function_call } = this.invocationParams(options);
 
@@ -588,6 +590,14 @@ export class ChatOpenAICompletions<
     request: OpenAIClient.Chat.ChatCompletionCreateParamsNonStreaming,
     requestOptions?: OpenAIClient.RequestOptions
   ): Promise<OpenAIClient.Chat.Completions.ChatCompletion>;
+
+  async completionWithRetry(
+    request: OpenAIClient.Chat.ChatCompletionCreateParams,
+    requestOptions?: OpenAIClient.RequestOptions
+  ): Promise<
+    | AsyncIterable<OpenAIClient.Chat.Completions.ChatCompletionChunk>
+    | OpenAIClient.Chat.Completions.ChatCompletion
+  >;
 
   async completionWithRetry(
     request: OpenAIClient.Chat.ChatCompletionCreateParams,

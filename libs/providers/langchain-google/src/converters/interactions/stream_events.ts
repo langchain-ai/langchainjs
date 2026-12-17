@@ -13,6 +13,7 @@ import type { Gemini } from "../../chat_models/types.js";
 import { GoogleError } from "../../utils/errors.js";
 import {
   mapInteractionStatus,
+  NON_TERMINAL_INTERACTION_STATUSES,
   toFinishReasonMetadata,
 } from "../../utils/finish_reason.js";
 import {
@@ -688,7 +689,10 @@ export async function* convertInteractionsStreamToChunks(
     interactionStatus === "requires_action"
   ) {
     finishReason = "STOP";
-  } else if (interactionStatus) {
+  } else if (
+    interactionStatus &&
+    !NON_TERMINAL_INTERACTION_STATUSES.has(interactionStatus)
+  ) {
     finishReason = interactionStatus.toUpperCase();
   }
 

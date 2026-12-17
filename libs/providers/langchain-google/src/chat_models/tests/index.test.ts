@@ -1878,7 +1878,10 @@ test.each([true, false])(
       apiClient: new MockStreamingApiClient([
         {
           candidates: [
-            { content: { parts: [{ text: "Hello" }], role: "model" } },
+            {
+              content: { parts: [{ text: "Hello" }], role: "model" },
+              finishReason: "STOP",
+            },
           ],
           usageMetadata: {
             promptTokenCount: 5,

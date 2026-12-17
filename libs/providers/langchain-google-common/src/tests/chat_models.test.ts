@@ -3510,6 +3510,24 @@ test("Invoke usage_metadata maps token details", async () => {
   expect(result.usage_metadata?.output_token_details?.reasoning).toBe(4);
 });
 
+test("Invoke usage_metadata drops cache_read above the prompt", async () => {
+  const record: Record<string, unknown> = {};
+  const projectId = mockId();
+  const model = new ChatGoogle({
+    authOptions: {
+      record,
+      projectId,
+      resultFile: "chat-usage-inflated-cache-mock.json",
+    },
+  });
+
+  const result = await model.invoke("Hello?");
+
+  expect(result.usage_metadata?.input_tokens).toBe(30);
+  expect(result.usage_metadata?.total_tokens).toBe(40);
+  expect(result.usage_metadata?.input_token_details?.cache_read).toBe(0);
+});
+
 test("Stream usage_metadata includes cache_read", async () => {
   const record: Record<string, unknown> = {};
   const projectId = mockId();

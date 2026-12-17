@@ -77,7 +77,7 @@ test("should throw error when no API key is provided", () => {
 describe("ChatXAIResponses Constructor", () => {
   test("should use default model when not specified", () => {
     const model = new ChatXAIResponses();
-    expect(model.model).toBe("grok-3");
+    expect(model.model).toBe("grok-4.7");
   });
 
   test("should use custom model when specified", () => {
