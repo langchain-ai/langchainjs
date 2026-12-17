@@ -575,7 +575,6 @@ describe("anthropicTranslator", () => {
           type: "web_search_tool_result_error",
           error_code: "max_uses_exceeded",
         },
-        errorCode: "max_uses_exceeded",
       },
       {
         type: "server_tool_call_result",
@@ -586,7 +585,6 @@ describe("anthropicTranslator", () => {
           type: "code_execution_tool_result_error",
           error_code: "unavailable",
         },
-        errorCode: "unavailable",
       },
       {
         type: "server_tool_call_result",
@@ -624,7 +622,6 @@ describe("anthropicTranslator", () => {
           type: "web_search_tool_result_error",
           error_code: "too_many_requests",
         },
-        errorCode: "too_many_requests",
       },
     ]);
   });
@@ -701,7 +698,6 @@ describe("anthropicTranslator", () => {
         name: "web_fetch",
         toolCallId: "srvtoolu_fetch_2",
         status: "error",
-        errorCode: "url_not_accessible",
         output: {
           type: "web_fetch_tool_result_error",
           error_code: "url_not_accessible",
@@ -710,8 +706,8 @@ describe("anthropicTranslator", () => {
     ]);
   });
 
-  it("should read the web fetch url from streamed partial_json", () => {
-    const chunk = new AIMessageChunk({
+  it("should read the web fetch url from streamed input json deltas", () => {
+    const start = new AIMessageChunk({
       content: [
         {
           index: 0,
@@ -719,11 +715,18 @@ describe("anthropicTranslator", () => {
           id: "srvtoolu_fetch",
           name: "web_fetch",
           input: "",
-          partial_json: '{"url": "https://example.com/article"}',
         },
       ],
       response_metadata: { model_provider: "anthropic" },
     });
+    const delta = (partialJson: string) =>
+      new AIMessageChunk({
+        content: [{ index: 0, type: "input_json_delta", input: partialJson }],
+        response_metadata: { model_provider: "anthropic" },
+      });
+    const chunk = start
+      .concat(delta('{"url": "https://exa'))
+      .concat(delta('mple.com/article"}'));
 
     expect(chunk.contentBlocks).toEqual([
       {
