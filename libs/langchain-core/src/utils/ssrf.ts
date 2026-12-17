@@ -278,9 +278,13 @@ export function isLocalhost(hostname: string, ip?: string): boolean {
     }
   }
 
-  // Check if hostname is localhost
+  // Check if hostname is localhost, or under .localhost, which RFC 6761
+  // reserves for loopback
   const lowerHostname = hostname.toLowerCase();
-  if (LOCALHOST_NAMES.includes(lowerHostname)) {
+  if (
+    LOCALHOST_NAMES.includes(lowerHostname) ||
+    lowerHostname.endsWith(".localhost")
+  ) {
     return true;
   }
 

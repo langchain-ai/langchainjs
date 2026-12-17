@@ -114,6 +114,13 @@ describe("isLocalhost", () => {
     expect(isLocalhost("localhost.localdomain")).toBe(true);
   });
 
+  test("should identify names under .localhost", () => {
+    expect(isLocalhost("app.localhost")).toBe(true);
+    expect(isLocalhost("A.B.LOCALHOST")).toBe(true);
+    expect(isLocalhost("notlocalhost")).toBe(false);
+    expect(isLocalhost("localhost.example.com")).toBe(false);
+  });
+
   test("should be case-insensitive", () => {
     expect(isLocalhost("LOCALHOST")).toBe(true);
     expect(isLocalhost("LocalHost")).toBe(true);
@@ -193,6 +200,7 @@ describe("validateSafeUrl", () => {
   test.each([
     "localhost.",
     "localhost.localdomain.",
+    "app.localhost",
     "[::1]",
     "[::]",
     "[::ffff:127.0.0.1]",
