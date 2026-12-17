@@ -104,6 +104,34 @@ describe("convertOpenAICompletionsStream", () => {
     expect(reasoningFinish.content.reasoning).toBe("think");
   });
 
+  test("propagates custom provider to responseMetadata.model_provider", async () => {
+    const stream = new ChatModelStream(
+      convertOpenAICompletionsStream(
+        asAsyncIterable<OpenAICompletionsStreamChunk>([
+          {
+            id: "chatcmpl-ds",
+            model: "deepseek-reasoner",
+            choices: [
+              {
+                index: 0,
+                delta: { role: "assistant", reasoning_content: "step 1" },
+                finish_reason: null,
+              },
+            ],
+          },
+          {
+            id: "chatcmpl-ds",
+            model: "deepseek-reasoner",
+            choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+          },
+        ]),
+        { provider: "deepseek" }
+      )
+    );
+    const message = await stream;
+    expect(message.response_metadata.model_provider).toBe("deepseek");
+  });
+
   test("streams tool call args as slices", async () => {
     const stream = new ChatModelStream(
       convertOpenAICompletionsStream(
