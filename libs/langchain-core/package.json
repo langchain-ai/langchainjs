@@ -32,21 +32,12 @@
     "p-queue": "^6.6.2",
     "zod": "^4.6.6"
   },
-  "peerDependencies": {
-    "guarded-fetch": "^0.3.0"
-  },
-  "peerDependenciesMeta": {
-    "guarded-fetch": {
-      "optional": true
-    }
-  },
   "devDependencies": {
     "@langchain/tsconfig": "workspace:*",
     "@types/mustache": "^4",
     "@types/node": "^26.6.11",
     "dotenv": "^18.0.9",
     "dpdm": "^4.3.0",
-    "guarded-fetch": "^0.3.0",
     "ml-matrix": "^6.15.1",
     "rimraf": "^6.1.4",
     "typescript": "~7.0.2",
@@ -795,17 +786,6 @@
       "import": {
         "types": "./dist/utils/ssrf.d.ts",
         "default": "./dist/utils/ssrf.js"
-      }
-    },
-    "./utils/ssrf/node": {
-      "input": "./src/utils/ssrf/node.ts",
-      "require": {
-        "types": "./dist/utils/ssrf/node.d.cts",
-        "default": "./dist/utils/ssrf/node.cjs"
-      },
-      "import": {
-        "types": "./dist/utils/ssrf/node.d.ts",
-        "default": "./dist/utils/ssrf/node.js"
       }
     },
     "./utils/standard_schema": {
