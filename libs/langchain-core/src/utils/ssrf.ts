@@ -6,6 +6,7 @@ const PRIVATE_IP_RANGES = [
   "127.0.0.0/8",
   "169.254.0.0/16",
   "0.0.0.0/8",
+  "::/128",
   "::1/128",
   "fc00::/7",
   "fe80::/10",
@@ -78,6 +79,35 @@ function parseIp(ip: string): number[] | null {
   return null;
 }
 
+function stripIpv6Brackets(host: string): string {
+  if (host.startsWith("[") && host.endsWith("]")) {
+    return host.slice(1, -1);
+  }
+  return host;
+}
+
+/**
+ * Extract an embedded IPv4 address from an IPv4-mapped IPv6 address (::ffff:a.b.c.d or ::ffff:xxxx:yyyy).
+ */
+function extractMappedIpv4(ip: string): string | null {
+  const expanded = expandIpv6(ip);
+  if (!expanded) return null;
+  const parts = expanded.split(":");
+  if (
+    parts[0] === "0000" &&
+    parts[1] === "0000" &&
+    parts[2] === "0000" &&
+    parts[3] === "0000" &&
+    parts[4] === "0000" &&
+    parts[5] === "ffff"
+  ) {
+    const hi = parseInt(parts[6], 16);
+    const lo = parseInt(parts[7], 16);
+    return `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+  }
+  return null;
+}
+
 /**
  * Expand compressed IPv6 address to full form.
  */
@@ -85,13 +115,24 @@ function expandIpv6(ip: string): string | null {
   // Basic structural validation
   if (!ip || typeof ip !== "string") return null;
 
+  let normalized = stripIpv6Brackets(ip);
+
   // Must contain at least one colon
-  if (!ip.includes(":")) return null;
+  if (!normalized.includes(":")) return null;
+
+  // Handle dotted-quad IPv4 suffix (e.g. ::ffff:127.0.0.1)
+  const lastColon = normalized.lastIndexOf(":");
+  const maybeIpv4 = normalized.slice(lastColon + 1);
+  if (maybeIpv4.includes(".")) {
+    if (!isIPv4(maybeIpv4)) return null;
+    const octets = maybeIpv4.split(".").map((o) => parseInt(o, 10));
+    const hi = ((octets[0] << 8) | octets[1]).toString(16);
+    const lo = ((octets[2] << 8) | octets[3]).toString(16);
+    normalized = `${normalized.slice(0, lastColon + 1)}${hi}:${lo}`;
+  }
 
   // Check for invalid characters
-  if (!/^[0-9a-fA-F:]+$/.test(ip)) return null;
-
-  let normalized = ip;
+  if (!/^[0-9a-fA-F:]+$/.test(normalized)) return null;
 
   // Handle :: compression
   if (normalized.includes("::")) {
@@ -289,18 +330,21 @@ export function validateSafeUrl(
       throw new Error(`Invalid URL: ${url}`);
     }
 
-    const hostname = parsedUrl.hostname;
+    const hostname = stripIpv6Brackets(parsedUrl.hostname);
     if (!hostname) {
       throw new Error("URL missing hostname.");
     }
 
+    // Unmap IPv4-mapped IPv6 addresses (e.g. ::ffff:169.254.169.254 -> 169.254.169.254)
+    const effectiveIp = extractMappedIpv4(hostname) ?? hostname;
+
     // Check if it's a cloud metadata endpoint (always blocked)
-    if (isCloudMetadata(hostname)) {
+    if (isCloudMetadata(hostname, isIP(effectiveIp) ? effectiveIp : undefined)) {
       throw new Error(`URL points to cloud metadata endpoint: ${hostname}`);
     }
 
     // Check if it's localhost (blocked unless allowPrivate is true)
-    if (isLocalhost(hostname)) {
+    if (isLocalhost(hostname, isIP(effectiveIp) ? effectiveIp : undefined)) {
       if (!allowPrivate) {
         throw new Error(`URL points to localhost: ${hostname}`);
       }
@@ -322,8 +366,8 @@ export function validateSafeUrl(
     }
 
     // If hostname is already an IP, validate it directly
-    if (isIP(hostname)) {
-      const ip = hostname;
+    if (isIP(effectiveIp)) {
+      const ip = effectiveIp;
 
       // Check if it's localhost first (before private IP check)
       if (isLocalhost(hostname, ip)) {
