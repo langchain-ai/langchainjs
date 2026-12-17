@@ -533,7 +533,16 @@ export function finalizeContentBlock(block: ContentBlock): ContentBlock {
     const chunk = block as ContentBlock.Tools.ToolCallChunk;
     let parsedArgs: unknown;
     try {
-      parsedArgs = JSON.parse(chunk.args ?? "{}");
+      // A tool call that takes no arguments accumulates `args` as the empty
+      // string: the accumulator starts at "" and empty deltas are skipped.
+      // `??` only replaces null/undefined, so `JSON.parse("")` threw here and
+      // the finished block was reported as an invalid tool call. Every
+      // provider stream_events converter (openai responses, google, ollama,
+      // aws, cohere, ...) finalizes through this function, so the bad block
+      // reached the model even on the current event protocol, not only the
+      // legacy bridge.
+      const rawArgs = chunk.args?.trim() ?? "";
+      parsedArgs = rawArgs === "" ? {} : JSON.parse(rawArgs);
     } catch {
       return {
         type: "invalid_tool_call" as const,
