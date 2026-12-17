@@ -34,12 +34,12 @@ import { getDebugLog } from "./logging.js";
 
 const debugLog = getDebugLog("tools");
 const MAX_SCHEMA_DEPTH = 128;
-const MAX_SCHEMA_NODES = 10_000;
+const MAX_REF_EXPANSION_NODES = 100_000;
 
-function checkSchemaDepth(depth: number, kind = "schema traversal"): void {
+function checkSchemaDepth(depth: number): void {
   if (depth > MAX_SCHEMA_DEPTH) {
     throw new Error(
-      `MCP tool input schema exceeds the maximum ${kind} depth of ${MAX_SCHEMA_DEPTH}`
+      `MCP tool input schema exceeds the maximum nesting depth of ${MAX_SCHEMA_DEPTH}`
     );
   }
 }
@@ -80,13 +80,15 @@ type JsonSchemaObject = {
  */
 function dereferenceJsonSchema(schema: JsonSchemaObject): JsonSchemaObject {
   const definitions = schema.$defs ?? schema.definitions ?? {};
-  let remainingNodes = MAX_SCHEMA_NODES;
+  // Inlining copies each referenced definition, so definitions that reference
+  // each other repeatedly can grow the output exponentially.
+  let remainingRefExpansionNodes = MAX_REF_EXPANSION_NODES;
 
-  function consumeNodes(count: number): void {
-    remainingNodes -= count;
-    if (remainingNodes < 0) {
+  function chargeRefExpansion(nodes: number): void {
+    remainingRefExpansionNodes -= nodes;
+    if (remainingRefExpansionNodes < 0) {
       throw new Error(
-        `MCP tool input schema exceeds the schema node budget of ${MAX_SCHEMA_NODES}`
+        `MCP tool input schema exceeds the $ref expansion limit of ${MAX_REF_EXPANSION_NODES} nodes`
       );
     }
   }
@@ -94,23 +96,22 @@ function dereferenceJsonSchema(schema: JsonSchemaObject): JsonSchemaObject {
   /**
    * Recursively resolve $ref pointers in the schema.
    * Tracks visited refs to prevent infinite recursion with circular references.
-   * Depth counts raw JSON traversal (including containers like `properties`),
-   * plus each followed `$ref`, rather than only nested subschemas.
    */
   function resolveRefs(
     obj: JsonSchemaObject,
     visitedRefs: Set<string> = new Set(),
     depth = 0
   ): JsonSchemaObject {
-    checkSchemaDepth(depth, "JSON nesting");
-    consumeNodes(1);
+    checkSchemaDepth(depth);
     if (typeof obj !== "object" || obj === null) {
       return obj;
+    }
+    if (visitedRefs.size > 0) {
+      chargeRefExpansion(1);
     }
 
     // Handle $ref
     if (obj.$ref && typeof obj.$ref === "string") {
-      consumeNodes(Object.keys(obj).length);
       const refPath = obj.$ref;
 
       // Only handle local references to $defs or definitions
@@ -156,19 +157,19 @@ function dereferenceJsonSchema(schema: JsonSchemaObject): JsonSchemaObject {
     // Recursively process all properties
     const result: JsonSchemaObject = {};
 
-    const entries = Object.entries(obj);
-    consumeNodes(entries.length);
-    for (const [key, value] of entries) {
+    for (const [key, value] of Object.entries(obj)) {
       // Skip $defs and definitions as they're no longer needed after dereferencing
       if (key === "$defs" || key === "definitions") {
         continue;
       }
 
       if (Array.isArray(value)) {
-        consumeNodes(value.length);
+        if (visitedRefs.size > 0) {
+          chargeRefExpansion(value.length);
+        }
         result[key] = value.map((item) =>
           typeof item === "object" && item !== null
-            ? resolveRefs(item, visitedRefs, depth + 1)
+            ? resolveRefs(item as JsonSchemaObject, visitedRefs, depth + 1)
             : item
         );
       } else if (typeof value === "object" && value !== null) {
@@ -200,7 +201,7 @@ function dereferenceJsonSchema(schema: JsonSchemaObject): JsonSchemaObject {
 function deepMergeSchemas(
   target: JsonSchemaObject,
   source: JsonSchemaObject,
-  depth: number
+  depth = 0
 ): JsonSchemaObject {
   checkSchemaDepth(depth);
   const result: JsonSchemaObject = { ...target };
@@ -304,8 +305,7 @@ function deepMergeSchemas(
  * @returns Properties extracted from both then and else branches
  */
 function extractPropertiesFromConditional(
-  schema: JsonSchemaObject,
-  depth: number
+  schema: JsonSchemaObject
 ): JsonSchemaObject {
   let result: JsonSchemaObject = {};
 
@@ -313,11 +313,7 @@ function extractPropertiesFromConditional(
   if (schema.then && typeof schema.then === "object") {
     const thenSchema = schema.then as JsonSchemaObject;
     if (thenSchema.properties) {
-      result = deepMergeSchemas(
-        result,
-        { properties: thenSchema.properties },
-        depth
-      );
+      result = deepMergeSchemas(result, { properties: thenSchema.properties });
     }
     if (thenSchema.required) {
       result.required = [
@@ -330,11 +326,7 @@ function extractPropertiesFromConditional(
   if (schema.else && typeof schema.else === "object") {
     const elseSchema = schema.else as JsonSchemaObject;
     if (elseSchema.properties) {
-      result = deepMergeSchemas(
-        result,
-        { properties: elseSchema.properties },
-        depth
-      );
+      result = deepMergeSchemas(result, { properties: elseSchema.properties });
     }
     if (elseSchema.required) {
       result.required = [
@@ -388,15 +380,12 @@ function simplifyJsonSchemaForLLM(
 
   // Handle if/then/else at the current level by extracting properties
   if (schemaIf || schemaThen || schemaElse) {
-    const conditionalProps = extractPropertiesFromConditional(
-      {
-        if: schemaIf,
-        then: schemaThen,
-        else: schemaElse,
-      } as JsonSchemaObject,
-      depth
-    );
-    result = deepMergeSchemas(result, conditionalProps, depth);
+    const conditionalProps = extractPropertiesFromConditional({
+      if: schemaIf,
+      then: schemaThen,
+      else: schemaElse,
+    } as JsonSchemaObject);
+    result = deepMergeSchemas(result, conditionalProps);
     debugLog(`INFO: Extracted properties from if/then/else conditional`);
   }
 
@@ -405,15 +394,12 @@ function simplifyJsonSchemaForLLM(
     for (const subSchema of allOf) {
       // First extract properties from any if/then/else in this subschema
       if (subSchema.if || subSchema.then || subSchema.else) {
-        const conditionalProps = extractPropertiesFromConditional(
-          subSchema,
-          depth + 1
-        );
-        result = deepMergeSchemas(result, conditionalProps, depth);
+        const conditionalProps = extractPropertiesFromConditional(subSchema);
+        result = deepMergeSchemas(result, conditionalProps);
       }
       // Then recursively simplify the subschema and merge
       const simplified = simplifyJsonSchemaForLLM(subSchema, depth + 1);
-      result = deepMergeSchemas(result, simplified, depth);
+      result = deepMergeSchemas(result, simplified);
     }
     debugLog(
       `INFO: Flattened allOf with ${allOf.length} schemas into base schema`
@@ -499,7 +485,7 @@ function simplifyJsonSchemaForLLM(
     for (const [propName, propSchema] of Object.entries(result.properties)) {
       if (typeof propSchema === "object" && propSchema !== null) {
         simplifiedProperties[propName] = simplifyJsonSchemaForLLM(
-          propSchema,
+          propSchema as JsonSchemaObject,
           depth + 1
         );
       } else {
@@ -514,11 +500,14 @@ function simplifyJsonSchemaForLLM(
     if (Array.isArray(result.items)) {
       result.items = result.items.map((item) =>
         typeof item === "object" && item !== null
-          ? simplifyJsonSchemaForLLM(item, depth + 1)
+          ? simplifyJsonSchemaForLLM(item as JsonSchemaObject, depth + 1)
           : item
       );
     } else if (typeof result.items === "object") {
-      result.items = simplifyJsonSchemaForLLM(result.items, depth + 1);
+      result.items = simplifyJsonSchemaForLLM(
+        result.items as JsonSchemaObject,
+        depth + 1
+      );
     }
   }
 
@@ -528,7 +517,7 @@ function simplifyJsonSchemaForLLM(
     result.additionalProperties !== null
   ) {
     result.additionalProperties = simplifyJsonSchemaForLLM(
-      result.additionalProperties,
+      result.additionalProperties as JsonSchemaObject,
       depth + 1
     );
   }
