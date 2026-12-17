@@ -186,7 +186,18 @@ function dereferenceJsonSchema(schema: JsonSchemaObject): JsonSchemaObject {
     return result;
   }
 
-  return resolveRefs(schema);
+  const resolved = resolveRefs(schema);
+  // $ref siblings and non-local refs are copied without being walked, so check
+  // the result too; later passes recurse once per level of it.
+  const stack: [unknown, number][] = [[resolved, 0]];
+  while (stack.length > 0) {
+    const [node, depth] = stack.pop()!;
+    checkSchemaDepth(depth);
+    if (typeof node === "object" && node !== null) {
+      for (const child of Object.values(node)) stack.push([child, depth + 1]);
+    }
+  }
+  return resolved;
 }
 
 /**
@@ -200,10 +211,8 @@ function dereferenceJsonSchema(schema: JsonSchemaObject): JsonSchemaObject {
  */
 function deepMergeSchemas(
   target: JsonSchemaObject,
-  source: JsonSchemaObject,
-  depth = 0
+  source: JsonSchemaObject
 ): JsonSchemaObject {
-  checkSchemaDepth(depth);
   const result: JsonSchemaObject = { ...target };
 
   for (const [key, sourceValue] of Object.entries(source)) {
@@ -263,8 +272,7 @@ function deepMergeSchemas(
         ) {
           mergedProps[propKey] = deepMergeSchemas(
             mergedProps[propKey],
-            propValue,
-            depth + 1
+            propValue
           );
         } else {
           mergedProps[propKey] = propValue;
@@ -285,8 +293,7 @@ function deepMergeSchemas(
       // Recursively merge objects
       result[key] = deepMergeSchemas(
         targetValue as JsonSchemaObject,
-        sourceValue as JsonSchemaObject,
-        depth + 1
+        sourceValue as JsonSchemaObject
       );
     } else {
       // Overwrite primitives or when types don't match
@@ -353,11 +360,7 @@ function extractPropertiesFromConditional(
  * @param schema - The JSON Schema to simplify
  * @returns A new simplified schema compatible with LLM tool calling APIs
  */
-function simplifyJsonSchemaForLLM(
-  schema: JsonSchemaObject,
-  depth = 0
-): JsonSchemaObject {
-  checkSchemaDepth(depth);
+function simplifyJsonSchemaForLLM(schema: JsonSchemaObject): JsonSchemaObject {
   if (typeof schema !== "object" || schema === null) {
     return schema;
   }
@@ -398,7 +401,7 @@ function simplifyJsonSchemaForLLM(
         result = deepMergeSchemas(result, conditionalProps);
       }
       // Then recursively simplify the subschema and merge
-      const simplified = simplifyJsonSchemaForLLM(subSchema, depth + 1);
+      const simplified = simplifyJsonSchemaForLLM(subSchema);
       result = deepMergeSchemas(result, simplified);
     }
     debugLog(
@@ -434,7 +437,7 @@ function simplifyJsonSchemaForLLM(
         );
 
     for (const subSchema of schemasToMerge) {
-      const simplified = simplifyJsonSchemaForLLM(subSchema, depth + 1);
+      const simplified = simplifyJsonSchemaForLLM(subSchema);
       // Merge properties
       if (simplified.properties) {
         Object.assign(mergedProperties, simplified.properties);
@@ -485,8 +488,7 @@ function simplifyJsonSchemaForLLM(
     for (const [propName, propSchema] of Object.entries(result.properties)) {
       if (typeof propSchema === "object" && propSchema !== null) {
         simplifiedProperties[propName] = simplifyJsonSchemaForLLM(
-          propSchema as JsonSchemaObject,
-          depth + 1
+          propSchema as JsonSchemaObject
         );
       } else {
         simplifiedProperties[propName] = propSchema as JsonSchemaObject;
@@ -500,14 +502,11 @@ function simplifyJsonSchemaForLLM(
     if (Array.isArray(result.items)) {
       result.items = result.items.map((item) =>
         typeof item === "object" && item !== null
-          ? simplifyJsonSchemaForLLM(item as JsonSchemaObject, depth + 1)
+          ? simplifyJsonSchemaForLLM(item as JsonSchemaObject)
           : item
       );
     } else if (typeof result.items === "object") {
-      result.items = simplifyJsonSchemaForLLM(
-        result.items as JsonSchemaObject,
-        depth + 1
-      );
+      result.items = simplifyJsonSchemaForLLM(result.items as JsonSchemaObject);
     }
   }
 
@@ -517,8 +516,7 @@ function simplifyJsonSchemaForLLM(
     result.additionalProperties !== null
   ) {
     result.additionalProperties = simplifyJsonSchemaForLLM(
-      result.additionalProperties as JsonSchemaObject,
-      depth + 1
+      result.additionalProperties as JsonSchemaObject
     );
   }
 
