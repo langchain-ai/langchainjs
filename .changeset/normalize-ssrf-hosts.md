@@ -2,4 +2,4 @@
 "@langchain/core": patch
 ---
 
-URL safety checks normalize hostnames and IPv6 literals, block additional special-use IP ranges by default, and continue to allow HTTP for `localhost` and `localhost.localdomain` with `allowPrivate: true` alone.
+URL safety checks now normalize hostnames and IPv6 literals, block IPv6 transition ranges by default, and allow only HTTP or HTTPS for localhost with `allowPrivate: true`.
