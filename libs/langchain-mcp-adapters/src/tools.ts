@@ -107,7 +107,7 @@ function dereferenceJsonSchema(schema: JsonSchemaObject): JsonSchemaObject {
       return obj;
     }
     if (visitedRefs.size > 0) {
-      chargeRefExpansion(1);
+      chargeRefExpansion(Object.keys(obj).length || 1);
     }
 
     // Handle $ref
