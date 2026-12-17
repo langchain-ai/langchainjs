@@ -1,5 +1,21 @@
 # @langchain/openai
 
+## 1.9.0
+
+### Minor Changes
+
+- [#12545](https://github.com/langchain-ai/langchainjs/pull/12545) [`99f5f78`](https://github.com/langchain-ai/langchainjs/commit/99f5f78d8c59356c999351d0b6240bb393f68797) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - An explicit `useResponsesApi` on `ChatOpenAI` now wins over model-name routing, matching Python's `use_responses_api`. Leaving it unset keeps the current routing.
+
+  Behavior change: `useResponsesApi: false` now keeps every model on Chat Completions, including models that previously routed to the Responses API by name (`gpt-5.6*`, Codex models, `gpt-5.x-pro`). This lets OpenAI-compatible servers that only serve `/chat/completions` use those model names. If you pass `false` with a Responses-only model on OpenAI's API, remove it or leave it unset. Built-in or custom tools and Responses-only kwargs still use the Responses API.
+
+### Patch Changes
+
+- [#12528](https://github.com/langchain-ai/langchainjs/pull/12528) [`ffaf841`](https://github.com/langchain-ai/langchainjs/commit/ffaf841518a6591600f56d3777cbf8e0cf80f108) Thanks [@philidem](https://github.com/philidem)! - `ChatOpenAIResponses` and `ChatOpenAICompletions` now combine streamed chunks in linear time when `invoke()` runs on a model built with `streaming: true`. Responses with many parallel tool calls no longer block the event loop. Completions keeps one aggregator per completion index when `n > 1`. The returned message is unchanged.
+
+- [#12543](https://github.com/langchain-ai/langchainjs/pull/12543) [`b160027`](https://github.com/langchain-ai/langchainjs/commit/b160027263a58297a735bb37f74d8a8a18784500) Thanks [@ccurme](https://github.com/ccurme)! - feat(openai): support persistent reasoning output items
+
+  `ChatOpenAI` now keeps the `reasoning_deadline`, `current_time_reminder`, `clock_call`, and `clock_call_output` items that persistent reasoning returns. It keeps them when streaming and sends them back on the next request, including with `zdrEnabled`. Setting `reasoning.experimental` now routes requests to the Responses API, and `tools.clock()` returns the hosted clock tool that persistent reasoning needs.
+
 ## 1.8.8
 
 ### Patch Changes

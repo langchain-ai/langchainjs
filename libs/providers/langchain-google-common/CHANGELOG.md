@@ -1,5 +1,9 @@
 # @langchain/google-common
 
+## 2.3.11
+
+No changes in this release.
+
 ## 2.3.10
 
 No changes in this release.

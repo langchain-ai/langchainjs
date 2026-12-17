@@ -1093,6 +1093,116 @@ describe("ChatOpenAI", () => {
     });
   });
 
+  describe("explicit useResponsesApi vs model routing", () => {
+    async function routedEndpoint(
+      fields: ConstructorParameters<typeof ChatOpenAI>[0],
+      options?: ChatOpenAI["ParsedCallOptions"]
+    ) {
+      const mockFetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            error: { message: "mock", type: "invalid_request_error" },
+          }),
+          { status: 400, headers: { "content-type": "application/json" } }
+        )
+      );
+      const model = new ChatOpenAI({
+        apiKey: "test-key",
+        maxRetries: 0,
+        ...fields,
+        configuration: { fetch: mockFetch },
+      });
+      await model.invoke("Hello!", options).catch(() => {});
+      expect(mockFetch).toHaveBeenCalled();
+      const url = String(mockFetch.mock.calls[0][0]);
+      return url.includes("/responses") ? "responses" : "chat/completions";
+    }
+
+    it("routes gpt-5.6 to Responses when useResponsesApi is unset", async () => {
+      expect(await routedEndpoint({ model: "gpt-5.6" })).toBe("responses");
+    });
+
+    it("keeps gpt-5.6 on Chat Completions with useResponsesApi: false", async () => {
+      expect(
+        await routedEndpoint({ model: "gpt-5.6", useResponsesApi: false })
+      ).toBe("chat/completions");
+      expect(
+        await routedEndpoint({ model: "gpt-5.3-codex", useResponsesApi: false })
+      ).toBe("chat/completions");
+    });
+
+    it("honors useResponsesApi: false with the (model, fields) constructor", async () => {
+      const mockFetch = vi
+        .fn<typeof globalThis.fetch>()
+        .mockResolvedValue(new Response("{}", { status: 400 }));
+      const model = new ChatOpenAI("gpt-5.6", {
+        apiKey: "test-key",
+        maxRetries: 0,
+        useResponsesApi: false,
+        configuration: { fetch: mockFetch },
+      });
+      await model.invoke("Hello!").catch(() => {});
+      expect(String(mockFetch.mock.calls[0][0])).toContain("/chat/completions");
+    });
+
+    it("routes to Responses with useResponsesApi: true", async () => {
+      expect(
+        await routedEndpoint({ model: "gpt-4o", useResponsesApi: true })
+      ).toBe("responses");
+    });
+
+    it("leaves models that don't prefer Responses on Chat Completions", async () => {
+      expect(await routedEndpoint({ model: "gpt-4o" })).toBe(
+        "chat/completions"
+      );
+    });
+
+    it("still uses Responses for Responses-only features", async () => {
+      expect(
+        await routedEndpoint(
+          { model: "gpt-5.6", useResponsesApi: false },
+          { tools: [{ type: "web_search_preview" }] }
+        )
+      ).toBe("responses");
+      expect(
+        await routedEndpoint(
+          { model: "gpt-5.6", useResponsesApi: false },
+          { previous_response_id: "resp_123" }
+        )
+      ).toBe("responses");
+    });
+
+    it("reports the Chat Completions profile with useResponsesApi: false", () => {
+      const unset = new ChatOpenAI({ model: "gpt-5.6", apiKey: "test" });
+      const explicit = new ChatOpenAI({
+        model: "gpt-5.6",
+        apiKey: "test",
+        useResponsesApi: false,
+      });
+      const completions = new ChatOpenAICompletions({
+        model: "gpt-5.6",
+        apiKey: "test",
+      });
+      expect(explicit.profile).toEqual(completions.profile);
+      expect(unset.profile).not.toEqual(explicit.profile);
+    });
+
+    it("keeps an explicit false through withConfig", async () => {
+      const mockFetch = vi
+        .fn<typeof globalThis.fetch>()
+        .mockResolvedValue(new Response("{}", { status: 400 }));
+      const model = new ChatOpenAI({
+        model: "gpt-5.6",
+        apiKey: "test-key",
+        maxRetries: 0,
+        useResponsesApi: false,
+        configuration: { fetch: mockFetch },
+      }).withConfig({ tags: ["x"] });
+      await model.invoke("Hello!").catch(() => {});
+      expect(String(mockFetch.mock.calls[0][0])).toContain("/chat/completions");
+    });
+  });
+
   describe("Responses API usage metadata conversion", () => {
     it("should convert OpenAI Responses usage to LangChain format with cached tokens", () => {
       const usage = {

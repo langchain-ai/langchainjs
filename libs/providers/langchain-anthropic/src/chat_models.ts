@@ -10,6 +10,7 @@ import { resolveLangSmithGatewayConfig } from "@langchain/core/utils/gateway";
 import {
   BaseChatModel,
   BaseChatModelCallOptions,
+  ChatGenerationChunkAggregator,
   LangSmithParams,
   type BaseChatModelParams,
 } from "@langchain/core/language_models/chat_models";
@@ -1644,15 +1645,12 @@ export class ChatAnthropicMessages<
 
     const params = this.invocationParams(options);
     if (params.stream) {
-      let finalChunk: ChatGenerationChunk | undefined;
+      const aggregator = new ChatGenerationChunkAggregator();
       const stream = this._streamResponseChunks(messages, options, runManager);
       for await (const chunk of stream) {
-        if (finalChunk === undefined) {
-          finalChunk = chunk;
-        } else {
-          finalChunk = finalChunk.concat(chunk);
-        }
+        aggregator.add(chunk);
       }
+      const finalChunk = aggregator.result();
       // This path aggregates the stream itself, so run the checks that the
       // base class runs on its own streaming paths. `_streamResponseChunks`
       // returns quietly on abort, so report that as an abort first.

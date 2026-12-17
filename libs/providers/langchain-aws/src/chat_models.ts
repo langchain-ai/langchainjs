@@ -12,6 +12,7 @@ import { getFinishReasonMetadata } from "./utils/finish_reason.js";
 import {
   type BaseChatModelParams,
   BaseChatModel,
+  ChatGenerationChunkAggregator,
   LangSmithParams,
   BaseChatModelCallOptions,
 } from "@langchain/core/language_models/chat_models";
@@ -1054,14 +1055,11 @@ export class ChatBedrockConverse
     options.signal?.throwIfAborted();
     if (this.streaming) {
       const stream = this._streamResponseChunks(messages, options, runManager);
-      let finalResult: ChatGenerationChunk | undefined;
+      const aggregator = new ChatGenerationChunkAggregator();
       for await (const chunk of stream) {
-        if (finalResult === undefined) {
-          finalResult = chunk;
-        } else {
-          finalResult = finalResult.concat(chunk);
-        }
+        aggregator.add(chunk);
       }
+      const finalResult = aggregator.result();
       if (finalResult === undefined) {
         throw new Error(
           "Could not parse final output from Bedrock streaming call."

@@ -1,5 +1,12 @@
 # @langchain/openrouter
 
+## 0.4.30
+
+### Patch Changes
+
+- Updated dependencies [[`99f5f78`](https://github.com/langchain-ai/langchainjs/commit/99f5f78d8c59356c999351d0b6240bb393f68797), [`ffaf841`](https://github.com/langchain-ai/langchainjs/commit/ffaf841518a6591600f56d3777cbf8e0cf80f108), [`b160027`](https://github.com/langchain-ai/langchainjs/commit/b160027263a58297a735bb37f74d8a8a18784500)]:
+  - @langchain/openai@1.9.0
+
 ## 0.4.29
 
 ### Patch Changes

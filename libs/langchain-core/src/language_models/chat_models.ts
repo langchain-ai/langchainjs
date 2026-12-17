@@ -81,6 +81,8 @@ import {
 } from "../tracers/event_stream.js";
 import { IterableReadableStream } from "../utils/stream.js";
 
+export { ChatGenerationChunkAggregator } from "./stream_aggregation.js";
+
 // oxlint-disable-next-line @typescript-eslint/no-explicit-any
 export type ToolChoice = string | Record<string, any> | "auto" | "any";
 
