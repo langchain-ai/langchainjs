@@ -8,10 +8,15 @@ import { BaseStore } from "@langchain/core/stores";
 import { createDocumentStoreFromByteStore } from "../storage/encoder_backed.js";
 
 /**
- * The key-value methods of a `BaseStore` that the retriever calls on its
- * document store, so any object with these methods can be the `docstore`.
+ * The document-store surface exposed on `docstore`. Callers remove or list
+ * parent documents through it (`retriever.docstore.mdelete(ids)`), so it keeps
+ * `BaseStore`'s full key-value interface rather than only the two methods the
+ * retriever itself calls.
  */
-type DocumentStore = Pick<BaseStore<string, Document>, "mget" | "mset">;
+type DocumentStore = Pick<
+  BaseStore<string, Document>,
+  "mget" | "mset" | "mdelete" | "yieldKeys"
+>;
 
 /**
  * Arguments for the MultiVectorRetriever class.
