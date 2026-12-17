@@ -885,6 +885,7 @@ async function _lastMaxTokens(
     ? messagesCopy.slice(0, 1).concat(messagesCopy.slice(1).reverse())
     : messagesCopy.reverse();
 
+  const preservedSystem = swappedSystem ? reversed_[0] : undefined;
   reversed_ = await _firstMaxTokens(reversed_, {
     ...rest,
     partialStrategy: allowPartial ? "last" : undefined,
@@ -892,6 +893,19 @@ async function _lastMaxTokens(
   });
 
   if (swappedSystem) {
+    // startOn is applied as endOn on the reversed list, and that filter can
+    // drop the preserved system message when nothing after it matches.
+    // The system message is exempt from startOn, so keep it when it still
+    // fits in the token budget.
+    if (reversed_.length === 0) {
+      if (
+        preservedSystem &&
+        (await rest.tokenCounter([preservedSystem])) <= rest.maxTokens
+      ) {
+        return [preservedSystem];
+      }
+      return [];
+    }
     return [reversed_[0], ...reversed_.slice(1).reverse()];
   } else {
     return reversed_.reverse();
