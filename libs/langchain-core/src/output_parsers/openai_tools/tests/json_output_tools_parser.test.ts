@@ -125,6 +125,119 @@ test("JSONOutputKeyToolsParser invoke with a top-level tool call", async () => {
   expect(result).toEqual({ testKey: 9 });
 });
 
+test("JSONOutputKeyToolsParser with returnId returns the full tool call", async () => {
+  const outputParser = new JsonOutputKeyToolsParser({
+    keyName: "calc",
+    returnId: true,
+    returnSingle: true,
+  });
+  const result = await outputParser.invoke(
+    new AIMessage({
+      content: "",
+      tool_calls: [
+        {
+          id: "call_1",
+          name: "calc",
+          args: { a: 1 },
+          type: "tool_call",
+        },
+      ],
+    })
+  );
+  expect(result).toEqual({ type: "calc", args: { a: 1 }, id: "call_1" });
+});
+
+test("JSONOutputKeyToolsParser with returnId returns every matching tool call", async () => {
+  const outputParser = new JsonOutputKeyToolsParser({
+    keyName: "calc",
+    returnId: true,
+  });
+  const result = await outputParser.invoke(
+    new AIMessage({
+      content: "",
+      tool_calls: [
+        {
+          id: "call_1",
+          name: "calc",
+          args: { a: 1 },
+          type: "tool_call",
+        },
+        {
+          id: "call_2",
+          name: "calc",
+          args: { a: 2 },
+          type: "tool_call",
+        },
+        {
+          id: "call_3",
+          name: "other",
+          args: { a: 3 },
+          type: "tool_call",
+        },
+      ],
+    })
+  );
+  expect(result).toEqual([
+    { type: "calc", args: { a: 1 }, id: "call_1" },
+    { type: "calc", args: { a: 2 }, id: "call_2" },
+  ]);
+});
+
+test("JSONOutputKeyToolsParser with returnId validates args against the schema", async () => {
+  const outputParser = new JsonOutputKeyToolsParser({
+    keyName: "testing",
+    returnId: true,
+    returnSingle: true,
+    zodSchema: z.object({
+      testKey: z.string(),
+    }),
+  });
+  const result = await outputParser.invoke(
+    new AIMessage({
+      content: "",
+      tool_calls: [
+        {
+          id: "test",
+          name: "testing",
+          args: { testKey: "testval" },
+          type: "tool_call",
+        },
+      ],
+    })
+  );
+  expect(result).toEqual({
+    type: "testing",
+    args: { testKey: "testval" },
+    id: "test",
+  });
+});
+
+test("JSONOutputKeyToolsParser with returnId throws when args fail the schema", async () => {
+  const outputParser = new JsonOutputKeyToolsParser({
+    keyName: "testing",
+    returnId: true,
+    returnSingle: true,
+    zodSchema: z.object({
+      testKey: z.string(),
+    }),
+  });
+  await expect(
+    outputParser.invoke(
+      new AIMessage({
+        content: "",
+        tool_calls: [
+          {
+            id: "test",
+            name: "testing",
+            args: { testKey: 9 },
+            type: "tool_call",
+          },
+        ],
+      })
+    )
+  ).rejects.toBeInstanceOf(OutputParserException);
+});
+
 test("JSONOutputKeyToolsParser with a top-level tool call and passed schema throws", async () => {
   const outputParser = new JsonOutputKeyToolsParser({
     keyName: "testing",
