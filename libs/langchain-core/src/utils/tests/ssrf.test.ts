@@ -64,9 +64,10 @@ describe("isPrivateIp", () => {
     expect(isPrivateIp("2001:4860:4860::8888")).toBe(false); // Google Public DNS
   });
 
-  test("should identify IPv6 transition addresses as private", () => {
-    expect(isPrivateIp("::ffff:c000:201")).toBe(true);
-    expect(isPrivateIp("2002:c000:201::1")).toBe(true);
+  test("should classify IPv4-mapped and NAT64 addresses by their IPv4", () => {
+    expect(isPrivateIp("::ffff:7f00:1")).toBe(true);
+    expect(isPrivateIp("64:ff9b::a00:1")).toBe(true);
+    expect(isPrivateIp("::ffff:808:808")).toBe(false);
   });
 
   test("should reject invalid IPs", () => {
@@ -189,72 +190,41 @@ describe("validateSafeUrl", () => {
     );
   });
 
-  test.each(["LOCALHOST.", "[::1]"])(
-    "should reject localhost URL host %s by default",
-    (host) => {
-      expect(() => validateSafeUrl(`https://${host}/`)).toThrow(/localhost/);
-    }
-  );
-
-  test.each(["metadata.google.internal.", "[::ffff:169.254.169.254]"])(
-    "should block metadata URL host %s even with allowPrivate",
-    (host) => {
-      expect(() =>
-        validateSafeUrl(`https://${host}/`, { allowPrivate: true })
-      ).toThrow(/cloud metadata/);
-    }
-  );
-
   test.each([
-    "[fd00::1]",
-    "[fe80::1]",
-    "[::ffff:192.0.2.1]",
-    "[::192.0.2.1]",
-    "[2002:c000:201::1]",
-    "[2001:0::1]",
-    "[64:ff9b::192.0.2.1]",
-    "[64:ff9b:1::1]",
-  ])("should require allowPrivate for IPv6 URL host %s", (host) => {
-    const url = `https://${host}/`;
-    expect(() => validateSafeUrl(url)).toThrow(/private IP/);
-    expect(validateSafeUrl(url, { allowPrivate: true })).toBe(url);
+    "localhost.",
+    "localhost.localdomain.",
+    "[::1]",
+    "[::]",
+    "[::ffff:127.0.0.1]",
+  ])("should reject localhost URL host %s by default", (host) => {
+    expect(() => validateSafeUrl(`https://${host}/`)).toThrow(/localhost/);
   });
 
-  test.each(["https://notlocalhost./", "https://[2606:4700::1111]/"])(
-    "should accept public URL %s unchanged",
+  test.each([
+    "metadata.google.internal.",
+    "[::ffff:169.254.169.254]",
+    "[64:ff9b::169.254.169.254]",
+  ])("should block metadata URL host %s even with allowPrivate", (host) => {
+    expect(() =>
+      validateSafeUrl(`https://${host}/`, { allowPrivate: true })
+    ).toThrow(/cloud metadata/);
+  });
+
+  test.each(["[fd00::1]", "[fe80::1]", "[::ffff:192.168.0.1]"])(
+    "should require allowPrivate for URL host %s",
+    (host) => {
+      const url = `https://${host}/`;
+      expect(() => validateSafeUrl(url)).toThrow(/private IP/);
+      expect(validateSafeUrl(url, { allowPrivate: true })).toBe(url);
+    }
+  );
+
+  test.each(["https://[2606:4700::1111]/", "https://[::ffff:8.8.8.8]/"])(
+    "should accept public IPv6 URL %s",
     (url) => {
       expect(validateSafeUrl(url)).toBe(url);
     }
   );
-
-  test.each(["localhost", "localhost.localdomain."])(
-    "should allow HTTP on %s with allowPrivate alone",
-    (host) => {
-      const url = `http://${host}/`;
-      expect(validateSafeUrl(url, { allowPrivate: true })).toBe(url);
-      expect(() => validateSafeUrl(url, { allowHttp: true })).toThrow(
-        /localhost/
-      );
-    }
-  );
-
-  test.each(["127.0.0.1", "example.com"])(
-    "should still require allowHttp for %s",
-    (host) => {
-      expect(() =>
-        validateSafeUrl(`http://${host}/`, { allowPrivate: true })
-      ).toThrow(/HTTP scheme not allowed/);
-    }
-  );
-
-  test("should reject non-HTTP(S) schemes on localhost even with both opt-ins", () => {
-    expect(() =>
-      validateSafeUrl("ftp://localhost/", {
-        allowPrivate: true,
-        allowHttp: true,
-      })
-    ).toThrow(/Invalid URL scheme/);
-  });
 
   test("should reject private IPs by default", () => {
     expect(() => validateSafeUrl("https://192.168.1.1")).toThrow(

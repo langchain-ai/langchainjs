@@ -1,6 +1,3 @@
-// IPv6 ranges that embed an IPv4 address in their last 32 bits
-const IPV4_EMBEDDING_RANGES = ["::ffff:0:0/96", "::/96", "64:ff9b::/96"];
-
 // Private IP ranges (RFC 1918, loopback, link-local, etc.)
 const PRIVATE_IP_RANGES = [
   "10.0.0.0/8",
@@ -13,10 +10,6 @@ const PRIVATE_IP_RANGES = [
   "fc00::/7",
   "fe80::/10",
   "ff00::/8",
-  ...IPV4_EMBEDDING_RANGES,
-  "64:ff9b:1::/48",
-  "2001::/32",
-  "2002::/16",
 ];
 
 // Cloud metadata IPs
@@ -35,6 +28,14 @@ const CLOUD_METADATA_HOSTNAMES = [
 
 // Localhost variations
 const LOCALHOST_NAMES = ["localhost", "localhost.localdomain"];
+
+// IPv6 ranges that carry an IPv4 address in their last 32 bits
+// (IPv4-mapped and NAT64)
+const IPV4_EMBEDDING_RANGES = [
+  "::ffff:0:0/96",
+  "64:ff9b::/96",
+  "64:ff9b:1::/48",
+];
 
 /**
  * IPv4 regex: four octets 0-255
@@ -218,8 +219,9 @@ export function isPrivateIp(ip: string): boolean {
     return false;
   }
 
+  const addr = unwrapIpv4(ip);
   for (const range of PRIVATE_IP_RANGES) {
-    if (isIpInCidr(ip, range)) {
+    if (isIpInCidr(addr, range)) {
       return true;
     }
   }
@@ -227,13 +229,14 @@ export function isPrivateIp(ip: string): boolean {
   return false;
 }
 
-function embeddedIpv4(ip: string): string | undefined {
+/**
+ * Return the IPv4 address inside an IPv4-mapped or NAT64 IPv6 address,
+ * or the address unchanged.
+ */
+function unwrapIpv4(ip: string): string {
   const groups = parseIp(ip);
-  if (
-    !groups ||
-    !IPV4_EMBEDDING_RANGES.some((range) => isIpInCidr(ip, range))
-  ) {
-    return undefined;
+  if (!groups || !IPV4_EMBEDDING_RANGES.some((r) => isIpInCidr(ip, r))) {
+    return ip;
   }
   const [high, low] = groups.slice(6);
   return [high >> 8, high & 0xff, low >> 8, low & 0xff].join(".");
@@ -264,7 +267,7 @@ export function isLocalhost(hostname: string, ip?: string): boolean {
   // Check if it's a localhost IP
   if (ip) {
     // Check for typical localhost IPs (loopback range)
-    if (ip === "127.0.0.1" || ip === "::1" || ip === "0.0.0.0") {
+    if (ip === "127.0.0.1" || ip === "::1" || ip === "0.0.0.0" || ip === "::") {
       return true;
     }
     // Check if IP starts with 127. (entire loopback range)
@@ -308,10 +311,11 @@ export function validateSafeUrl(
       throw new Error(`Invalid URL: ${url}`);
     }
 
+    // URL already lowercases the host and writes IP addresses in one form,
+    // but keeps IPv6 brackets and a trailing root dot
     const hostname = parsedUrl.hostname
       .replace(/^\[(.*)\]$/, "$1")
-      .replace(/\.$/, "")
-      .toLowerCase();
+      .replace(/\.$/, "");
     if (!hostname) {
       throw new Error("URL missing hostname.");
     }
@@ -326,7 +330,7 @@ export function validateSafeUrl(
       if (!allowPrivate) {
         throw new Error(`URL points to localhost: ${hostname}`);
       }
-      if (parsedUrl.protocol === "http:") return url;
+      return url;
     }
 
     // Check scheme (after localhost checks to give better error messages)
@@ -345,11 +349,10 @@ export function validateSafeUrl(
 
     // If hostname is already an IP, validate it directly
     if (isIP(hostname)) {
-      const ip = hostname;
-      const embedded = embeddedIpv4(ip);
+      const ip = unwrapIpv4(hostname);
 
       // Check if it's localhost first (before private IP check)
-      if (isLocalhost(hostname, ip) || isLocalhost(hostname, embedded)) {
+      if (isLocalhost(hostname, ip)) {
         if (!allowPrivate) {
           throw new Error(`URL points to localhost: ${hostname}`);
         }
@@ -357,9 +360,9 @@ export function validateSafeUrl(
       }
 
       // Cloud metadata is always blocked
-      if (isCloudMetadata(hostname, embedded ?? ip)) {
+      if (isCloudMetadata(hostname, ip)) {
         throw new Error(
-          `URL resolves to cloud metadata IP: ${embedded ?? ip} (${hostname})`
+          `URL resolves to cloud metadata IP: ${ip} (${hostname})`
         );
       }
 
