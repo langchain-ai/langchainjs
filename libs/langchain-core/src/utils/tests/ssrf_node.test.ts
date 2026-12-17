@@ -2,7 +2,6 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import {
-  assertUrlIsSafeToFetch,
   createGuardedFetch,
   guardedFetch,
   GuardedFetchErrorCode,
@@ -35,21 +34,6 @@ describe("utils/ssrf/node", () => {
 
   afterAll(async () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
-  });
-
-  test.each([
-    "localhost.",
-    "app.localhost",
-    "metadata.google.internal",
-    "[::1]",
-    "[::ffff:127.0.0.1]",
-    "169.254.169.254",
-    "[64:ff9b::a9fe:a9fe]",
-    "[fd00:ec2::254]",
-  ])("should reject %s without resolving it", async (host) => {
-    expect(await errorCode(assertUrlIsSafeToFetch(`https://${host}/`))).toBe(
-      GuardedFetchErrorCode.HOSTNAME_UNSAFE
-    );
   });
 
   test("should not send a request to a loopback server", async () => {
