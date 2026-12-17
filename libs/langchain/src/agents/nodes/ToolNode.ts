@@ -536,17 +536,13 @@ export class ToolNode<
         );
       }
 
-      const toolMessageIds: Set<string> = new Set(
-        messages
-          .filter((msg) => msg.getType() === "tool")
-          .map((msg) => (msg as ToolMessage).tool_call_id)
-      );
-
       let aiMessage: AIMessage | undefined;
+      let aiMessageIdx = -1;
       for (let i = messages.length - 1; i >= 0; i -= 1) {
         const message = messages[i];
         if (AIMessage.isInstance(message)) {
           aiMessage = message;
+          aiMessageIdx = i;
           break;
         }
       }
@@ -554,6 +550,15 @@ export class ToolNode<
       if (!AIMessage.isInstance(aiMessage)) {
         throw new Error("ToolNode only accepts AIMessages as input.");
       }
+
+      // Only consider ToolMessages after the last AIMessage so reused tool call
+      // IDs from earlier turns are not treated as already executed.
+      const toolMessageIds: Set<string> = new Set(
+        messages
+          .slice(aiMessageIdx + 1)
+          .filter((msg) => msg.getType() === "tool")
+          .map((msg) => (msg as ToolMessage).tool_call_id)
+      );
 
       outputs = await Promise.all(
         aiMessage.tool_calls

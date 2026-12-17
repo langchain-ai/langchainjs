@@ -951,11 +951,17 @@ export class ReactAgent<
         return new Send(AGENT_NODE_NAME, { ...state, jumpTo: undefined });
       }
 
-      // check if there are pending tool calls
-      const toolMessages = messages.filter(ToolMessage.isInstance);
-      const lastAiMessage = messages.filter(AIMessage.isInstance).at(-1);
+      // check if there are pending tool calls for the latest assistant turn
+      const lastAiIndex = messages.findLastIndex(AIMessage.isInstance);
+      const lastAiMessage =
+        lastAiIndex >= 0 ? (messages[lastAiIndex] as AIMessage) : undefined;
+      const currentTurnToolMessages =
+        lastAiIndex >= 0
+          ? messages.slice(lastAiIndex + 1).filter(ToolMessage.isInstance)
+          : [];
       const pendingToolCalls = lastAiMessage?.tool_calls?.filter(
-        (call) => !toolMessages.some((m) => m.tool_call_id === call.id)
+        (call) =>
+          !currentTurnToolMessages.some((m) => m.tool_call_id === call.id)
       );
       if (pendingToolCalls && pendingToolCalls.length > 0) {
         /**
