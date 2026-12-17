@@ -4,8 +4,19 @@ import {
 } from "@langchain/core/retrievers";
 import type { VectorStoreInterface } from "@langchain/core/vectorstores";
 import { Document } from "@langchain/core/documents";
-import { BaseStore, type BaseStoreInterface } from "@langchain/core/stores";
+import { BaseStore } from "@langchain/core/stores";
 import { createDocumentStoreFromByteStore } from "../storage/encoder_backed.js";
+
+/**
+ * The document-store surface exposed on `docstore`. Callers remove or list
+ * parent documents through it (`retriever.docstore.mdelete(ids)`), so it keeps
+ * `BaseStore`'s full key-value interface rather than only the two methods the
+ * retriever itself calls.
+ */
+type DocumentStore = Pick<
+  BaseStore<string, Document>,
+  "mget" | "mset" | "mdelete" | "yieldKeys"
+>;
 
 /**
  * Arguments for the MultiVectorRetriever class.
@@ -13,7 +24,7 @@ import { createDocumentStoreFromByteStore } from "../storage/encoder_backed.js";
 export interface MultiVectorRetrieverInput extends BaseRetrieverInput {
   vectorstore: VectorStoreInterface;
   /** @deprecated Prefer `byteStore`. */
-  docstore?: BaseStoreInterface<string, Document>;
+  docstore?: DocumentStore;
   byteStore?: BaseStore<string, Uint8Array>;
   idKey?: string;
   childK?: number;
@@ -47,7 +58,7 @@ export class MultiVectorRetriever extends BaseRetriever {
 
   public vectorstore: VectorStoreInterface;
 
-  public docstore: BaseStoreInterface<string, Document>;
+  public docstore: DocumentStore;
 
   protected idKey: string;
 
