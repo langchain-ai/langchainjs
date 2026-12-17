@@ -389,25 +389,25 @@ describe("$MergeOutputVersion<T, U>", () => {
     expectTypeOf<$MergeOutputVersion<"v1", never>>().toEqualTypeOf<"v1">();
   });
 
-  // TODO(hntrl): fix this test
-  // it("should prefer U when both are defined", async () => {
-  //   expectTypeOf<$MergeOutputVersion<"v0", "v0">>().toExtend<"v0">();
-  //   expectTypeOf<$MergeOutputVersion<"v0", "v1">>().toExtend<"v1">();
-  //   expectTypeOf<$MergeOutputVersion<"v1", "v0">>().toExtend<"v0">();
-  //   expectTypeOf<$MergeOutputVersion<"v1", "v1">>().toExtend<"v1">();
+  
+  it("should prefer U when both are defined", async () => {
+    expectTypeOf<$MergeOutputVersion<"v0", "v0">>().toExtend<"v0">();
+    expectTypeOf<$MergeOutputVersion<"v0", "v1">>().toExtend<"v1">();
+    expectTypeOf<$MergeOutputVersion<"v1", "v0">>().toExtend<"v0">();
+    expectTypeOf<$MergeOutputVersion<"v1", "v1">>().toExtend<"v1">();
 
-  //   // When U is a union, the result should equal U
-  //   expectTypeOf<
-  //     $MergeOutputVersion<"v0", MessageOutputVersion>
-  //   >().toEqualTypeOf<MessageOutputVersion>();
-  //   // When U is a literal, the result should equal that literal
-  //   expectTypeOf<
-  //     $MergeOutputVersion<MessageOutputVersion, "v1">
-  //   >().toEqualTypeOf<"v1">();
-  //   expectTypeOf<
-  //     $MergeOutputVersion<MessageOutputVersion, MessageOutputVersion>
-  //   >().toEqualTypeOf<MessageOutputVersion>();
-  // });
+    // When U is a union, the result should equal U
+    expectTypeOf<
+      $MergeOutputVersion<"v0", MessageOutputVersion>
+    >().toEqualTypeOf<MessageOutputVersion>();
+    // When U is a literal, the result should equal that literal
+    expectTypeOf<
+      $MergeOutputVersion<MessageOutputVersion, "v1">
+    >().toEqualTypeOf<"v1">();
+    expectTypeOf<
+      $MergeOutputVersion<MessageOutputVersion, MessageOutputVersion>
+    >().toEqualTypeOf<MessageOutputVersion>();
+  });
 });
 
 describe("$MergeContentDefinition<T, U>", () => {
