@@ -3,12 +3,12 @@ import { fakeModel } from "@langchain/core/testing";
 import { tool } from "@langchain/core/tools";
 import { Command } from "@langchain/langgraph";
 import { MemorySaver } from "@langchain/langgraph-checkpoint";
-import { humanInTheLoopMiddleware } from "../hitl.js";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod/v3";
 import { createAgent, createMiddleware } from "../../index.js";
 import { FakeToolCallingModel } from "../../tests/utils.js";
-import { toolSearchMiddleware } from "../index.js";
+import { humanInTheLoopMiddleware } from "../hitl.js";
+import { piiMiddleware, toolSearchMiddleware } from "../index.js";
 
 const lookupOrder = tool(({ id }) => `Order ${id}`, {
   name: "lookup_order",
@@ -150,6 +150,40 @@ describe("toolSearchMiddleware", () => {
       config
     );
     expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it("replays the dispatcher after PII middleware rewrites the AI message", async () => {
+    const call = {
+      ...dispatch("d1", lookupOrder.name, { id: "123" }),
+      type: "tool_call" as const,
+    };
+    const model = fakeModel()
+      .respond(
+        new AIMessage({ content: "Contact ai@example.com", tool_calls: [call] })
+      )
+      .respond((messages) => {
+        expect(messages.find(AIMessage.isInstance)).toMatchObject({
+          content: "Contact [REDACTED_EMAIL]",
+          tool_calls: [call],
+        });
+        expect(messages.find(ToolMessage.isInstance)).toMatchObject({
+          name: "call_tool",
+          tool_call_id: "d1",
+          content: "Order 123",
+        });
+        return new AIMessage("Done");
+      });
+    const agent = createAgent({
+      model,
+      middleware: [
+        toolSearchMiddleware({ searchableTools: [lookupOrder] }),
+        piiMiddleware("email", { strategy: "redact", applyToOutput: true }),
+      ],
+    });
+
+    await agent.invoke({
+      messages: [{ role: "user", content: "Look up order 123" }],
+    });
   });
 
   it("rejects dispatch outside the catalog and applies the target tool's input validation", async () => {

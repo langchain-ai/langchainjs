@@ -14,7 +14,6 @@ export interface ToolSearchMiddlewareConfig {
 
 const searchName = "tool_search";
 const dispatchName = "call_tool";
-const dispatchedIdsKey = "langchain_tool_search_dispatch_ids";
 const dispatchSchema = z.object({
   name: z.string().min(1),
   arguments: z.record(z.unknown()).optional(),
@@ -77,8 +76,7 @@ function createSearchIndex(tools: readonly ClientTool[]) {
 
 function replaceCalls(
   message: AIMessage,
-  replacements: Map<string, ToolCall>,
-  responseMetadata = message.response_metadata
+  replacements: Map<string, ToolCall>
 ): AIMessage {
   const { content, additional_kwargs: kwargs } = message;
   return new AIMessage({
@@ -114,7 +112,7 @@ function replaceCalls(
           : raw;
       }),
     },
-    response_metadata: responseMetadata,
+    response_metadata: message.response_metadata,
     usage_metadata: message.usage_metadata,
     invalid_tool_calls: message.invalid_tool_calls,
     tool_calls: message.tool_calls?.map((call) =>
@@ -187,11 +185,9 @@ export function toolSearchMiddleware(config: ToolSearchMiddlewareConfig) {
           return new ToolMessage({ ...message, name: dispatchName });
         }
         if (!AIMessage.isInstance(message)) return message;
-        const ids = message.response_metadata[dispatchedIdsKey];
-        if (!Array.isArray(ids)) return message;
         const replacements = new Map<string, ToolCall>();
         for (const call of message.tool_calls ?? []) {
-          if (!call.id || !ids.includes(call.id)) continue;
+          if (!call.id || !catalog.has(call.name)) continue;
           replayIds.add(call.id);
           replacements.set(call.id, {
             ...call,
@@ -223,10 +219,7 @@ export function toolSearchMiddleware(config: ToolSearchMiddlewareConfig) {
         });
       }
       return replacements.size
-        ? replaceCalls(response, replacements, {
-            ...response.response_metadata,
-            [dispatchedIdsKey]: [...replacements.keys()],
-          })
+        ? replaceCalls(response, replacements)
         : response;
     },
   });
