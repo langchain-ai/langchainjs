@@ -193,7 +193,7 @@ export function ensureConfig<CallOptions extends RunnableConfig>(
       empty.metadata?.model === undefined
     ) {
       // Copy instead of writing into the metadata object, which may be the
-      // caller's own object or the parent run's metadata.
+      // caller's own object.
       empty.metadata = { ...empty.metadata, model: empty.configurable.model };
     }
   }
