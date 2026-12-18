@@ -41,7 +41,7 @@ import {
   FakeToolCallingModel,
   MemorySaverAssertImmutable,
 } from "../../tests/utils.js";
-import { createAgent } from "../../index.js";
+import { createAgent, createMiddleware } from "../../index.js";
 
 const searchSchema = z.object({
   query: z.string().describe("The query to search for."),
@@ -1428,5 +1428,62 @@ describe("ToolNode tool call id", () => {
     expect(await namedCalls(checkpointer, config)).toEqual(
       eachGraphNamesItsCall
     );
+  });
+
+  it("executes repeated tool call IDs across turns in v1 createAgent while skipping current-turn duplicates", async () => {
+    const executed: string[] = [];
+    const echoTool = tool(
+      ({ text }: { text: string }) => {
+        executed.push(text);
+        return `result:${text}`;
+      },
+      {
+        name: "echo",
+        description: "Echoes text",
+        schema: z.object({ text: z.string() }),
+      }
+    );
+
+    const noopAfterModel = createMiddleware({
+      name: "noopAfterModel",
+      afterModel: () => undefined,
+    });
+
+    const agent = createAgent({
+      model: new FakeToolCallingModel({
+        toolCalls: [
+          [{ id: "call_1", name: "echo", args: { text: "first" } }],
+          [{ id: "call_1", name: "echo", args: { text: "second" } }],
+          [],
+        ],
+      }),
+      tools: [echoTool],
+      middleware: [noopAfterModel],
+      version: "v1",
+    });
+
+    const result = await agent.invoke({
+      messages: [new HumanMessage("run twice")],
+    });
+
+    expect(executed).toEqual(["first", "second"]);
+    const toolMessages = result.messages.filter(ToolMessage.isInstance);
+    expect(toolMessages.map((m) => m.content)).toEqual([
+      "result:first",
+      "result:second",
+    ]);
+
+    // ToolNode still skips a tool call when a ToolMessage for it already exists
+    // after the latest AIMessage (e.g., supplied by middleware for the current turn).
+    const toolNode = new ToolNode([echoTool]);
+    const currentTurnAlreadyHandled = await toolNode.invoke([
+      new AIMessage({
+        content: "",
+        tool_calls: [{ id: "call_1", name: "echo", args: { text: "third" } }],
+      }),
+      new ToolMessage({ content: "from-middleware", tool_call_id: "call_1" }),
+    ]);
+    expect(currentTurnAlreadyHandled).toEqual([]);
+    expect(executed).toEqual(["first", "second"]);
   });
 });
