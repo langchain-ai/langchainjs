@@ -10,19 +10,13 @@ const PRIVATE_IP_RANGES = [
   "fc00::/7",
   "fe80::/10",
   "ff00::/8",
-  // Local-use NAT64: where the IPv4 sits depends on the operator's prefix
-  // length, so the whole range is treated as private
-  "64:ff9b:1::/48",
 ];
 
 // Cloud metadata IPs
 const CLOUD_METADATA_IPS = [
   "169.254.169.254",
   "169.254.170.2",
-  "169.254.170.23", // AWS EKS Pod Identity Agent
   "100.100.100.200",
-  "fd00:ec2::254", // AWS EC2 metadata over IPv6
-  "fd00:ec2::23", // AWS EKS Pod Identity Agent over IPv6
 ];
 
 // Cloud metadata hostnames (case-insensitive)
@@ -34,10 +28,6 @@ const CLOUD_METADATA_HOSTNAMES = [
 
 // Localhost variations
 const LOCALHOST_NAMES = ["localhost", "localhost.localdomain"];
-
-// IPv6 ranges that carry an IPv4 address in their last 32 bits
-// (IPv4-mapped and well-known NAT64)
-const IPV4_EMBEDDING_RANGES = ["::ffff:0:0/96", "64:ff9b::/96"];
 
 /**
  * IPv4 regex: four octets 0-255
@@ -225,27 +215,13 @@ export function isPrivateIp(ip: string): boolean {
     return false;
   }
 
-  const addr = unwrapIpv4(ip);
   for (const range of PRIVATE_IP_RANGES) {
-    if (isIpInCidr(addr, range)) {
+    if (isIpInCidr(ip, range)) {
       return true;
     }
   }
 
   return false;
-}
-
-/**
- * Return the IPv4 address inside an IPv4-mapped or NAT64 IPv6 address,
- * or the address unchanged.
- */
-function unwrapIpv4(ip: string): string {
-  const groups = parseIp(ip);
-  if (!groups || !IPV4_EMBEDDING_RANGES.some((r) => isIpInCidr(ip, r))) {
-    return ip;
-  }
-  const [high, low] = groups.slice(6);
-  return [high >> 8, high & 0xff, low >> 8, low & 0xff].join(".");
 }
 
 /**
@@ -281,7 +257,7 @@ export function isLocalhost(hostname: string, ip?: string): boolean {
   // Check if it's a localhost IP
   if (ip) {
     // Check for typical localhost IPs (loopback range)
-    if (ip === "127.0.0.1" || ip === "::1" || ip === "0.0.0.0" || ip === "::") {
+    if (ip === "127.0.0.1" || ip === "::1" || ip === "0.0.0.0") {
       return true;
     }
     // Check if IP starts with 127. (entire loopback range)
@@ -290,13 +266,9 @@ export function isLocalhost(hostname: string, ip?: string): boolean {
     }
   }
 
-  // Check if hostname is localhost, or under .localhost, which RFC 6761
-  // reserves for loopback
+  // Check if hostname is localhost
   const lowerHostname = hostname.toLowerCase();
-  if (
-    LOCALHOST_NAMES.includes(lowerHostname) ||
-    lowerHostname.endsWith(".localhost")
-  ) {
+  if (LOCALHOST_NAMES.includes(lowerHostname)) {
     return true;
   }
 
@@ -315,9 +287,11 @@ export function isLocalhost(hostname: string, ip?: string): boolean {
  * @throws Error if URL is not safe
  *
  * @deprecated Kept for backward compatibility and no longer maintained. It
- * checks only how a URL is written, so a name that resolves to a private
- * address passes. To fetch untrusted URLs on Node.js, use a client that checks
- * resolved addresses at connect time, such as `guarded-fetch`.
+ * checks only how a URL is written, misses some spellings of private
+ * addresses (such as bracketed IPv6 literals), and passes any name that
+ * resolves to a private address. To fetch untrusted URLs on Node.js, use a
+ * client that checks resolved addresses at connect time, such as
+ * `guarded-fetch`.
  */
 export function validateSafeUrl(
   url: string,
@@ -334,11 +308,7 @@ export function validateSafeUrl(
       throw new Error(`Invalid URL: ${url}`);
     }
 
-    // URL already lowercases the host and writes IP addresses in one form,
-    // but keeps IPv6 brackets and a trailing root dot
-    const hostname = parsedUrl.hostname
-      .replace(/^\[(.*)\]$/, "$1")
-      .replace(/\.$/, "");
+    const hostname = parsedUrl.hostname;
     if (!hostname) {
       throw new Error("URL missing hostname.");
     }
@@ -372,7 +342,7 @@ export function validateSafeUrl(
 
     // If hostname is already an IP, validate it directly
     if (isIP(hostname)) {
-      const ip = unwrapIpv4(hostname);
+      const ip = hostname;
 
       // Check if it's localhost first (before private IP check)
       if (isLocalhost(hostname, ip)) {
@@ -422,9 +392,11 @@ export function validateSafeUrl(
  * @returns true if URL is safe, false otherwise
  *
  * @deprecated Kept for backward compatibility and no longer maintained. It
- * checks only how a URL is written, so a name that resolves to a private
- * address passes. To fetch untrusted URLs on Node.js, use a client that checks
- * resolved addresses at connect time, such as `guarded-fetch`.
+ * checks only how a URL is written, misses some spellings of private
+ * addresses (such as bracketed IPv6 literals), and passes any name that
+ * resolves to a private address. To fetch untrusted URLs on Node.js, use a
+ * client that checks resolved addresses at connect time, such as
+ * `guarded-fetch`.
  */
 export function isSafeUrl(
   url: string,

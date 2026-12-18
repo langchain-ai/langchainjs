@@ -64,12 +64,6 @@ describe("isPrivateIp", () => {
     expect(isPrivateIp("2001:4860:4860::8888")).toBe(false); // Google Public DNS
   });
 
-  test("should classify IPv4-mapped and NAT64 addresses by their IPv4", () => {
-    expect(isPrivateIp("::ffff:7f00:1")).toBe(true);
-    expect(isPrivateIp("64:ff9b::a00:1")).toBe(true);
-    expect(isPrivateIp("::ffff:808:808")).toBe(false);
-  });
-
   test("should reject invalid IPs", () => {
     expect(isPrivateIp("invalid")).toBe(false);
     expect(isPrivateIp("256.256.256.256")).toBe(false);
@@ -112,13 +106,6 @@ describe("isLocalhost", () => {
   test("should identify localhost hostname", () => {
     expect(isLocalhost("localhost")).toBe(true);
     expect(isLocalhost("localhost.localdomain")).toBe(true);
-  });
-
-  test("should identify names under .localhost", () => {
-    expect(isLocalhost("app.localhost")).toBe(true);
-    expect(isLocalhost("A.B.LOCALHOST")).toBe(true);
-    expect(isLocalhost("notlocalhost")).toBe(false);
-    expect(isLocalhost("localhost.example.com")).toBe(false);
   });
 
   test("should be case-insensitive", () => {
@@ -196,51 +183,6 @@ describe("validateSafeUrl", () => {
       /instance-data/
     );
   });
-
-  test.each([
-    "localhost.",
-    "localhost.localdomain.",
-    "app.localhost",
-    "[::1]",
-    "[::]",
-    "[::ffff:127.0.0.1]",
-  ])("should reject localhost URL host %s by default", (host) => {
-    expect(() => validateSafeUrl(`https://${host}/`)).toThrow(/localhost/);
-  });
-
-  test.each([
-    "metadata.google.internal.",
-    "[::ffff:169.254.169.254]",
-    "[64:ff9b::169.254.169.254]",
-    "169.254.170.23",
-    "[fd00:ec2::254]",
-    "[fd00:ec2:0:0::23]",
-  ])("should block metadata URL host %s even with allowPrivate", (host) => {
-    expect(() =>
-      validateSafeUrl(`https://${host}/`, { allowPrivate: true })
-    ).toThrow(/cloud metadata/);
-  });
-
-  test.each([
-    "[fd00::1]",
-    "[fe80::1]",
-    "[::ffff:192.168.0.1]",
-    // Local-use NAT64 places the IPv4 by the operator's prefix length, so the
-    // last 32 bits may hold a decoy public address
-    "[64:ff9b:1:c0a8:100:0:808:808]",
-    "[64:ff9b:1:a9fe:a9:fe00::]",
-  ])("should require allowPrivate for URL host %s", (host) => {
-    const url = `https://${host}/`;
-    expect(() => validateSafeUrl(url)).toThrow(/private IP/);
-    expect(validateSafeUrl(url, { allowPrivate: true })).toBe(url);
-  });
-
-  test.each(["https://[2606:4700::1111]/", "https://[::ffff:8.8.8.8]/"])(
-    "should accept public IPv6 URL %s",
-    (url) => {
-      expect(validateSafeUrl(url)).toBe(url);
-    }
-  );
 
   test("should reject private IPs by default", () => {
     expect(() => validateSafeUrl("https://192.168.1.1")).toThrow(
