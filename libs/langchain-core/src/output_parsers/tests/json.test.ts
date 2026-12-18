@@ -5,6 +5,7 @@ import { RunnablePassthrough } from "../../runnables/passthrough.js";
 import { FakeStreamingLLM } from "../../utils/testing/index.js";
 import { JsonOutputParser } from "../json.js";
 import { AIMessage } from "../../messages/ai.js";
+import { OutputParserException } from "../base.js";
 
 async function acc(iter: AsyncGenerator<object>): Promise<object[]> {
   const acc = [];
@@ -657,5 +658,25 @@ describe("JsonOutputParser with ContentBlock messages", () => {
 
     const result = await parser.invoke(message);
     expect(result).toEqual({ simple: "string" });
+  });
+});
+
+describe("JsonOutputParser with invalid JSON", () => {
+  test.each([
+    ["plain text", "This is not JSON"],
+    ["a fenced block with invalid JSON", '```json\n{"foo": "bar",,}\n```'],
+  ])("throws an OutputParserException for %s", async (_name, text) => {
+    const parser = new JsonOutputParser();
+
+    const parseError = await parser.parse(text).catch((e) => e);
+    expect(parseError).toBeInstanceOf(OutputParserException);
+    expect(parseError.llmOutput).toBe(text);
+
+    await expect(parser.invoke(text)).rejects.toBeInstanceOf(
+      OutputParserException
+    );
+    await expect(parser.invoke(new AIMessage(text))).rejects.toBeInstanceOf(
+      OutputParserException
+    );
   });
 });
