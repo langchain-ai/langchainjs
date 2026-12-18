@@ -302,6 +302,11 @@ export abstract class BaseMessage<
       fields.response_metadata = {};
     }
     super(fields);
+    // `contentBlocks` is derived from `content`, so don't serialize both.
+    if ("content" in this.lc_kwargs && "contentBlocks" in this.lc_kwargs) {
+      const { contentBlocks: _, ...kwargs } = this.lc_kwargs;
+      this.lc_kwargs = kwargs;
+    }
     this.name = fields.name;
     if (fields.content === undefined && fields.contentBlocks !== undefined) {
       this.content = fields.contentBlocks as $InferMessageContent<

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AIMessage, AIMessageChunk } from "../ai.js";
 import { ToolCallChunk } from "../tool.js";
 import * as json from "../../utils/json.js";
+import { load } from "../../load/index.js";
 
 describe("AIMessage", () => {
   it("can be constructed with tool calls", () => {
@@ -143,6 +144,22 @@ describe("AIMessage", () => {
         },
       },
     ]);
+  });
+
+  it("serializes v1 content once and round-trips through load()", async () => {
+    const message = new AIMessage({
+      content: [{ type: "text", text: "Hello!" }],
+      response_metadata: { output_version: "v1" },
+    });
+    const serialized = JSON.parse(JSON.stringify(message));
+    expect(serialized.kwargs.content).toEqual([
+      { type: "text", text: "Hello!" },
+    ]);
+    expect(serialized.kwargs).not.toHaveProperty("content_blocks");
+
+    const loaded = await load<AIMessage>(JSON.stringify(message));
+    expect(loaded.content).toEqual(message.content);
+    expect(loaded.contentBlocks).toEqual(message.contentBlocks);
   });
 
   describe(".contentBlocks", () => {
