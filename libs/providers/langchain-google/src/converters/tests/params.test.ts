@@ -1,13 +1,24 @@
 import { describe, expect, test } from "vitest";
 import {
+  convertFieldsToImageConfig,
+  convertFieldsToResponseFormat,
   convertFieldsToThinkingConfig,
   convertFieldsToSpeechConfig,
   convertFieldsToServiceTier,
 } from "../generate_content/params.js";
 import {
+  convertFieldsToInteractionsImageConfig,
+  convertFieldsToInteractionsImageTask,
+  convertFieldsToInteractionsResponseFormat,
+  convertFieldsToInteractionsSpeechConfig,
+  convertFieldsToInteractionsThinking,
+} from "../interactions/params.js";
+import {
   convertReasoningEffortToReasoningTokens,
   convertReasoningTokensToReasoningEffort,
   convertParamsToPlatformType,
+  getModelSpecialty,
+  getModelVersion,
   requiresThoughtSignatures,
 } from "../shared/params.js";
 
@@ -359,5 +370,393 @@ describe("requiresThoughtSignatures on Vertex", () => {
     ["gemini-3.8-flash", true],
   ])("%s -> %s", (model, expected) => {
     expect(requiresThoughtSignatures(model, "gcp")).toBe(expected);
+  });
+});
+
+describe("nano-banana model helpers and thinking config", () => {
+  test("getModelSpecialty returns nano-banana and getModelVersion extracts version", () => {
+    expect(getModelSpecialty("gemini-nano-banana-3")).toBe("nano-banana");
+    expect(getModelVersion("gemini-nano-banana-3")).toBe("3");
+    expect(getModelSpecialty("gemini-nano-banana-2.1")).toBe("nano-banana");
+    expect(getModelVersion("gemini-nano-banana-2.1")).toBe("2.1");
+    expect(getModelSpecialty("gemini-3.1-flash-image")).toBe("image");
+  });
+
+  test("gemini-nano-banana-3 maps low -> minimal and emits thinkingLevel for minimal/medium/high", () => {
+    expect(
+      convertFieldsToThinkingConfig("gemini-nano-banana-3", {
+        reasoningEffort: "low",
+      })
+    ).toEqual({ includeThoughts: true, thinkingLevel: "MINIMAL" });
+
+    expect(
+      convertFieldsToThinkingConfig("gemini-nano-banana-3", {
+        reasoningEffort: "minimal",
+      })
+    ).toEqual({ includeThoughts: false, thinkingLevel: "MINIMAL" });
+
+    expect(
+      convertFieldsToThinkingConfig("gemini-nano-banana-3", {
+        reasoningEffort: "medium",
+      })
+    ).toEqual({ includeThoughts: true, thinkingLevel: "MEDIUM" });
+
+    expect(
+      convertFieldsToThinkingConfig("gemini-nano-banana-3", {
+        reasoningEffort: "high",
+      })
+    ).toEqual({ includeThoughts: true, thinkingLevel: "HIGH" });
+
+    // Older nano-banana (< 3) omits thinkingLevel
+    expect(
+      convertFieldsToThinkingConfig("gemini-nano-banana-2.1", {
+        reasoningEffort: "high",
+      })
+    ).toEqual({ includeThoughts: true });
+  });
+
+  test("Interactions thinking maps gemini-nano-banana-3 low -> minimal", () => {
+    expect(
+      convertFieldsToInteractionsThinking("gemini-nano-banana-3", {
+        reasoningEffort: "low",
+      })
+    ).toMatchObject({ thinking_level: "minimal" });
+  });
+});
+
+describe("convertFieldsToImageConfig (GenContent)", () => {
+  test("normalizes camelCase/snake_case and uppercase enums while stripping Interactions-only fields", () => {
+    expect(
+      convertFieldsToImageConfig({
+        aspect_ratio: "16:9",
+        image_size: "4K",
+        background: "transparent",
+        task: "upscale",
+        delivery: "inline",
+        mime_type: "image/png",
+      })
+    ).toEqual({
+      aspectRatio: "16:9",
+      imageSize: "4K",
+      background: "TRANSPARENT",
+      task: "UPSCALE",
+    });
+  });
+
+  test("omits unspecified background and task values", () => {
+    expect(
+      convertFieldsToImageConfig({
+        background: "BACKGROUND_UNSPECIFIED",
+        task: "TASK_UNSPECIFIED",
+      })
+    ).toBeUndefined();
+  });
+});
+
+describe("Interactions image config & task conversion", () => {
+  test("maps background, 8K size, image/png mimeType, and delivery to ImageResponseFormat", () => {
+    expect(
+      convertFieldsToInteractionsImageConfig({
+        aspectRatio: "1:1",
+        imageSize: "8K",
+        background: "TRANSPARENT",
+        mimeType: "image/png",
+        delivery: "inline",
+      })
+    ).toEqual({
+      aspect_ratio: "1:1",
+      background: "transparent",
+      image_size: "8K",
+      mime_type: "image/png",
+      delivery: "inline",
+    });
+
+    expect(
+      convertFieldsToInteractionsResponseFormat({
+        responseModalities: ["IMAGE"],
+        imageConfig: {
+          background: "OPAQUE",
+          imageSize: "2K",
+        },
+        responseMimeType: "image/png",
+      })
+    ).toEqual({
+      type: "image",
+      background: "opaque",
+      image_size: "2K",
+      mime_type: "image/png",
+    });
+  });
+
+  test("maps task to Interactions ImageConfig", () => {
+    expect(convertFieldsToInteractionsImageTask({ task: "UPSCALE" })).toEqual({
+      task: "upscale",
+    });
+    expect(
+      convertFieldsToInteractionsImageTask({ task: "svg_layering" })
+    ).toEqual({ task: "svg_layering" });
+    expect(
+      convertFieldsToInteractionsImageTask({ task: "TASK_UNSPECIFIED" })
+    ).toBeUndefined();
+  });
+});
+
+describe("shared responseFormat conversion (GenContent & Interactions)", () => {
+  test("GenContent converts friendly case-insensitive strings, Interactions entries, and JSON schemas to protobuf enums", () => {
+    expect(
+      convertFieldsToResponseFormat({
+        responseFormat: {
+          text: {
+            mimeType: "APPLICATION/JSON",
+            schema: {
+              type: "object",
+              properties: { answer: { type: "string" } },
+            },
+          },
+          image: {
+            aspectRatio: "16:9",
+            imageSize: "2k",
+            mimeType: "image/png",
+            delivery: "inline",
+            background: "transparent", // dropped on GenContent
+          },
+          audio: {
+            mimeType: "AUDIO/OGG_OPUS",
+            bitRate: 64000,
+            sampleRate: 24000,
+            delivery: "URI",
+          },
+          video: {
+            aspectRatio: "16:9",
+            resolution: "720p",
+          }, // dropped on GenContent
+        },
+      })
+    ).toEqual({
+      text: {
+        mimeType: "APPLICATION_JSON",
+        schema: { type: "object", properties: { answer: { type: "string" } } },
+      },
+      image: {
+        aspectRatio: "ASPECT_RATIO_SIXTEEN_BY_NINE",
+        imageSize: "IMAGE_SIZE_TWO_K",
+        mimeType: "IMAGE_PNG",
+        delivery: "INLINE",
+      },
+      audio: {
+        mimeType: "AUDIO_OGG_OPUS",
+        bitRate: 64000,
+        sampleRate: 24000,
+        delivery: "URI",
+      },
+    });
+
+    // Accepts Interactions-style typed entry with snake_case keys and friendly strings
+    expect(
+      convertFieldsToResponseFormat({
+        responseFormat: {
+          type: "image",
+          aspect_ratio: "1:1",
+          image_size: "1k",
+          mime_type: "IMAGE/JPEG",
+          background: "opaque",
+        },
+      })
+    ).toEqual({
+      image: {
+        aspectRatio: "ASPECT_RATIO_ONE_BY_ONE",
+        imageSize: "IMAGE_SIZE_ONE_K",
+        mimeType: "IMAGE_JPEG",
+      },
+    });
+
+    // Wraps raw JSON Schema into `{ text: { mimeType: "APPLICATION_JSON", schema } }`
+    const rawSchema = {
+      type: "object",
+      properties: { name: { type: "string" } },
+    };
+    expect(
+      convertFieldsToResponseFormat({ responseFormat: rawSchema })
+    ).toEqual({
+      text: {
+        mimeType: "APPLICATION_JSON",
+        schema: rawSchema,
+      },
+    });
+
+    // Passes unrecognized strings through as-is
+    expect(
+      convertFieldsToResponseFormat({
+        responseFormat: {
+          image: {
+            aspectRatio: "16:10",
+            imageSize: "8K",
+            mimeType: "image/webp",
+          },
+        },
+      })
+    ).toEqual({
+      image: {
+        aspectRatio: "16:10",
+        imageSize: "8K",
+        mimeType: "image/webp",
+      },
+    });
+
+    // Video-only config produces undefined on GenContent
+    expect(
+      convertFieldsToResponseFormat({
+        responseFormat: { video: { resolution: "1080p" } },
+      })
+    ).toBeUndefined();
+  });
+
+  test("Interactions lowercases strings (uppercases image_size) and prefers camelCase over snake_case", () => {
+    expect(
+      convertFieldsToInteractionsResponseFormat({
+        responseFormat: {
+          text: {
+            mimeType: "APPLICATION/JSON",
+            schema: {
+              type: "object",
+              properties: { ok: { type: "boolean" } },
+            },
+          },
+          image: {
+            aspectRatio: "16:9",
+            imageSize: "8k",
+            mimeType: "IMAGE/PNG",
+            delivery: "INLINE",
+            background: "TRANSPARENT",
+          },
+          audio: {
+            mimeType: "AUDIO/MP3",
+            bitRate: 128000,
+            sampleRate: 24000,
+            delivery: "URI",
+          },
+          video: {
+            aspectRatio: "16:9",
+            resolution: "4K",
+            duration: "5s",
+            delivery: "INLINE",
+          },
+        },
+      })
+    ).toEqual([
+      {
+        type: "text",
+        mime_type: "application/json",
+        schema: { type: "object", properties: { ok: { type: "boolean" } } },
+      },
+      {
+        type: "image",
+        aspect_ratio: "16:9",
+        background: "transparent",
+        image_size: "8K",
+        mime_type: "image/png",
+        delivery: "inline",
+      },
+      {
+        type: "audio",
+        mime_type: "audio/mp3",
+        bit_rate: 128000,
+        sample_rate: 24000,
+        delivery: "uri",
+      },
+      {
+        type: "video",
+        aspect_ratio: "16:9",
+        resolution: "4k",
+        duration: "5s",
+        delivery: "inline",
+      },
+    ]);
+
+    // Prefers camelCase over snake_case when both are set, and passes unrecognized strings through
+    expect(
+      convertFieldsToInteractionsResponseFormat({
+        responseFormat: {
+          image: {
+            aspectRatio: "1:1",
+            aspect_ratio: "16:9",
+            imageSize: "1k",
+            mimeType: "image/webp",
+            background: "custom_bg",
+          },
+        },
+      })
+    ).toEqual({
+      type: "image",
+      aspect_ratio: "1:1",
+      image_size: "1K",
+      mime_type: "image/webp",
+      background: "custom_bg",
+    });
+
+    // Native raw JSON schema passes through unchanged
+    const rawSchema = {
+      type: "object",
+      properties: { title: { type: "string" } },
+    };
+    expect(
+      convertFieldsToInteractionsResponseFormat({ responseFormat: rawSchema })
+    ).toEqual(rawSchema);
+  });
+});
+
+describe("structured_speech_config and SpeakerConfig conversion", () => {
+  test("passes through Interactions SpeakerConfig directly", () => {
+    const speakerConfig = {
+      speakers: [{ speaker: "Host", voice: "Kore", language: "en-US" }],
+      text_normalization: "enabled" as const,
+    };
+    expect(
+      convertFieldsToInteractionsSpeechConfig({ speechConfig: speakerConfig })
+    ).toEqual(speakerConfig);
+  });
+
+  test("maps GenContent SpeechConfig with textNormalization and VoiceConfig.voice to SpeakerConfig", () => {
+    expect(
+      convertFieldsToInteractionsSpeechConfig({
+        speechConfig: {
+          languageCode: "en-US",
+          textNormalization: "AUTO",
+          voiceConfig: { voice: "voice_123" },
+        },
+      })
+    ).toEqual({
+      speakers: [{ voice: "voice_123", language: "en-US" }],
+      text_normalization: "auto",
+    });
+  });
+
+  test("maps Interactions SpeakerConfig back to GenContent SpeechConfig", () => {
+    expect(
+      convertFieldsToSpeechConfig({
+        speechConfig: {
+          speakers: [
+            { speaker: "Alice", voice: "Kore", language: "en-US" },
+            { speaker: "Bob", voice: "Orus", language: "en-US" },
+          ],
+          text_normalization: "disabled",
+        },
+      })
+    ).toEqual({
+      languageCode: "en-US",
+      textNormalization: "DISABLED",
+      multiSpeakerVoiceConfig: {
+        speakerVoiceConfigs: [
+          {
+            speaker: "Alice",
+            voiceConfig: { prebuiltVoiceConfig: { voiceName: "Kore" } },
+          },
+          {
+            speaker: "Bob",
+            voiceConfig: { prebuiltVoiceConfig: { voiceName: "Orus" } },
+          },
+        ],
+      },
+    });
   });
 });

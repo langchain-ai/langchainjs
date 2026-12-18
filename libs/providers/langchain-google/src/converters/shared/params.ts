@@ -174,9 +174,15 @@ export function getModelFamily(model: string): string {
 
 /**
  * Returns the model version from a Gemini model name.
- * e.g. "gemini-2.5-flash" → "2.5"
+ * e.g. "gemini-2.5-flash" → "2.5",
+ *      "gemini-nano-banana-3" → "3",
+ *      "gemini-nano-banana-2.1" → "2.1"
  */
 export function getModelVersion(model: string): string {
+  const nanoBananaIdx = model.indexOf("nano-banana-");
+  if (nanoBananaIdx !== -1) {
+    return model.slice(nanoBananaIdx + "nano-banana-".length).split("-")[0];
+  }
   return model.split("-")[1];
 }
 
@@ -234,12 +240,15 @@ export function getModelLevel(model: string): string {
 
 /**
  * Returns the model specialty from a Gemini model name.
- * e.g. "gemini-2.5-flash-preview-image" → "image",
+ * e.g. "gemini-nano-banana-3" → "nano-banana",
+ *      "gemini-2.5-flash-preview-image" → "image",
  *      "gemini-2.5-flash-preview-tts" → "tts",
  *      "gemini-2.5-flash" → ""
  */
 export function getModelSpecialty(model: string): string {
-  if (model.includes("image")) {
+  if (model.includes("nano-banana")) {
+    return "nano-banana";
+  } else if (model.includes("image")) {
     return "image";
   } else if (model.includes("tts")) {
     return "tts";
@@ -256,4 +265,112 @@ export function getGoogleChatModelParams<TParams extends BaseChatGoogleParams>(
     typeof modelOrParams === "string" ? modelOrParams : modelOrParams.model;
   const params = typeof modelOrParams === "string" ? paramsArg : modelOrParams;
   return { model, ...params } as TParams;
+}
+
+const KNOWN_MODALITY_KEYS = new Set(["text", "image", "audio", "video"]);
+
+export type ParsedResponseFormat =
+  | {
+      kind: "modalities";
+      wasArray: boolean;
+      entries: Gemini.Shared.ResponseFormatEntry[];
+    }
+  | {
+      kind: "json_schema";
+      schema: Record<string, unknown>;
+    };
+
+function isTypedResponseFormatEntry(
+  value: unknown
+): value is Gemini.Shared.ResponseFormatEntry {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const rawType = (value as { type?: unknown }).type;
+  return (
+    typeof rawType === "string" &&
+    KNOWN_MODALITY_KEYS.has(rawType.toLowerCase())
+  );
+}
+
+/**
+ * Parses a unified `Gemini.Shared.ResponseFormat` into either:
+ * - `{ kind: "modalities", entries }` for flat modality maps
+ *   (`{ text?, image?, audio?, video? }`), single typed entries
+ *   (`{ type: "image", ... }`), or arrays of typed entries; or
+ * - `{ kind: "json_schema", schema }` for raw JSON Schema objects
+ *   (e.g. `{ type: "object", properties: { ... } }`).
+ */
+export function parseSharedResponseFormat(
+  responseFormat: unknown
+): ParsedResponseFormat | undefined {
+  if (typeof responseFormat !== "object" || responseFormat === null) {
+    return undefined;
+  }
+
+  // Case 1: Array of Interactions-style typed ResponseFormat entries.
+  if (Array.isArray(responseFormat)) {
+    const entries: Gemini.Shared.ResponseFormatEntry[] = [];
+    for (const item of responseFormat) {
+      if (isTypedResponseFormatEntry(item)) {
+        entries.push({
+          ...item,
+          type: item.type.toLowerCase() as Gemini.Shared.ResponseFormatEntry["type"],
+        } as Gemini.Shared.ResponseFormatEntry);
+      }
+    }
+    return entries.length > 0
+      ? { kind: "modalities", wasArray: true, entries }
+      : undefined;
+  }
+
+  // Case 2: Single Interactions-style typed ResponseFormat entry (`{ type: "text" | "image" | "audio" | "video", ... }`).
+  if (isTypedResponseFormatEntry(responseFormat)) {
+    return {
+      kind: "modalities",
+      wasArray: false,
+      entries: [
+        {
+          ...responseFormat,
+          type: responseFormat.type.toLowerCase() as Gemini.Shared.ResponseFormatEntry["type"],
+        } as Gemini.Shared.ResponseFormatEntry,
+      ],
+    };
+  }
+
+  // Case 3: Flat per-modality map (`{ text?, image?, audio?, video? }`) without JSON Schema markers.
+  const obj = responseFormat as Record<string, unknown>;
+  const keys = Object.keys(obj);
+  if (
+    keys.length > 0 &&
+    !("type" in obj) &&
+    !("properties" in obj) &&
+    !("$schema" in obj) &&
+    keys.every((k) => KNOWN_MODALITY_KEYS.has(k)) &&
+    keys.some(
+      (k) =>
+        typeof obj[k] === "object" && obj[k] !== null && !Array.isArray(obj[k])
+    )
+  ) {
+    const entries: Gemini.Shared.ResponseFormatEntry[] = [];
+    for (const key of ["text", "image", "audio", "video"] as const) {
+      const value = obj[key];
+      if (
+        typeof value === "object" &&
+        value !== null &&
+        !Array.isArray(value)
+      ) {
+        entries.push({
+          ...(value as Record<string, unknown>),
+          type: key,
+        } as Gemini.Shared.ResponseFormatEntry);
+      }
+    }
+    return entries.length > 0
+      ? { kind: "modalities", wasArray: false, entries }
+      : undefined;
+  }
+
+  // Case 4: Raw JSON Schema object (e.g. `{ type: "object", properties: { ... } }`).
+  return { kind: "json_schema", schema: obj };
 }

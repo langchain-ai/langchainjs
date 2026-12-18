@@ -16,9 +16,17 @@ export namespace Interactions {
     background?: boolean;
 
     /**
+     * Input only. Request-level prefix caching controls for this turn. When omitted, the
+     * project or platform default applies. Not stored or inherited across
+     * `previous_interaction_id` turns.
+     */
+    cache_control?: RequestCacheControl | "off" | (string & {});
+
+    /**
      * Opaque token to resume a long decode. Output: set when status is
      * REQUIRES_CONTINUATION and decoding can be resumed. Input: pass the latest
-     * token back unchanged in CreateInteraction to continue decoding.
+     * token back unchanged when creating the next interaction to continue
+     * decoding.
      */
     continuation_token?: string;
 
@@ -187,7 +195,9 @@ export namespace Interactions {
 
     /**
      * Optional. The environment ID for the interaction. If specified, the request will
-     * update the existing environment instead of creating a new one.
+     * update the existing environment instead of creating a new one;
+     * creation-only fields (`env` and `sources`) cannot be updated when resuming
+     * an existing environment.
      */
     environment_id?: string;
 
@@ -225,6 +235,12 @@ export namespace Interactions {
      */
     stop_sequences?: Array<string>;
 
+    /**
+     * When true, the arguments of a single function call stream out in multiple
+     * `arguments_delta` pieces. Independent of the tool choice mode.
+     */
+    stream_function_call_arguments?: boolean;
+
     /** Speech and multi-speaker configuration. */
     structured_speech_config?: SpeakerConfig | Array<SpeechConfig>;
 
@@ -254,7 +270,7 @@ export namespace Interactions {
   /**
    * The model that will complete your prompt.\n\nSee [models](https://aistudio.google.com/docs/models) for additional details.
    */
-  export type ModelOption = "gemma-4-26b-a4b-it" | "gemma-4-31b-it" | "gemini-flash-latest" | "gemini-flash-lite-latest" | "gemini-pro-latest" | "gemini-2.5-flash" | "gemini-2.5-pro" | "gemini-2.5-flash-lite" | "gemini-3.5-flash-lite" | "gemini-2.5-flash-image" | "gemini-3-flash-preview" | "gemini-3.1-pro-preview" | "gemini-3.1-pro-preview-customtools" | "gemini-3.1-flash-lite" | "gemini-3.1-flash-lite-image" | "gemini-3-pro-image" | "nano-banana-pro-preview" | "gemini-3.1-flash-image" | "gemini-nano-banana-2.1" | "gemini-3.1-flash-tts-preview" | "gemini-3.5-flash" | "gemini-3.6-flash" | "gemini-3.7-flash" | "gemini-3.8-flash" | "gemini-4-argon" | "gemini-4-carbon" | "gemini-4-hydrogen" | "gemini-3.8-flash-tts" | "gemini-3.8-flash-lite-tts" | "gemini-3.5-transcribe" | "lyria-3-clip-preview" | "lyria-3-pro-preview" | "gemini-robotics-er-1.6-preview" | "gemini-robotics-er-2-preview" | "lyria-3.5" | "gemini-omni-1.2-flash" | "gemini-omni-1.1-flash" | "gemini-omni-flash-preview" | (string & {});
+  export type ModelOption = "gemma-4-26b-a4b-it" | "gemma-4-31b-it" | "gemini-flash-latest" | "gemini-flash-lite-latest" | "gemini-pro-latest" | "gemini-2.5-flash" | "gemini-2.5-pro" | "gemini-2.5-flash-lite" | "gemini-3.5-flash-lite" | "gemini-2.5-flash-image" | "gemini-3-flash-preview" | "gemini-3.1-pro-preview" | "gemini-3.1-pro-preview-customtools" | "gemini-3.1-flash-lite" | "gemini-3.1-flash-lite-image" | "gemini-3-pro-image" | "nano-banana-pro-preview" | "gemini-3.1-flash-image" | "gemini-nano-banana-2.1" | "gemini-nano-banana-3" | "gemini-3.1-flash-tts-preview" | "gemini-3.5-flash" | "gemini-3.6-flash" | "gemini-3.7-flash" | "gemini-3.8-flash" | "gemini-4-argon" | "gemini-4-carbon" | "gemini-4-hydrogen" | "gemini-4-neon" | "gemini-3.8-flash-tts" | "gemini-3.8-flash-lite-tts" | "gemini-3.5-transcribe" | "gemini-transcribe-1" | "lyria-3-clip-preview" | "lyria-3-pro-preview" | "gemini-robotics-er-1.6-preview" | "gemini-robotics-er-2-preview" | "lyria-3.5" | "gemini-omni-1.2-flash" | "gemini-omni-1.1-flash" | "gemini-omni-flash-preview" | (string & {});
 
   export type ResponseFormat = AudioResponseFormat | ImageResponseFormat | TextResponseFormat | VideoResponseFormat | Record<string, unknown>;
 
@@ -286,7 +302,7 @@ export namespace Interactions {
   export type ServiceTier = "flex" | "standard" | "priority" | (string & {});
 
   /** A step in the interaction. */
-  export type Step = CodeExecutionCallStep | CodeExecutionResultStep | FileSearchCallStep | FileSearchResultStep | FunctionCallStep | FunctionResultStep | GoogleMapsCallStep | GoogleMapsResultStep | GoogleSearchCallStep | GoogleSearchResultStep | McpServerToolCallStep | McpServerToolResultStep | ModelOutputStep | ProcessingCallStep | ProcessingResultStep | ThoughtStep | UrlContextCallStep | UrlContextResultStep | UserInputStep;
+  export type Step = CodeExecutionCallStep | CodeExecutionResultStep | FileSearchCallStep | FileSearchResultStep | FunctionCallStep | FunctionResultStep | GoogleMapsCallStep | GoogleMapsResultStep | GoogleSearchCallStep | GoogleSearchResultStep | McpServerToolCallStep | McpServerToolResultStep | ModelOutputStep | ProcessingCallStep | ProcessingResultStep | SystemInputStep | ThoughtStep | ToolSearchCallStep | ToolSearchResultStep | UrlContextCallStep | UrlContextResultStep | UserInputStep;
 
   /** Statistics on the interaction request's token usage. */
   export interface Usage {
@@ -352,7 +368,7 @@ export namespace Interactions {
   export namespace Tools {
 
     /** A tool that can be used by the model. */
-    export type Tool = CodeExecution | ComputerUse | FileSearch | Function | GoogleMaps | GoogleSearch | McpServer | UrlContext;
+    export type Tool = CodeExecution | ComputerUse | FileSearch | Function | GoogleMaps | GoogleSearch | McpServer | ToolSearch | UrlContext;
 
     /** A tool that can be used by the model to execute code. */
     export interface CodeExecution {
@@ -399,6 +415,9 @@ export namespace Interactions {
 
     /** A tool that can be used by the model. */
     export interface Function {
+      /** If true, the function's loading is deferred. */
+      defer_loading?: boolean;
+
       /** A description of the function. */
       description?: string;
 
@@ -413,6 +432,12 @@ export namespace Interactions {
        * `minContains`, and `maxContains` are ignored and not enforced.
        */
       parameters?: unknown;
+
+      /**
+       * A brief description of the function, shown to the model as a
+       * short summary of functions with `defer_loading` set to true.
+       */
+      short_description?: string;
       type: unknown;
     }
 
@@ -447,6 +472,14 @@ export namespace Interactions {
       allowed_tools?: Array<AllowedTools>;
 
       /**
+       * Optional reference to a server-managed Credential resource by ID.
+       */
+      credential?: string;
+
+      /** If true, loading of tools on this MCP server is deferred. */
+      defer_loading?: boolean;
+
+      /**
        * Optional: Fields for authentication headers, timeouts, etc., if needed.
        */
       headers?: Record<string, unknown>;
@@ -460,6 +493,33 @@ export namespace Interactions {
        * Example: "https://api.example.com/mcp"
        */
       url?: string;
+    }
+
+    /**
+     * A tool that allows the model to dynamically search for and load tools into
+     * the model’s context on demand. This allows clients to avoid loading all tool
+     * definitions up front and may help reduce overall token usage and cost.
+     */
+    export interface ToolSearch {
+      /**
+       * A description of the function. To be set only for client-side execution.
+       */
+      description?: string;
+
+      /** The execution mode of the tool search. */
+      execution?: "server" | "client" | (string & {});
+
+      /**
+       * The name of the function. To be set only for client-side execution.
+       */
+      name?: string;
+
+      /**
+       * The JSON Schema for the function's parameters. To be set only for
+       * client-side execution.
+       */
+      parameters?: unknown;
+      type: unknown;
     }
 
     /** A tool that can be used by the model to fetch URL context. */
@@ -491,6 +551,9 @@ export namespace Interactions {
     /** The mime type of the audio. */
     mime_type?: "audio/wav" | "audio/mp3" | "audio/aiff" | "audio/aac" | "audio/ogg" | "audio/flac" | "audio/mpeg" | "audio/m4a" | "audio/l16" | "audio/opus" | "audio/alaw" | "audio/mulaw" | "audio/webm" | (string & {});
 
+    /** How the model processes this audio for understanding. */
+    processing?: AudioMediaProcessing | "static" | (string & {});
+
     /** The sample rate of the audio. */
     sample_rate?: number;
     type: unknown;
@@ -498,6 +561,8 @@ export namespace Interactions {
     /** The URI of the audio. */
     uri?: string;
   }
+
+  export type AudioMediaProcessing = AudioStaticMediaProcessing;
 
   /** Configuration for audio output format. */
   export interface AudioResponseFormat {
@@ -515,6 +580,24 @@ export namespace Interactions {
 
     /** Sample rate in Hz. */
     sample_rate?: number;
+    type: unknown;
+  }
+
+  export interface AudioStaticMediaProcessing {
+    /**
+     * Optional. Segment end time, relative to the start of the audio stream. Specified
+     * as a decimal number of seconds followed by an 's' suffix, e.g., "30s".
+     * Must be positive and greater than `start_offset` if `start_offset` is
+     * set.
+     */
+    end_offset?: string;
+
+    /**
+     * Optional. Segment start time, relative to the start of the audio stream. Specified
+     * as a decimal number of seconds followed by an 's' suffix, e.g., "10.5s".
+     * Must be non-negative.
+     */
+    start_offset?: string;
     type: unknown;
   }
 
@@ -566,10 +649,28 @@ export namespace Interactions {
 
     /** The mime type of the document. */
     mime_type?: "application/pdf" | "text/csv" | "application/vnd.openxmlformats-officedocument.presentationml.presentation" | "application/vnd.ms-powerpoint" | "application/vnd.oasis.opendocument.presentation" | "application/vnd.openxmlformats-officedocument.wordprocessingml.document" | "application/msword" | "application/vnd.openxmlformats-officedocument.wordprocessingml.template" | "application/vnd.oasis.opendocument.text" | "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" | "application/vnd.ms-excel" | "application/vnd.oasis.opendocument.spreadsheet" | (string & {});
+
+    /** How the model processes this document for understanding. */
+    processing?: DocumentMediaProcessing | "static" | (string & {});
+    resolution?: MediaResolution;
     type: unknown;
 
     /** The URI of the document. */
     uri?: string;
+  }
+
+  export type DocumentMediaProcessing = DocumentStaticMediaProcessing;
+
+  export interface DocumentStaticMediaProcessing {
+    /**
+     * Processing options for paginated documents, such as PDFs, Office
+     * documents, and presentations.
+     */
+    page_options?: PageProcessingOptions;
+
+    /** Processing options for spreadsheets. */
+    spreadsheet_options?: SpreadsheetProcessingOptions;
+    type: unknown;
   }
 
   /**
@@ -681,7 +782,7 @@ export namespace Interactions {
     name?: string;
 
     /** Required. The result of the tool call. */
-    result: Array<ImageContent | TextContent> | Record<string, unknown> | string;
+    result: Array<AudioContent | DocumentContent | Interactions.Tools.Function | ImageContent | TextContent | VideoContent> | Record<string, unknown> | string;
     type: unknown;
   }
 
@@ -785,6 +886,15 @@ export namespace Interactions {
 
   export type HarmCategory = "hate_speech" | "dangerous_content" | "harassment" | "sexually_explicit" | "jailbreak" | (string & {});
 
+  /** Metadata and annotations for an image. */
+  export type ImageAnnotation = ImageMetadata | ImageUrlCitation;
+
+  export interface ImageAnnotationDelta {
+    /** Citation information for model-generated image content. */
+    annotations?: Array<ImageAnnotation>;
+    type: unknown;
+  }
+
   /** The configuration for image interaction. */
   export interface ImageConfig {
     /**
@@ -801,10 +911,19 @@ export namespace Interactions {
      * `4K`. If not specified, the model will use default value `1K`.
      */
     image_size?: string;
+
+    /**
+     * Optional image task. If not specified, the model decides what to do from
+     * the input prompt and images.
+     */
+    task?: "upscale" | "svg_layering" | (string & {});
   }
 
   /** An image content block. */
   export interface ImageContent {
+    /** Metadata and annotations for this image. */
+    annotations?: Array<ImageAnnotation>;
+
     /** The image content. */
     data?: string;
 
@@ -817,20 +936,43 @@ export namespace Interactions {
     uri?: string;
   }
 
+  /** Metadata describing how the model uses an input image. */
+  export interface ImageMetadata {
+    /** How the model uses this image. */
+    reference_type?: "base_image" | "mask" | (string & {});
+    type: unknown;
+  }
+
   /** Configuration for image output format. */
   export interface ImageResponseFormat {
     /** The aspect ratio for the image output. */
     aspect_ratio?: "1:1" | "2:3" | "3:2" | "3:4" | "4:3" | "4:5" | "5:4" | "9:16" | "16:9" | "21:9" | "1:8" | "8:1" | "1:4" | "4:1" | (string & {});
 
+    /** Background transparency mode for the image output. */
+    background?: "auto" | "transparent" | "opaque" | (string & {});
+
     /** The delivery mode for the image output. */
     delivery?: "inline" | "uri" | (string & {});
 
     /** The size of the image output. */
-    image_size?: "512" | "1K" | "2K" | "4K" | (string & {});
+    image_size?: "512" | "1K" | "2K" | "4K" | "8K" | (string & {});
 
     /** The MIME type of the image output. */
-    mime_type?: "image/jpeg" | (string & {});
+    mime_type?: "image/jpeg" | "image/png" | (string & {});
     type: unknown;
+  }
+
+  /** A URL citation annotation. */
+  export interface ImageUrlCitation {
+    /** The URL of the image from the source used for grounding. */
+    image_url?: string;
+
+    /** The title of the URL. */
+    title?: string;
+    type: unknown;
+
+    /** The URL. */
+    url?: string;
   }
 
   /** MCPServer tool call step. */
@@ -862,7 +1004,7 @@ export namespace Interactions {
     /**
      * Required. The output from the MCP server call. Can be simple text or rich content.
      */
-    result: Array<ImageContent | TextContent> | Record<string, unknown> | string;
+    result: Array<AudioContent | DocumentContent | Interactions.Tools.Function | ImageContent | TextContent | VideoContent> | Record<string, unknown> | string;
 
     /** The name of the used MCP server. */
     server_name?: string;
@@ -885,6 +1027,26 @@ export namespace Interactions {
   export interface ModelOutputStep {
     content?: Array<Content>;
     type: unknown;
+  }
+
+  /**
+   * Processing options for paginated documents, such as PDFs, Office
+   * documents, and presentations.
+   */
+  export interface PageProcessingOptions {
+    /**
+     * Optional. Content layers to extract from a paginated document.
+     */
+    content_layers?: Array<"page_image" | "page_text" | (string & {})>;
+
+    /**
+     * Optional. 1-indexed end page, inclusive. Must be >= `start_page` if
+     * `start_page` is set.
+     */
+    end_page?: number;
+
+    /** Optional. 1-indexed start page, inclusive. */
+    start_page?: number;
   }
 
   /** A place citation annotation. */
@@ -989,6 +1151,9 @@ export namespace Interactions {
   export interface SpeakerConfig {
     /** Individual speaker configurations. */
     speakers?: Array<SpeechConfig>;
+
+    /** Controls text normalization before speech synthesis. */
+    text_normalization?: "auto" | "enabled" | "disabled" | (string & {});
   }
 
   /** Speech annotation for text content. */
@@ -1025,7 +1190,28 @@ export namespace Interactions {
     voice?: string;
   }
 
+  /** Processing options for spreadsheets. */
+  export interface SpreadsheetProcessingOptions {
+    /** Optional. Content layers to extract from a spreadsheet. */
+    content_layers?: Array<"visual" | "data" | "formulas" | (string & {})>;
+
+    /**
+     * Optional. The 1-indexed index of the sheet to extract, in workbook
+     * order. If not set, all sheets are extracted.
+     */
+    sheet_index?: number;
+
+    /**
+     * Optional. The range of cells to extract, in A1 notation (e.g. "A1:D10").
+     * If not set, the full occupied area of the sheet is used.
+     */
+    visible_cells?: string;
+  }
+
   export interface StaticMediaProcessing {
+    /** Optional. Content layers to extract from the video. */
+    content_layers?: Array<"frames" | "audio" | "transcript" | (string & {})>;
+
     /**
      * Optional. Segment end time. Specified as a decimal number of seconds followed
      * by an 's' suffix, e.g., "30s". Must be non-negative and greater than
@@ -1041,6 +1227,23 @@ export namespace Interactions {
      * by an 's' suffix, e.g., "10.5s". Must be non-negative.
      */
     start_offset?: string;
+    type: unknown;
+  }
+
+  /** A step representing mid-conversation developer instructions. */
+  export interface SystemInputStep {
+    /**
+     * Optional. Tools dynamically added at this point in the conversation.
+     */
+    added_tools?: Array<Interactions.Tools.Tool>;
+
+    /** The content of the system input step. */
+    content?: Array<Content>;
+
+    /**
+     * Optional. Tools dynamically removed at this point in the conversation.
+     */
+    removed_tools?: Array<Interactions.Tools.Tool>;
     type: unknown;
   }
 
@@ -1088,10 +1291,42 @@ export namespace Interactions {
     type: unknown;
   }
 
+  export type ThoughtSummaryContent = ImageContent | TextContent;
+
   /** The tool choice configuration containing allowed tools. */
   export interface ToolChoiceConfig {
     /** The configuration for allowed tools. */
     allowed_tools?: Interactions.Tools.AllowedTools;
+  }
+
+  /** Tool search call step. */
+  export interface ToolSearchCallStep {
+    arguments: ToolSearchCallStepArguments;
+
+    /** Required. A unique ID for this specific tool call. */
+    id: string;
+
+    /** A signature hash for backend validation. */
+    signature?: string;
+    type: unknown;
+  }
+
+  export interface ToolSearchCallStepArguments {
+    /** List of function names to load explicitly. */
+    function_names?: Array<string>;
+  }
+
+  /** Tool search result step. */
+  export interface ToolSearchResultStep {
+    /** Required. ID to match the ID from the function call block. */
+    call_id: string;
+
+    /** The retrieved function definitions. */
+    result?: Array<Interactions.Tools.Function>;
+
+    /** A signature hash for backend validation. */
+    signature?: string;
+    type: unknown;
   }
 
   /** Configuration for speech recognition (transcription). */
@@ -1133,6 +1368,9 @@ export namespace Interactions {
   export interface UrlCitation {
     /** End of the attributed segment, exclusive. */
     end_index?: number;
+
+    /** The URL of the image from the source used for grounding. */
+    image_url?: string;
 
     /**
      * Start of segment of the response that is attributed to this source.
@@ -1278,6 +1516,14 @@ export namespace Interactions {
     end_offset?: string;
 
     /**
+     * Optional. Represents the
+     * [IETF BCP-47](https://en.wikipedia.org/wiki/IETF_language_tag) language
+     * code of the detected language for this word or segment (e.g. "en", "es").
+     * Populated automatically in `verbatim` transcription mode.
+     */
+    language_code?: string;
+
+    /**
      * Optional. Speaker label for this word (e.g. "spk_1", "spk_2").
      * Present when diarization_mode is set in TranscriptionConfig.
      */
@@ -1299,6 +1545,15 @@ export namespace Interactions {
     /** The transcribed word. */
     text?: string;
     type: unknown;
+  }
+
+  /** Request-level prefix caching controls. */
+  export interface RequestCacheControl {
+    /**
+     * Required. Request-level prefix caching mode. Omitting `cache_control` applies the
+     * project or platform default.
+     */
+    mode: "off" | (string & {});
   }
 }
 

@@ -129,6 +129,173 @@ function mapPartResolutionToInteractions(
 }
 
 /**
+ * Maps a GenerateContent `ImageMetadata` (`referenceType: "BASE_IMAGE" | "MASK"`)
+ * into Interactions `ImageContent.annotations` (`[{ type: "image_metadata", reference_type }]`).
+ */
+function mapPartImageMetadataToInteractionsAnnotations(
+  imageMetadata?: Gemini.Part["imageMetadata"]
+): Gemini.Interactions.ImageAnnotation[] | undefined {
+  const refType = imageMetadata?.referenceType;
+  if (!refType) {
+    return undefined;
+  }
+  const normalized = refType.toLowerCase();
+  if (normalized === "reference_type_unspecified") {
+    return undefined;
+  }
+  return [
+    {
+      type: "image_metadata",
+      reference_type:
+        normalized as Gemini.Interactions.ImageMetadata["reference_type"],
+    },
+  ];
+}
+
+/**
+ * Maps GenerateContent `audioMetadata` / `mediaProcessing` into Interactions `AudioContent.processing`.
+ */
+function mapPartAudioProcessingToInteractions(
+  part: Gemini.Part
+): Gemini.Interactions.AudioContent["processing"] | undefined {
+  if (
+    part.audioMetadata &&
+    (part.audioMetadata.startOffset || part.audioMetadata.endOffset)
+  ) {
+    return {
+      type: "static",
+      ...(part.audioMetadata.startOffset
+        ? { start_offset: part.audioMetadata.startOffset }
+        : {}),
+      ...(part.audioMetadata.endOffset
+        ? { end_offset: part.audioMetadata.endOffset }
+        : {}),
+    };
+  }
+  if (part.mediaProcessing?.toLowerCase() === "static") {
+    return "static";
+  }
+  return undefined;
+}
+
+/**
+ * Maps GenerateContent `documentMetadata` / `spreadsheetMetadata` / `mediaProcessing`
+ * into Interactions `DocumentContent.processing`.
+ */
+function mapPartDocumentProcessingToInteractions(
+  part: Gemini.Part
+): Gemini.Interactions.DocumentContent["processing"] | undefined {
+  let pageOptions: Gemini.Interactions.PageProcessingOptions | undefined;
+  if (part.documentMetadata) {
+    const layers = part.documentMetadata.contentLayers
+      ?.map((l) => l.toLowerCase())
+      .filter((l) => l !== "content_layer_unspecified") as
+      | Gemini.Interactions.PageProcessingOptions["content_layers"]
+      | undefined;
+    if (
+      typeof part.documentMetadata.startPage === "number" ||
+      typeof part.documentMetadata.endPage === "number" ||
+      (layers && layers.length > 0)
+    ) {
+      pageOptions = {
+        ...(typeof part.documentMetadata.startPage === "number"
+          ? { start_page: part.documentMetadata.startPage }
+          : {}),
+        ...(typeof part.documentMetadata.endPage === "number"
+          ? { end_page: part.documentMetadata.endPage }
+          : {}),
+        ...(layers && layers.length > 0 ? { content_layers: layers } : {}),
+      };
+    }
+  }
+
+  let spreadsheetOptions:
+    | Gemini.Interactions.SpreadsheetProcessingOptions
+    | undefined;
+  if (part.spreadsheetMetadata) {
+    const layers = part.spreadsheetMetadata.contentLayers
+      ?.map((l) => l.toLowerCase())
+      .filter((l) => l !== "content_layer_unspecified") as
+      | Gemini.Interactions.SpreadsheetProcessingOptions["content_layers"]
+      | undefined;
+    if (
+      typeof part.spreadsheetMetadata.sheetIndex === "number" ||
+      part.spreadsheetMetadata.visibleCells ||
+      (layers && layers.length > 0)
+    ) {
+      spreadsheetOptions = {
+        ...(typeof part.spreadsheetMetadata.sheetIndex === "number"
+          ? { sheet_index: part.spreadsheetMetadata.sheetIndex }
+          : {}),
+        ...(part.spreadsheetMetadata.visibleCells
+          ? { visible_cells: part.spreadsheetMetadata.visibleCells }
+          : {}),
+        ...(layers && layers.length > 0 ? { content_layers: layers } : {}),
+      };
+    }
+  }
+
+  if (pageOptions || spreadsheetOptions) {
+    return {
+      type: "static",
+      ...(pageOptions ? { page_options: pageOptions } : {}),
+      ...(spreadsheetOptions
+        ? { spreadsheet_options: spreadsheetOptions }
+        : {}),
+    };
+  }
+
+  if (part.mediaProcessing?.toLowerCase() === "static") {
+    return "static";
+  }
+
+  return undefined;
+}
+
+/**
+ * Maps GenerateContent `videoMetadata` (including `contentLayers`) / `mediaProcessing`
+ * into Interactions `VideoContent.processing`.
+ */
+function mapPartVideoProcessingToInteractions(
+  part: Gemini.Part
+): Gemini.Interactions.VideoContent["processing"] | undefined {
+  if (part.videoMetadata) {
+    const layers = part.videoMetadata.contentLayers
+      ?.map((l) => l.toLowerCase())
+      .filter((l) => l !== "content_layer_unspecified") as
+      | Gemini.Interactions.StaticMediaProcessing["content_layers"]
+      | undefined;
+    if (
+      part.videoMetadata.startOffset ||
+      part.videoMetadata.endOffset ||
+      typeof part.videoMetadata.fps === "number" ||
+      (layers && layers.length > 0)
+    ) {
+      return {
+        type: "static",
+        ...(part.videoMetadata.startOffset
+          ? { start_offset: part.videoMetadata.startOffset }
+          : {}),
+        ...(part.videoMetadata.endOffset
+          ? { end_offset: part.videoMetadata.endOffset }
+          : {}),
+        ...(typeof part.videoMetadata.fps === "number"
+          ? { fps: part.videoMetadata.fps }
+          : {}),
+        ...(layers && layers.length > 0 ? { content_layers: layers } : {}),
+      };
+    }
+  }
+
+  const rawProcessing = part.mediaProcessing?.toLowerCase();
+  if (rawProcessing === "static" || rawProcessing === "agentic") {
+    return rawProcessing;
+  }
+
+  return undefined;
+}
+
+/**
  * Converts a single `Gemini.Part` (produced by `convertMessageToGeminiParts`) into an
  * Interactions API `Content` item (`TextContent`, `ImageContent`, `AudioContent`,
  * `DocumentContent`, or `VideoContent`).
@@ -144,83 +311,67 @@ export function convertGeminiPartToInteractionsContent(
     };
   }
 
-  if (part.inlineData) {
-    const mimeType = part.inlineData.mimeType || "application/octet-stream";
-    const data = part.inlineData.data;
-    const resolution = mapPartResolutionToInteractions(
-      part.mediaResolution,
-      defaultMediaResolution
-    );
+  const mediaSource = part.inlineData
+    ? {
+        mimeType: part.inlineData.mimeType || "application/octet-stream",
+        payload: { data: part.inlineData.data },
+      }
+    : part.fileData
+      ? {
+          mimeType: part.fileData.mimeType || "application/octet-stream",
+          payload: { uri: part.fileData.fileUri },
+        }
+      : undefined;
 
-    if (mimeType.startsWith("image/")) {
-      return {
-        type: "image",
-        mime_type: mimeType as Gemini.Interactions.ImageContent["mime_type"],
-        data,
-        ...(resolution ? { resolution } : {}),
-      };
-    }
-    if (mimeType.startsWith("audio/")) {
-      return {
-        type: "audio",
-        mime_type: mimeType as Gemini.Interactions.AudioContent["mime_type"],
-        data,
-      };
-    }
-    if (mimeType.startsWith("video/")) {
-      return {
-        type: "video",
-        mime_type: mimeType as Gemini.Interactions.VideoContent["mime_type"],
-        data,
-        ...(resolution ? { resolution } : {}),
-      };
-    }
-    return {
-      type: "document",
-      mime_type: mimeType as Gemini.Interactions.DocumentContent["mime_type"],
-      data,
-    };
+  if (!mediaSource) {
+    return undefined;
   }
 
-  if (part.fileData) {
-    const mimeType = part.fileData.mimeType || "application/octet-stream";
-    const uri = part.fileData.fileUri;
-    const resolution = mapPartResolutionToInteractions(
-      part.mediaResolution,
-      defaultMediaResolution
-    );
+  const { mimeType, payload } = mediaSource;
+  const resolution = mapPartResolutionToInteractions(
+    part.mediaResolution,
+    defaultMediaResolution
+  );
 
-    if (mimeType.startsWith("image/")) {
-      return {
-        type: "image",
-        mime_type: mimeType as Gemini.Interactions.ImageContent["mime_type"],
-        uri,
-        ...(resolution ? { resolution } : {}),
-      };
-    }
-    if (mimeType.startsWith("audio/")) {
-      return {
-        type: "audio",
-        mime_type: mimeType as Gemini.Interactions.AudioContent["mime_type"],
-        uri,
-      };
-    }
-    if (mimeType.startsWith("video/")) {
-      return {
-        type: "video",
-        mime_type: mimeType as Gemini.Interactions.VideoContent["mime_type"],
-        uri,
-        ...(resolution ? { resolution } : {}),
-      };
-    }
+  if (mimeType.startsWith("image/")) {
+    const annotations = mapPartImageMetadataToInteractionsAnnotations(
+      part.imageMetadata
+    );
     return {
-      type: "document",
-      mime_type: mimeType as Gemini.Interactions.DocumentContent["mime_type"],
-      uri,
+      type: "image",
+      mime_type: mimeType as Gemini.Interactions.ImageContent["mime_type"],
+      ...payload,
+      ...(resolution ? { resolution } : {}),
+      ...(annotations ? { annotations } : {}),
     };
   }
-
-  return undefined;
+  if (mimeType.startsWith("audio/")) {
+    const processing = mapPartAudioProcessingToInteractions(part);
+    return {
+      type: "audio",
+      mime_type: mimeType as Gemini.Interactions.AudioContent["mime_type"],
+      ...payload,
+      ...(processing ? { processing } : {}),
+    };
+  }
+  if (mimeType.startsWith("video/")) {
+    const processing = mapPartVideoProcessingToInteractions(part);
+    return {
+      type: "video",
+      mime_type: mimeType as Gemini.Interactions.VideoContent["mime_type"],
+      ...payload,
+      ...(resolution ? { resolution } : {}),
+      ...(processing ? { processing } : {}),
+    };
+  }
+  const processing = mapPartDocumentProcessingToInteractions(part);
+  return {
+    type: "document",
+    mime_type: mimeType as Gemini.Interactions.DocumentContent["mime_type"],
+    ...payload,
+    ...(resolution ? { resolution } : {}),
+    ...(processing ? { processing } : {}),
+  };
 }
 
 /**
@@ -245,12 +396,28 @@ export function convertInteractionsContentToGeminiPart(
     case "video":
     case "document": {
       const mimeType = content.mime_type || `${content.type}/unknown`;
+      let imageMetadataSpread: Pick<Gemini.Part, "imageMetadata"> = {};
+      if (content.type === "image" && content.annotations?.length) {
+        const metaAnn = content.annotations.find(
+          (a): a is Gemini.Interactions.ImageMetadata =>
+            a.type === "image_metadata" && Boolean(a.reference_type)
+        );
+        if (metaAnn?.reference_type) {
+          imageMetadataSpread = {
+            imageMetadata: {
+              referenceType:
+                metaAnn.reference_type.toUpperCase() as Gemini.ImageMetadata["referenceType"],
+            },
+          };
+        }
+      }
       if (content.data) {
         return {
           inlineData: {
             mimeType,
             data: content.data,
           },
+          ...imageMetadataSpread,
           ...sigSpread,
         };
       }
@@ -260,6 +427,7 @@ export function convertInteractionsContentToGeminiPart(
             mimeType,
             fileUri: content.uri,
           },
+          ...imageMetadataSpread,
           ...sigSpread,
         };
       }
@@ -349,11 +517,21 @@ export function convertMessagesToInteractionsInput(
         if (part.thought) {
           flushModelOutput();
           const summaryContent: Gemini.Interactions.Content[] = [];
-          if (typeof part.text === "string" && part.text.length > 0) {
-            summaryContent.push({
-              type: "text",
-              text: part.text,
-            });
+          if (typeof part.text === "string") {
+            if (part.text.length > 0) {
+              summaryContent.push({
+                type: "text",
+                text: part.text,
+              });
+            }
+          } else {
+            const converted = convertGeminiPartToInteractionsContent(
+              part,
+              defaultMediaResolution
+            );
+            if (converted) {
+              summaryContent.push(converted);
+            }
           }
           if (part.thoughtSignature) {
             emittedSignatures.add(part.thoughtSignature);
@@ -367,12 +545,15 @@ export function convertMessagesToInteractionsInput(
           });
         } else if (part.executableCode) {
           flushModelOutput();
+          const codeLang = part.executableCode.language
+            ? (part.executableCode.language.toLowerCase() as Gemini.Interactions.CodeExecutionCallStepArguments["language"])
+            : "python";
           steps.push({
             type: "code_execution_call",
             id: `code_exec_${callIndex++}`,
             arguments: {
               code: part.executableCode.code,
-              language: "python",
+              language: codeLang,
             },
             ...(part.thoughtSignature
               ? { signature: part.thoughtSignature }
@@ -728,6 +909,7 @@ export function synthesizeMetadataFromInteractions(options: {
     annotations?: Gemini.Interactions.Annotation[];
   }>;
   builtInToolSteps: Gemini.Interactions.Step[];
+  imageAnnotations?: Gemini.Interactions.ImageAnnotation[];
 }): {
   groundingMetadata?: Gemini.GroundingMetadata;
   grounding_metadata?: Gemini.GroundingMetadata;
@@ -737,7 +919,7 @@ export function synthesizeMetadataFromInteractions(options: {
   urlContextMetadata?: Gemini.GenContent.Candidate["urlContextMetadata"];
   url_context_metadata?: Gemini.GenContent.Candidate["urlContextMetadata"];
 } {
-  const { textSegments, builtInToolSteps } = options;
+  const { textSegments, builtInToolSteps, imageAnnotations } = options;
 
   const webSearchQueries: string[] = [];
   const groundingChunks: NonNullable<
@@ -969,6 +1151,29 @@ export function synthesizeMetadataFromInteractions(options: {
     }
   }
 
+  for (const annotation of imageAnnotations ?? []) {
+    if (annotation.type === "url_citation") {
+      if (annotation.url) {
+        citationSources.push({ uri: annotation.url });
+      }
+      let chunkIdx = annotation.url
+        ? urlToChunkIndex.get(annotation.url)
+        : undefined;
+      if (chunkIdx === undefined && (annotation.url || annotation.title)) {
+        chunkIdx = groundingChunks.length;
+        groundingChunks.push({
+          web: {
+            ...(annotation.url ? { uri: annotation.url } : {}),
+            ...(annotation.title ? { title: annotation.title } : {}),
+          },
+        });
+        if (annotation.url) {
+          urlToChunkIndex.set(annotation.url, chunkIdx);
+        }
+      }
+    }
+  }
+
   const hasGrounding =
     webSearchQueries.length > 0 ||
     groundingChunks.length > 0 ||
@@ -1071,6 +1276,7 @@ export function convertInteractionToAIMessage(
     text: string;
     annotations?: Gemini.Interactions.Annotation[];
   }> = [];
+  const imageAnnotations: Gemini.Interactions.ImageAnnotation[] = [];
   const builtInToolSteps: Gemini.Interactions.Step[] = [];
 
   let pendingThoughtSignature: string | undefined;
@@ -1085,23 +1291,34 @@ export function convertInteractionToAIMessage(
   for (const step of steps) {
     switch (step.type) {
       case "thought": {
+        // Thought summaries can contain both text and non-text content (e.g. intermediate
+        // thought images from image-generation models), so convert every item through
+        // `convertInteractionsContentToGeminiPart` rather than concatenating text only.
+        // Skip empty text items so empty/signature-only thoughts do not emit an empty
+        // reasoning block (which would prevent plain-text `AIMessage.content` collapsing).
         const summaries = step.summary ?? [];
-        const textSummaries = summaries.filter(
-          (c): c is Gemini.Interactions.TextContent =>
-            c.type === "text" && typeof c.text === "string" && c.text.length > 0
-        );
-
-        if (textSummaries.length > 0) {
-          for (let i = 0; i < textSummaries.length; i++) {
-            const isLast = i === textSummaries.length - 1;
-            geminiParts.push({
-              text: textSummaries[i].text,
+        const thoughtParts: Gemini.Part[] = [];
+        for (const item of summaries) {
+          if (item.type === "text" && !item.text) {
+            continue;
+          }
+          const converted = convertInteractionsContentToGeminiPart(item);
+          if (converted) {
+            thoughtParts.push({
+              ...converted,
               thought: true,
-              ...(isLast && step.signature
-                ? { thoughtSignature: step.signature }
-                : {}),
             });
           }
+        }
+
+        if (thoughtParts.length > 0) {
+          // Attach the step's signature to the final emitted thought part so it is
+          // preserved for subsequent multi-turn round-trips without duplicating it.
+          if (step.signature) {
+            thoughtParts[thoughtParts.length - 1].thoughtSignature =
+              step.signature;
+          }
+          geminiParts.push(...thoughtParts);
           pendingThoughtSignature = undefined;
           pendingFunctionCallSignature = step.signature;
         } else if (step.signature) {
@@ -1123,6 +1340,11 @@ export function convertInteractionToAIMessage(
               text: contentItem.text,
               annotations: contentItem.annotations,
             });
+          } else if (
+            contentItem.type === "image" &&
+            contentItem.annotations?.length
+          ) {
+            imageAnnotations.push(...contentItem.annotations);
           }
           const part = convertInteractionsContentToGeminiPart(
             contentItem,
@@ -1154,10 +1376,13 @@ export function convertInteractionToAIMessage(
       }
 
       case "code_execution_call": {
+        const language = (
+          step.arguments?.language ?? "python"
+        ).toUpperCase() as Gemini.GenContent.ExecutableCode["language"];
         geminiParts.push({
           executableCode: {
             code: step.arguments?.code ?? "",
-            language: "PYTHON",
+            language,
           },
           ...(step.signature || pendingThoughtSignature
             ? { thoughtSignature: step.signature ?? pendingThoughtSignature }
@@ -1211,7 +1436,9 @@ export function convertInteractionToAIMessage(
       case "mcp_server_tool_call":
       case "mcp_server_tool_result":
       case "processing_call":
-      case "processing_result": {
+      case "processing_result":
+      case "tool_search_call":
+      case "tool_search_result": {
         builtInToolSteps.push(step);
         break;
       }
@@ -1272,6 +1499,7 @@ export function convertInteractionToAIMessage(
   const synthesized = synthesizeMetadataFromInteractions({
     textSegments,
     builtInToolSteps,
+    imageAnnotations,
   });
 
   let finishReason: string | undefined;
