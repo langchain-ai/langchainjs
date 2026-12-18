@@ -228,6 +228,47 @@ describe("trimMessages can trim", () => {
     expect(repr).toEqual(JSON.stringify(messages));
   });
 
+  it("should not mutate messages when allowPartial splits a message with strategy first", async () => {
+    // One token per character of string content
+    const tokenCounter = (msgs: BaseMessage[]) =>
+      msgs.reduce(
+        (n, m) => n + (typeof m.content === "string" ? m.content.length : 0),
+        0
+      );
+    const messages = [
+      new HumanMessage({ content: "hi", id: "human" }),
+      new AIMessage({
+        content: "line one\nline two\nline three",
+        id: "ai",
+      }),
+    ];
+    const repr = JSON.stringify(messages);
+
+    const trimmed = await trimMessages(messages, {
+      maxTokens: 20,
+      strategy: "first",
+      allowPartial: true,
+      tokenCounter,
+    });
+    expect(trimmed.map((m) => [m.getType(), m.id, m.content])).toEqual([
+      ["human", "human", "hi"],
+      ["ai", "ai", "line one\nline two\n"],
+    ]);
+    expect(JSON.stringify(messages)).toEqual(repr);
+
+    // No part of the message fits, so it is dropped and must stay intact
+    const trimmedToFirst = await trimMessages(messages, {
+      maxTokens: 4,
+      strategy: "first",
+      allowPartial: true,
+      tokenCounter,
+    });
+    expect(trimmedToFirst.map((m) => [m.getType(), m.id, m.content])).toEqual([
+      ["human", "human", "hi"],
+    ]);
+    expect(JSON.stringify(messages)).toEqual(repr);
+  });
+
   it("should not mutate messages if no trimming occurs with strategy last", async () => {
     const trimmer = trimMessages({
       maxTokens: 128000,
