@@ -20,7 +20,11 @@ import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import type { DynamicStructuredTool } from "@langchain/core/tools";
 import { convertMcpTools } from "./tools.js";
 import { _resolveAndApplyOverrideHandlingOverrides } from "./content.js";
-import { ConnectionManager, type Client } from "./connection.js";
+import {
+  ConnectionManager,
+  type Client,
+  type TransportOptions,
+} from "./connection.js";
 import { mergeHeaders } from "./utils/misc.js";
 import {
   type ClientConfig,
@@ -224,31 +228,36 @@ export class MCPAdapter {
     // Previously failed servers stay skipped (see #failedServers); the rest
     // are independent, so connect and list them concurrently.
     const targets = Object.entries(servers)
-      .map(([serverName, connection]) => ({
-        serverName,
-        connection,
-        key: this.#clientConnections.identity(
-          this.#transportOptions(serverName, customTransportOptions)
-        ),
-      }))
+      .map(([serverName, connection]) => {
+        const transportOptions = this.#transportOptions(
+          serverName,
+          customTransportOptions
+        );
+
+        return {
+          serverName,
+          connection,
+          transportOptions,
+          key: this.#clientConnections.identity(transportOptions),
+        };
+      })
       .filter(({ key }) => !this.#failedServers.has(key));
 
     const toolsets = await Promise.all(
-      targets.map(async ({ serverName, connection, key }) => {
+      targets.map(async ({ serverName, connection, transportOptions, key }) => {
         try {
           await this._initializeConnection(
             serverName,
             connection,
             customTransportOptions
           );
-          const client = this.#clientConnections.get(
-            this.#transportOptions(serverName, customTransportOptions)
-          );
+          const client = this.#clientConnections.get(transportOptions);
           // A close during the handshake owns teardown; don't list after it.
           if (!client || signal.aborted) return undefined;
           const tools = await this._loadToolsForServer(
             serverName,
             client,
+            transportOptions,
             customTransportOptions?.cacheMode,
             signal
           );
@@ -993,6 +1002,7 @@ export class MCPAdapter {
   private async _loadToolsForServer(
     serverName: string,
     client: Client,
+    transportOptions: TransportOptions,
     cacheMode: CacheMode = "use",
     signal?: AbortSignal
   ): Promise<DynamicStructuredTool[]> {
@@ -1027,7 +1037,11 @@ export class MCPAdapter {
         serverName,
         client,
         descriptors,
-        this.#loadToolsOptions[serverName]
+        this.#loadToolsOptions[serverName],
+        () =>
+          signal?.aborted
+            ? undefined
+            : this.#clientConnections.get(transportOptions)
       );
 
       if (cacheMode !== "bypass") {
