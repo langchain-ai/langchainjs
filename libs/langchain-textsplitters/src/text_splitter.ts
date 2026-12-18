@@ -67,7 +67,8 @@ export abstract class TextSplitter
         splits = text.split(separator);
       }
     } else {
-      splits = text.split("");
+      // Split by code point so surrogate pairs are not broken apart.
+      splits = [...text];
     }
     return splits.filter((s) => s !== "");
   }
