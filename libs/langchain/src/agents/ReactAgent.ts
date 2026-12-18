@@ -40,6 +40,7 @@ import {
   validateLLMHasNoBoundTools,
   wrapToolCall,
   normalizeSystemPrompt,
+  getLatestTurnToolMessages,
 } from "./utils.js";
 
 import { AgentNode, AGENT_NODE_NAME } from "./nodes/AgentNode.js";
@@ -952,13 +953,8 @@ export class ReactAgent<
       }
 
       // check if there are pending tool calls for the latest assistant turn
-      const lastAiIndex = messages.findLastIndex(AIMessage.isInstance);
-      const lastAiMessage =
-        lastAiIndex >= 0 ? (messages[lastAiIndex] as AIMessage) : undefined;
-      const currentTurnToolMessages =
-        lastAiIndex >= 0
-          ? messages.slice(lastAiIndex + 1).filter(ToolMessage.isInstance)
-          : [];
+      const { lastAiMessage, toolMessages: currentTurnToolMessages } =
+        getLatestTurnToolMessages(messages);
       const pendingToolCalls = lastAiMessage?.tool_calls?.filter(
         (call) =>
           !currentTurnToolMessages.some((m) => m.tool_call_id === call.id)

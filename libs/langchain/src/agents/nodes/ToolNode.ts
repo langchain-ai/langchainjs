@@ -25,6 +25,7 @@ import {
 } from "@langchain/langgraph";
 
 import { RunnableCallable } from "../RunnableCallable.js";
+import { getLatestTurnToolMessages } from "../utils.js";
 import { mergeAbortSignals } from "./utils.js";
 import { MiddlewareError, ToolInvocationError } from "../errors.js";
 import type {
@@ -536,16 +537,8 @@ export class ToolNode<
         );
       }
 
-      let aiMessage: AIMessage | undefined;
-      let aiMessageIdx = -1;
-      for (let i = messages.length - 1; i >= 0; i -= 1) {
-        const message = messages[i];
-        if (AIMessage.isInstance(message)) {
-          aiMessage = message;
-          aiMessageIdx = i;
-          break;
-        }
-      }
+      const { lastAiMessage: aiMessage, toolMessages } =
+        getLatestTurnToolMessages(messages);
 
       if (!AIMessage.isInstance(aiMessage)) {
         throw new Error("ToolNode only accepts AIMessages as input.");
@@ -553,12 +546,7 @@ export class ToolNode<
 
       // Only consider ToolMessages after the last AIMessage so reused tool call
       // IDs from earlier turns are not treated as already executed.
-      const toolMessageIds: Set<string> = new Set(
-        messages
-          .slice(aiMessageIdx + 1)
-          .filter((msg) => msg.getType() === "tool")
-          .map((msg) => (msg as ToolMessage).tool_call_id)
-      );
+      const toolMessageIds = new Set(toolMessages.map((m) => m.tool_call_id));
 
       outputs = await Promise.all(
         aiMessage.tool_calls
