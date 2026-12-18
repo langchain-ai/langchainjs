@@ -649,27 +649,153 @@ function _findMergeTarget<Content extends ContentBlock>(
 
   if (!itemHasIndex && !itemHasId) return -1;
 
-  return merged.findIndex((leftItem) => {
-    const leftHasIndex = hasMergeableIndex(leftItem);
-    const leftHasId = hasMergeableId(leftItem);
+  return merged.findIndex((leftItem) =>
+    isMergeTarget(leftItem, item, itemHasIndex, itemHasId)
+  );
+}
 
-    if (itemHasIndex && leftHasIndex) {
-      // Both have index: match on index, with id as tiebreaker
-      const indicesMatch = leftItem.index === item.index;
-      if (!indicesMatch) return false;
-      if (hasMismatchedMergeableType(leftItem, item)) return false;
-      if (leftHasId && itemHasId) return leftItem.id === item.id;
-      return true; // indices match, one or both missing id
+function isMergeTarget(
+  leftItem: unknown,
+  item: unknown,
+  itemHasIndex: boolean,
+  itemHasId: boolean
+): boolean {
+  const leftHasIndex = hasMergeableIndex(leftItem);
+  const leftHasId = hasMergeableId(leftItem);
+
+  if (itemHasIndex && leftHasIndex) {
+    // Both have index: match on index, with id as tiebreaker
+    const indicesMatch =
+      leftItem.index === (item as { index: number | string }).index;
+    if (!indicesMatch) return false;
+    if (hasMismatchedMergeableType(leftItem, item)) return false;
+    if (leftHasId && itemHasId) {
+      return leftItem.id === (item as { id: string | number }).id;
     }
+    return true; // indices match, one or both missing id
+  }
 
-    if (!itemHasIndex && !leftHasIndex && itemHasId && leftHasId) {
-      // Neither has index: fall back to id-only matching. Handles providers
-      // that don't include `index` on streaming tool call deltas.
-      return leftItem.id === item.id;
+  if (!itemHasIndex && !leftHasIndex && itemHasId && leftHasId) {
+    // Neither has index: fall back to id-only matching. Handles providers
+    // that don't include `index` on streaming tool call deltas.
+    return leftItem.id === (item as { id: string | number }).id;
+  }
+
+  return false;
+}
+
+// Below this length an in-place merge scans the list, as `_mergeLists` does.
+const MERGE_TARGET_INDEX_MIN_LENGTH = 32;
+
+/**
+ * The positions in a list that `_findMergeTarget` can match, keyed the way it
+ * matches them: by `index` for items that have one, and by `id` for items that
+ * have no `index` but have an `id`. Each bucket holds positions in ascending
+ * order, so testing them with `isMergeTarget` in order finds the same item
+ * `findIndex` finds, without scanning the whole list.
+ *
+ * An in-place merge keeps one per list it merges into, since the list stays
+ * the aggregate's own between merges. Items only change through the merge
+ * (which updates the index) or are appended (which `length` tracks).
+ */
+class MergeTargetIndex {
+  #byIndex = new Map<unknown, number[]>();
+
+  #byId = new Map<unknown, number[]>();
+
+  // The bucket each position is in, to move it when a merge changes its key.
+  #buckets: (number[] | undefined)[] = [];
+
+  constructor(list: readonly unknown[]) {
+    for (let position = 0; position < list.length; position += 1) {
+      this.#add(position, list[position]);
     }
+  }
 
-    return false;
-  });
+  get length(): number {
+    return this.#buckets.length;
+  }
+
+  find(list: readonly unknown[], item: unknown): number {
+    const itemHasIndex = hasMergeableIndex(item);
+    const itemHasId = hasMergeableId(item);
+    let bucket: number[] | undefined;
+    if (itemHasIndex) {
+      bucket = this.#byIndex.get(item.index);
+    } else if (itemHasId) {
+      bucket = this.#byId.get(item.id);
+    }
+    if (bucket === undefined) return -1;
+    for (const position of bucket) {
+      if (isMergeTarget(list[position], item, itemHasIndex, itemHasId)) {
+        return position;
+      }
+    }
+    return -1;
+  }
+
+  /** Records `list[position]` after a merge replaced it. */
+  update(position: number, value: unknown): void {
+    const bucket = this.#bucketFor(value);
+    if (bucket === this.#buckets[position]) return;
+    const previous = this.#buckets[position];
+    if (previous !== undefined) {
+      previous.splice(previous.indexOf(position), 1);
+    }
+    if (bucket !== undefined) {
+      let at = bucket.length;
+      while (at > 0 && bucket[at - 1] > position) at -= 1;
+      bucket.splice(at, 0, position);
+    }
+    this.#buckets[position] = bucket;
+  }
+
+  /** Records an item appended at the end of the list. */
+  push(value: unknown): void {
+    this.#add(this.#buckets.length, value);
+  }
+
+  #add(position: number, value: unknown): void {
+    const bucket = this.#bucketFor(value);
+    bucket?.push(position);
+    this.#buckets[position] = bucket;
+  }
+
+  // Creates the bucket if needed, so `update` can compare buckets by identity.
+  #bucketFor(value: unknown): number[] | undefined {
+    let map: Map<unknown, number[]>;
+    let key: unknown;
+    if (hasMergeableIndex(value)) {
+      map = this.#byIndex;
+      key = value.index;
+    } else if (hasMergeableId(value)) {
+      map = this.#byId;
+      key = value.id;
+    } else {
+      return undefined;
+    }
+    let bucket = map.get(key);
+    if (bucket === undefined) {
+      bucket = [];
+      map.set(key, bucket);
+    }
+    return bucket;
+  }
+}
+
+const mergeTargetIndexes = new WeakMap<object, MergeTargetIndex>();
+
+function mergeTargetIndexFor(
+  list: readonly unknown[]
+): MergeTargetIndex | undefined {
+  if (list.length < MERGE_TARGET_INDEX_MIN_LENGTH) return undefined;
+  let index = mergeTargetIndexes.get(list);
+  // A list whose length changed outside a merge gets a fresh index.
+  if (index === undefined || index.length !== list.length) {
+    index = new MergeTargetIndex(list);
+    mergeTargetIndexes.set(list, index);
+  }
+  return index;
 }
 
 export function _mergeLists<Content extends ContentBlock>(
@@ -692,8 +818,13 @@ function mergeListsImpl<Content extends ContentBlock>(
     return left || right;
   } else {
     const merged = inPlace ? left : [...left];
+    // A copied list is new on every call, so only an in-place merge indexes.
+    let index = inPlace ? mergeTargetIndexFor(merged) : undefined;
     for (const item of right) {
-      const toMerge = _findMergeTarget(merged, item);
+      const toMerge =
+        index !== undefined
+          ? index.find(merged, item)
+          : _findMergeTarget(merged, item);
       if (toMerge !== -1) {
         merged[toMerge] = mergeDictsImpl(
           inPlace ? ownedMergeTarget(merged[toMerge]) : merged[toMerge],
@@ -701,6 +832,7 @@ function mergeListsImpl<Content extends ContentBlock>(
           options,
           inPlace
         ) as Content;
+        index?.update(toMerge, merged[toMerge]);
       } else if (
         typeof item === "object" &&
         item !== null &&
@@ -710,6 +842,11 @@ function mergeListsImpl<Content extends ContentBlock>(
         continue;
       } else {
         merged.push(item);
+        if (index !== undefined) {
+          index.push(item);
+        } else if (inPlace) {
+          index = mergeTargetIndexFor(merged);
+        }
       }
     }
     return merged;

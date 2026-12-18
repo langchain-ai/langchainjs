@@ -1,5 +1,6 @@
 import {
   BaseChatModel,
+  ChatGenerationChunkAggregator,
   type LangSmithParams,
 } from "@langchain/core/language_models/chat_models";
 import {
@@ -9,7 +10,6 @@ import {
 } from "@langchain/core/messages";
 import { CallbackManagerForLLMRun } from "@langchain/core/callbacks/manager";
 import type { ChatModelStreamEvent } from "@langchain/core/language_models/event";
-import { concat } from "@langchain/core/utils/stream";
 import { ChatGenerationChunk, type ChatResult } from "@langchain/core/outputs";
 import type { BindToolsInput } from "@langchain/core/language_models/chat_models";
 import type { ModelProfile } from "@langchain/core/language_models/profile";
@@ -283,14 +283,15 @@ export abstract class BaseChatGoogle<
         options,
         runManager
       );
-      let finalChunk: ChatGenerationChunk | null = null;
+      const aggregator = new ChatGenerationChunkAggregator();
       for await (const chunk of stream) {
-        finalChunk = !finalChunk ? chunk : concat(finalChunk, chunk);
+        aggregator.add(chunk);
       }
+      const finalChunk = aggregator.result();
       // This path aggregates the stream itself, so run the checks that the
       // base class runs on its own streaming paths.
       options.signal?.throwIfAborted();
-      this._throwIfStreamIncomplete(finalChunk ?? undefined);
+      this._throwIfStreamIncomplete(finalChunk);
       if (
         typeof finalChunk?.message?.content === "string" &&
         typeof (
