@@ -8,6 +8,7 @@ import {
   ToolMessage,
 } from "@langchain/core/messages";
 import { CallbackManagerForLLMRun } from "@langchain/core/callbacks/manager";
+import { ChatGenerationChunk } from "@langchain/core/outputs";
 import { ChatOpenAICompletions } from "../completions.js";
 
 describe("ChatOpenAICompletions constructor", () => {
@@ -565,5 +566,118 @@ describe("ChatOpenAICompletions streaming deltas without a role (LC-720)", () =>
         type: "tool_call",
       },
     ]);
+  });
+});
+
+describe("ChatOpenAICompletions _generate with streaming", () => {
+  const TOOL_CALLS = 1_000;
+
+  // Two completions (`n: 2`), interleaved, each with many parallel tool calls.
+  function* parallelToolCallChunks() {
+    for (let i = 0; i < TOOL_CALLS; i += 1) {
+      for (const choice of [0, 1]) {
+        yield {
+          id: "chatcmpl_1",
+          model: "gpt-4o-mini",
+          choices: [
+            {
+              index: choice,
+              delta: {
+                ...(i === 0 ? { role: "assistant" as const } : {}),
+                tool_calls: [
+                  {
+                    index: i,
+                    id: `call_${choice}_${i}`,
+                    type: "function" as const,
+                    function: { name: "lookup", arguments: "" },
+                  },
+                ],
+              },
+              finish_reason: null,
+              logprobs: null,
+            },
+          ],
+        };
+        yield {
+          id: "chatcmpl_1",
+          model: "gpt-4o-mini",
+          choices: [
+            {
+              index: choice,
+              delta: {
+                tool_calls: [
+                  { index: i, function: { arguments: `{"id": ${i}}` } },
+                ],
+              },
+              finish_reason: null,
+              logprobs: null,
+            },
+          ],
+        };
+      }
+    }
+  }
+
+  function makeModel() {
+    const model = new ChatOpenAICompletions({
+      model: "gpt-4o-mini",
+      apiKey: "test-key",
+      streaming: true,
+      n: 2,
+    });
+    model.completionWithRetry = vi.fn(async () =>
+      (async function* () {
+        yield* parallelToolCallChunks();
+      })()
+    ) as unknown as typeof model.completionWithRetry;
+    // Token counting is not under test, and would load a tokenizer.
+    vi.spyOn(model, "getNumTokens").mockResolvedValue(0);
+    return model;
+  }
+
+  // What `_generate` returned when it folded each completion with `concat`.
+  async function concatFold() {
+    const folded: ChatGenerationChunk[] = [];
+    for await (const chunk of makeModel()._streamResponseChunks(
+      [new HumanMessage("hi")],
+      {}
+    )) {
+      chunk.message.response_metadata = {
+        ...chunk.generationInfo,
+        ...chunk.message.response_metadata,
+      };
+      const index = chunk.generationInfo?.completion ?? 0;
+      folded[index] = folded[index]?.concat(chunk) ?? chunk;
+    }
+    return folded;
+  }
+
+  it("aggregates each completion without folding concat", async () => {
+    const expected = await concatFold();
+    const generationConcat = vi.spyOn(ChatGenerationChunk.prototype, "concat");
+    const messageConcat = vi.spyOn(AIMessageChunk.prototype, "concat");
+    try {
+      const result = await makeModel()._generate(
+        [new HumanMessage("hi")],
+        {} as ChatOpenAICompletions["ParsedCallOptions"]
+      );
+
+      expect(generationConcat).not.toHaveBeenCalled();
+      expect(messageConcat).not.toHaveBeenCalled();
+      expect(result.generations).toHaveLength(2);
+      for (const [index, generation] of result.generations.entries()) {
+        expect(generation.message).toEqual(expected[index].message);
+        expect(generation.text).toEqual(expected[index].text);
+        const toolCalls = (generation.message as AIMessage).tool_calls;
+        expect(toolCalls).toHaveLength(TOOL_CALLS);
+        expect(toolCalls?.[TOOL_CALLS - 1]).toMatchObject({
+          id: `call_${index}_${TOOL_CALLS - 1}`,
+          args: { id: TOOL_CALLS - 1 },
+        });
+      }
+    } finally {
+      generationConcat.mockRestore();
+      messageConcat.mockRestore();
+    }
   });
 });

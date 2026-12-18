@@ -26,6 +26,7 @@ import { getEnvironmentVariable } from "@langchain/core/utils/env";
 import { resolveLangSmithGatewayConfig } from "@langchain/core/utils/gateway";
 import {
   BaseChatModel,
+  ChatGenerationChunkAggregator,
   type BaseChatModelCallOptions,
   type LangSmithParams,
   type BaseChatModelParams,
@@ -970,20 +971,22 @@ export class ChatGoogleGenerativeAI
     if (this.streaming) {
       const tokenUsage: TokenUsage = {};
       const stream = this._streamResponseChunks(messages, options, runManager);
-      const finalChunks: ChatGenerationChunk[] = [];
+      // One aggregator per candidate, read back in index order.
+      const aggregators = new Map<number, ChatGenerationChunkAggregator>();
 
       for await (const chunk of stream) {
         const index =
           (chunk.generationInfo as NewTokenIndices)?.completion ?? 0;
-        if (finalChunks[index] === undefined) {
-          finalChunks[index] = chunk;
-        } else {
-          finalChunks[index] = finalChunks[index].concat(chunk);
+        let aggregator = aggregators.get(index);
+        if (aggregator === undefined) {
+          aggregator = new ChatGenerationChunkAggregator();
+          aggregators.set(index, aggregator);
         }
+        aggregator.add(chunk);
       }
-      const generations = finalChunks.filter(
-        (c): c is ChatGenerationChunk => c !== undefined
-      );
+      const generations = [...aggregators.entries()]
+        .sort(([a], [b]) => a - b)
+        .map(([, aggregator]) => aggregator.result() as ChatGenerationChunk);
 
       return { generations, llmOutput: { estimatedTokenUsage: tokenUsage } };
     }

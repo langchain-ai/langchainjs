@@ -36,8 +36,11 @@ export type ChatOpenAICallOptions = ChatOpenAICompletionsCallOptions &
 
 export interface ChatOpenAIFields extends BaseChatOpenAIFields {
   /**
-   * Whether to use the responses API for all requests. If `false` the responses API will be used
-   * only when required in order to fulfill the request.
+   * Whether to use the Responses API for all requests. When set, this wins over
+   * model-name routing: `false` keeps models that default to Responses (e.g.
+   * `gpt-5.6`) on Chat Completions. Built-in/custom tools and Responses-only
+   * kwargs still route to the Responses API. When left undefined, the model
+   * name decides.
    */
   useResponsesApi?: boolean;
   /**
@@ -660,8 +663,11 @@ export class ChatOpenAI<
   CallOptions extends ChatOpenAICallOptions = ChatOpenAICallOptions,
 > extends BaseChatOpenAI<CallOptions> {
   /**
-   * Whether to use the responses API for all requests. If `false` the responses API will be used
-   * only when required in order to fulfill the request.
+   * Whether to use the Responses API for all requests. When set, this wins over
+   * model-name routing: `false` keeps models that default to Responses (e.g.
+   * `gpt-5.6`) on Chat Completions. Built-in/custom tools and Responses-only
+   * kwargs still route to the Responses API. When left undefined, the model
+   * name decides.
    */
   useResponsesApi = false;
 
@@ -706,17 +712,24 @@ export class ChatOpenAI<
       options?.truncation != null ||
       options?.include != null ||
       options?.reasoning?.summary != null ||
-      this.reasoning?.summary != null;
+      this.reasoning?.summary != null ||
+      [options?.reasoning, this.reasoning].some(
+        (reasoning) => reasoning != null && "experimental" in reasoning
+      );
     const hasCustomTools =
       options?.tools?.some(isOpenAICustomTool) ||
       options?.tools?.some(isCustomTool);
+    // An explicit `useResponsesApi` wins over model-name routing.
+    const modelPrefersResponses =
+      this.fields?.useResponsesApi === undefined &&
+      _modelPrefersResponsesAPI(this.model);
 
     return (
       this.useResponsesApi ||
       usesBuiltInTools ||
       hasResponsesOnlyKwargs ||
       hasCustomTools ||
-      _modelPrefersResponsesAPI(this.model)
+      modelPrefersResponses
     );
   }
 

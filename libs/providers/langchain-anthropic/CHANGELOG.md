@@ -1,5 +1,11 @@
 # @langchain/anthropic
 
+## 1.6.10
+
+### Patch Changes
+
+- [#12528](https://github.com/langchain-ai/langchainjs/pull/12528) [`ffaf841`](https://github.com/langchain-ai/langchainjs/commit/ffaf841518a6591600f56d3777cbf8e0cf80f108) Thanks [@philidem](https://github.com/philidem)! - `ChatAnthropic` now combines streamed chunks in linear time when `invoke()` runs on a model built with `streaming: true`. Responses with many parallel tool calls no longer block the event loop. The abort and incomplete-stream checks after the stream are unchanged.
+
 ## 1.6.9
 
 ### Patch Changes
