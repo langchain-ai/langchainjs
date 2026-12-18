@@ -94,6 +94,13 @@ export function getLines(
   // return a function that can process each incoming byte chunk:
   return function onChunk(arr: Uint8Array, flush?: boolean) {
     if (flush) {
+      // The stream may end in the middle of a line, e.g. a final data line
+      // with no trailing newline. Emit the buffered partial line first so
+      // the last message is not dropped.
+      if (buffer !== undefined && buffer.length > 0) {
+        onLine(buffer, fieldLength);
+        buffer = undefined;
+      }
       onLine(arr, 0, true);
       return;
     }
