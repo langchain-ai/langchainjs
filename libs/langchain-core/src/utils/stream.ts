@@ -81,11 +81,15 @@ export class IterableReadableStream<T>
   static fromReadableStream<T>(stream: ReadableStream<T>) {
     // From https://developer.mozilla.org/en-US/docs/Web/API/Streams_API/Using_readable_streams#reading_the_stream
     const reader = stream.getReader();
+    let cancelled = false;
     return new IterableReadableStream<T>({
       start(controller) {
         return pump();
         function pump(): Promise<T | undefined> {
           return reader.read().then(({ done, value }) => {
+            if (cancelled) {
+              return;
+            }
             // When no more data needs to be consumed, close the stream
             if (done) {
               controller.close();
@@ -97,8 +101,12 @@ export class IterableReadableStream<T>
           });
         }
       },
-      cancel() {
-        reader.releaseLock();
+      cancel(reason) {
+        cancelled = true;
+        // Cancel the source stream as well, so breaking out of iteration
+        // stops the producer (e.g. aborts the underlying fetch body)
+        // instead of only releasing the reader lock.
+        return reader.cancel(reason);
       },
     });
   }
