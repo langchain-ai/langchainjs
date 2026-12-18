@@ -192,10 +192,9 @@ export function ensureConfig<CallOptions extends RunnableConfig>(
       typeof empty.configurable.model === "string" &&
       empty.metadata?.model === undefined
     ) {
-      if (!empty.metadata) {
-        empty.metadata = {};
-      }
-      empty.metadata.model = empty.configurable.model;
+      // Copy instead of writing into the metadata object, which may be the
+      // caller's own object or the parent run's metadata.
+      empty.metadata = { ...empty.metadata, model: empty.configurable.model };
     }
   }
   if (empty.timeout !== undefined) {
@@ -207,12 +206,10 @@ export function ensureConfig<CallOptions extends RunnableConfig>(
     // Preserve the numeric timeout for downstream consumers that need to pass
     // an explicit timeout value to underlying SDKs in addition to an AbortSignal.
     // We store it in metadata to avoid changing the public config shape.
-    if (!empty.metadata) {
-      empty.metadata = {};
-    }
-    // Do not overwrite if already set upstream.
-    if (empty.metadata.timeoutMs === undefined) {
-      empty.metadata.timeoutMs = originalTimeoutMs;
+    // Do not overwrite if already set upstream. Copy instead of writing into
+    // the metadata object, which may be the caller's own object.
+    if (empty.metadata?.timeoutMs === undefined) {
+      empty.metadata = { ...empty.metadata, timeoutMs: originalTimeoutMs };
     }
     if (empty.signal !== undefined) {
       if ("any" in AbortSignal) {
