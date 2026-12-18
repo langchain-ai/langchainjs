@@ -110,6 +110,7 @@ export class SystemMessageChunk<
         chunk.response_metadata
       ),
       id: this.id ?? chunk.id,
+      name: this.name ?? chunk.name,
     });
   }
 
