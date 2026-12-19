@@ -149,8 +149,8 @@ export class MCPAdapter {
         serverConfig.outputHandling
       );
       const defaultToolTimeout =
-        parsedServerConfig.defaultToolTimeout ??
-        serverConfig.defaultToolTimeout;
+        serverConfig.defaultToolTimeout ??
+        parsedServerConfig.defaultToolTimeout;
 
       this.#loadToolsOptions[serverName] = {
         logLevel: serverConfig.logLevel,
