@@ -134,6 +134,37 @@ describe("DictPromptTemplate", () => {
     );
   });
 
+  it("should keep list items that are not template strings", async () => {
+    const prompt = new DictPromptTemplate({
+      template: {
+        list: ["{text}", null, 1, true, ["{text}", "nested"]],
+        nullable: null,
+      },
+      templateFormat: "f-string",
+    });
+
+    expect(prompt.inputVariables).toEqual(["text"]);
+    await expect(prompt.format({ text: "hi" })).resolves.toEqual({
+      list: ["hi", null, 1, true, ["hi", "nested"]],
+      nullable: null,
+    });
+  });
+
+  it("should count list nesting towards the depth limit", () => {
+    let template: Record<string, unknown> = { text: "{text}" };
+    for (let i = 0; i < MAX_PROMPT_TEMPLATE_DEPTH + 1; i += 1) {
+      template = { nested: [template] };
+    }
+
+    expect(
+      () =>
+        new DictPromptTemplate({
+          template,
+          templateFormat: "f-string",
+        })
+    ).toThrow("Prompt template nesting exceeds maximum depth");
+  });
+
   it("should reject deeply nested dict templates in constructor", () => {
     const template = createNestedTemplate(MAX_PROMPT_TEMPLATE_DEPTH + 1);
 
