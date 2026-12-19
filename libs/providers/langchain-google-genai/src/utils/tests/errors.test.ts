@@ -1,6 +1,10 @@
 import { describe, expect, test } from "vitest";
 import { LangChainError, getRetryable } from "@langchain/core/errors";
-import { EmptyContentError } from "../errors.js";
+import {
+  EmptyContentError,
+  getGoogleRetryAfterMs,
+  normalizeGoogleGenerativeAIError,
+} from "../errors.js";
 
 describe("EmptyContentError", () => {
   test("is a LangChainError and reports as such via isInstance", () => {
@@ -58,5 +62,57 @@ describe("EmptyContentError", () => {
     });
 
     expect(error.message).toBe("custom message");
+  });
+});
+
+describe("Google RetryInfo handling", () => {
+  const retryInfoError = {
+    errorDetails: [
+      {
+        "@type": "type.googleapis.com/google.rpc.RetryInfo",
+        retryDelay: "30s",
+      },
+    ],
+  };
+
+  test("reads the retryDelay protobuf duration", () => {
+    expect(getGoogleRetryAfterMs(retryInfoError)).toBe(30_000);
+    expect(
+      getGoogleRetryAfterMs({
+        errorDetails: [{ retryDelay: "250ms" }],
+      })
+    ).toBe(250);
+    expect(
+      getGoogleRetryAfterMs({
+        errorDetails: [{ retryDelay: "1.5s" }],
+      })
+    ).toBe(1_500);
+  });
+
+  test("returns undefined when there is no RetryInfo", () => {
+    expect(getGoogleRetryAfterMs(new Error("nope"))).toBeUndefined();
+    expect(
+      getGoogleRetryAfterMs({ errorDetails: [{ retryDelay: "soon" }] })
+    ).toBeUndefined();
+  });
+
+  test("copies retryDelay onto the error as retryAfterMs", () => {
+    const error = Object.assign(new Error("rate limited"), retryInfoError);
+
+    expect(normalizeGoogleGenerativeAIError(error)).toBe(error);
+    expect((error as Error & { retryAfterMs?: number }).retryAfterMs).toBe(
+      30_000
+    );
+  });
+
+  test("keeps an existing retryAfterMs", () => {
+    const error = Object.assign(new Error("rate limited"), {
+      ...retryInfoError,
+      retryAfterMs: 42,
+    });
+
+    normalizeGoogleGenerativeAIError(error);
+
+    expect((error as Error & { retryAfterMs?: number }).retryAfterMs).toBe(42);
   });
 });
