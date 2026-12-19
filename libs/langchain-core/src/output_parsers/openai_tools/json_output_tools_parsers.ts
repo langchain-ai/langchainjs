@@ -252,8 +252,6 @@ export class JsonOutputKeyToolsParser<
 
   lc_serializable = true;
 
-  returnId = false;
-
   /** The type of tool calls to return. */
   keyName: string;
 
@@ -323,6 +321,25 @@ export class JsonOutputKeyToolsParser<
     }
   }
 
+  /**
+   * Validate one parsed tool call. With `returnId`, the schema describes
+   * the call's arguments, so only `args` is validated and `type` and `id`
+   * are kept as-is.
+   */
+  private async _validateToolCallResult(
+    // oxlint-disable-next-line @typescript-eslint/no-explicit-any
+    value: ParsedToolCall | Record<string, any>
+    // oxlint-disable-next-line @typescript-eslint/no-explicit-any
+  ): Promise<any> {
+    if (!this.returnId) {
+      return this._validateResult(value);
+    }
+    const validatedArgs = await this._validateResult(
+      (value as ParsedToolCall).args
+    );
+    return { ...(value as ParsedToolCall), args: validatedArgs };
+  }
+
   // oxlint-disable-next-line @typescript-eslint/no-explicit-any
   async parsePartialResult(generations: ChatGeneration[]): Promise<any> {
     const results = await super.parsePartialResult(generations);
@@ -365,10 +382,10 @@ export class JsonOutputKeyToolsParser<
       );
     }
     if (this.returnSingle) {
-      return this._validateResult(returnedValues[0]);
+      return this._validateToolCallResult(returnedValues[0]);
     }
     const toolCallResults = await Promise.all(
-      returnedValues.map((value) => this._validateResult(value))
+      returnedValues.map((value) => this._validateToolCallResult(value))
     );
     return toolCallResults;
   }
