@@ -39,10 +39,42 @@ export type ToJSONSchemaParams = NonNullable<
 const _jsonSchemaCache = new WeakMap<object, JSONSchema>();
 
 /**
+ * Defaults zod's `io` option to `"input"`, so the JSON schema describes what
+ * the schema accepts rather than what it produces once parsed. A field with a
+ * `.default()` may be omitted by the caller, so it is not listed in
+ * `required`. Callers can still pass `io: "output"`.
+ *
+ * In input mode zod leaves `additionalProperties` unset on objects without a
+ * catchall, whereas output mode sets it to `false`. Put that back, so the only
+ * difference from output mode is `required`, then run the caller's override.
+ */
+function withInputDefaults(params?: ToJSONSchemaParams): ToJSONSchemaParams {
+  const merged: ToJSONSchemaParams = { io: "input", ...params };
+  if (merged.io !== "input") return merged;
+  const callerOverride = params?.override;
+  return {
+    ...merged,
+    override(ctx) {
+      const def = ctx.zodSchema._zod.def;
+      if (
+        def.type === "object" &&
+        !("catchall" in def && def.catchall) &&
+        ctx.jsonSchema.type === "object" &&
+        ctx.jsonSchema.additionalProperties === undefined
+      ) {
+        ctx.jsonSchema.additionalProperties = false;
+      }
+      callerOverride?.(ctx);
+    },
+  };
+}
+
+/**
  * Converts a Standard JSON schema, Zod schema or JSON schema to a JSON schema.
  * Results are cached by schema reference when no custom params are passed.
  * @param schema - The schema to convert.
- * @param params - The parameters to pass to the toJSONSchema function.
+ * @param params - The parameters to pass to the toJSONSchema function. For
+ * zod v4 schemas, `io` defaults to `"input"`.
  * @returns The converted schema.
  */
 export function toJsonSchema(
@@ -66,12 +98,13 @@ export function toJsonSchema(
       target: "draft-07",
     }) as JSONSchema;
   } else if (isZodSchemaV4(schema)) {
+    const zodParams = withInputDefaults(params);
     const inputSchema = interopZodTransformInputSchema(schema, true);
     if (isZodObjectV4(inputSchema)) {
       const strictSchema = interopZodObjectStrict(inputSchema, true);
-      result = toJSONSchema(strictSchema as unknown as $ZodType, params);
+      result = toJSONSchema(strictSchema as unknown as $ZodType, zodParams);
     } else {
-      result = toJSONSchema(schema as unknown as $ZodType, params);
+      result = toJSONSchema(schema as unknown as $ZodType, zodParams);
     }
   } else if (isZodSchemaV3(schema)) {
     result = zodToJsonSchema(schema as never);
