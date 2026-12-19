@@ -1801,6 +1801,79 @@ describe("MultiServerMCPClient", () => {
       expect(Client.prototype.connect).toHaveBeenCalled();
     });
 
+    test.each([
+      {
+        transport: "stdio" as const,
+        config: {
+          transport: "stdio" as const,
+          command: "python",
+          args: ["./script.py"],
+          restart: { enabled: true, maxAttempts: 1, delayMs: 10 },
+        },
+        Transport: StdioClientTransport,
+      },
+      {
+        transport: "sse" as const,
+        config: {
+          transport: "sse" as const,
+          url: "http://localhost:8000/sse",
+          reconnect: { enabled: true, maxAttempts: 1, delayMs: 10 },
+        },
+        Transport: SSEClientTransport,
+      },
+    ])(
+      "tools loaded before a $transport reconnect call the new client",
+      async ({ config, Transport }) => {
+        const client = new MultiServerMCPClient({
+          "test-server": { mode: "legacy", ...config },
+        });
+
+        const [tool] = await client.getTools();
+        const transport = (Transport as Mock).mock.results[0]?.value as {
+          onclose?: () => Promise<void> | void;
+        };
+        await transport.onclose?.();
+        await vi.waitFor(() =>
+          expect((Client as Mock).mock.results.length).toBe(2)
+        );
+
+        const reconnected = (Client as Mock).mock.results[1]?.value;
+        (Client.prototype.callTool as Mock).mockClear();
+        await tool.invoke({});
+
+        expect(Client.prototype.callTool).toHaveBeenCalledTimes(1);
+        expect((Client.prototype.callTool as Mock).mock.contexts[0]).toBe(
+          reconnected
+        );
+        await client.close();
+      }
+    );
+
+    test("tools loaded before close() keep their own client", async () => {
+      const client = new MultiServerMCPClient({
+        "test-server": {
+          mode: "legacy",
+          transport: "stdio" as const,
+          command: "python",
+          args: ["./script.py"],
+        },
+      });
+
+      const [tool] = await client.getTools();
+      const original = (Client as Mock).mock.results[0]?.value;
+      await client.close();
+      await client.getTools();
+      expect((Client as Mock).mock.results.length).toBe(2);
+
+      (Client.prototype.callTool as Mock).mockClear();
+      await tool.invoke({});
+
+      expect((Client.prototype.callTool as Mock).mock.contexts[0]).toBe(
+        original
+      );
+      await client.close();
+    });
+
     test("a close during the reconnect backoff cancels the reconnect", async () => {
       const client = new MultiServerMCPClient({
         "test-server": {

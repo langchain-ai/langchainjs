@@ -250,7 +250,14 @@ export class MCPAdapter {
             serverName,
             client,
             customTransportOptions?.cacheMode,
-            signal
+            signal,
+            // Tools from a closed epoch stay on their own client.
+            () =>
+              signal.aborted
+                ? undefined
+                : this.#clientConnections.get(
+                    this.#transportOptions(serverName, customTransportOptions)
+                  )
           );
           return [serverName, tools] as const;
         } catch (error) {
@@ -994,7 +1001,8 @@ export class MCPAdapter {
     serverName: string,
     client: Client,
     cacheMode: CacheMode = "use",
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    currentClient?: () => Client | undefined
   ): Promise<DynamicStructuredTool[]> {
     const existing = this.#toolsByClient.get(client);
     let previous = existing;
@@ -1027,7 +1035,8 @@ export class MCPAdapter {
         serverName,
         client,
         descriptors,
-        this.#loadToolsOptions[serverName]
+        this.#loadToolsOptions[serverName],
+        currentClient
       );
 
       if (cacheMode !== "bypass") {
