@@ -1,5 +1,6 @@
 import { test, expect } from "vitest";
 import { FakeStreamingLLM } from "../../utils/testing/index.js";
+import { AIMessage, AIMessageChunk } from "../../messages/index.js";
 import { BytesOutputParser } from "../bytes.js";
 import {
   CommaSeparatedListOutputParser,
@@ -18,6 +19,34 @@ test("BytesOutputParser", async () => {
   }
   expect(chunks.length).toEqual("Hi there!".length);
   expect(chunks.join("")).toEqual("Hi there!");
+});
+
+test("BytesOutputParser encodes text from content-block messages", async () => {
+  const parser = new BytesOutputParser();
+  const decoder = new TextDecoder();
+  const message = new AIMessage({
+    content: [
+      { type: "text", text: "hello" },
+      { type: "reasoning", reasoning: "do not encode this" },
+    ],
+  });
+
+  expect(decoder.decode(await parser.invoke(message))).toEqual("hello");
+
+  async function* chunks() {
+    yield new AIMessageChunk({
+      content: [{ type: "text", text: "hel" }],
+    });
+    yield new AIMessageChunk({
+      content: [{ type: "text", text: "lo" }],
+    });
+  }
+
+  const streamed: string[] = [];
+  for await (const chunk of parser.transform(chunks(), {})) {
+    streamed.push(decoder.decode(chunk));
+  }
+  expect(streamed.join("")).toEqual("hello");
 });
 
 async function acc(iter: AsyncGenerator<string[]>): Promise<string[][]> {
