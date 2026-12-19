@@ -514,4 +514,227 @@ describe("anthropicTranslator", () => {
     expect(message2.contentBlocks).toEqual(expectedContent);
     expect(message2.content).toEqual(expectedContent);
   });
+
+  it("should translate failed server tool results to error results", () => {
+    const message = new AIMessage({
+      content: [
+        {
+          type: "server_tool_use",
+          id: "srvtoolu_search",
+          name: "web_search",
+          input: { query: "latest news" },
+        },
+        {
+          type: "web_search_tool_result",
+          tool_use_id: "srvtoolu_search",
+          content: {
+            type: "web_search_tool_result_error",
+            error_code: "max_uses_exceeded",
+          },
+        },
+        {
+          type: "server_tool_use",
+          id: "srvtoolu_code",
+          name: "code_execution",
+          input: { code: "print(1)" },
+        },
+        {
+          type: "code_execution_tool_result",
+          tool_use_id: "srvtoolu_code",
+          content: {
+            type: "code_execution_tool_result_error",
+            error_code: "unavailable",
+          },
+        },
+        {
+          type: "mcp_tool_use",
+          id: "mcptoolu_1",
+          name: "echo",
+          server_name: "example",
+          input: { text: "hi" },
+        },
+        {
+          type: "mcp_tool_result",
+          tool_use_id: "mcptoolu_1",
+          is_error: true,
+          content: [{ type: "text", text: "Tool failed" }],
+        },
+      ],
+      response_metadata: { model_provider: "anthropic" },
+    });
+
+    expect(
+      message.contentBlocks.filter((b) => b.type === "server_tool_call_result")
+    ).toEqual([
+      {
+        type: "server_tool_call_result",
+        name: "web_search",
+        toolCallId: "srvtoolu_search",
+        status: "error",
+        output: {
+          type: "web_search_tool_result_error",
+          error_code: "max_uses_exceeded",
+        },
+      },
+      {
+        type: "server_tool_call_result",
+        name: "code_execution",
+        toolCallId: "srvtoolu_code",
+        status: "error",
+        output: {
+          type: "code_execution_tool_result_error",
+          error_code: "unavailable",
+        },
+      },
+      {
+        type: "server_tool_call_result",
+        name: "mcp_tool_use",
+        toolCallId: "mcptoolu_1",
+        status: "error",
+        output: [{ type: "text", text: "Tool failed" }],
+      },
+    ]);
+  });
+
+  it("should translate a streamed failed web search result chunk", () => {
+    const chunk = new AIMessageChunk({
+      content: [
+        {
+          index: 1,
+          type: "web_search_tool_result",
+          tool_use_id: "srvtoolu_search",
+          content: {
+            type: "web_search_tool_result_error",
+            error_code: "too_many_requests",
+          },
+        },
+      ],
+      response_metadata: { model_provider: "anthropic" },
+    });
+
+    expect(chunk.contentBlocks).toEqual([
+      {
+        type: "server_tool_call_result",
+        name: "web_search",
+        toolCallId: "srvtoolu_search",
+        status: "error",
+        output: {
+          type: "web_search_tool_result_error",
+          error_code: "too_many_requests",
+        },
+      },
+    ]);
+  });
+
+  it("should translate web fetch calls and results", () => {
+    const fetchResult = {
+      type: "web_fetch_tool_result",
+      tool_use_id: "srvtoolu_fetch",
+      content: {
+        type: "web_fetch_result",
+        url: "https://example.com/article",
+        retrieved_at: "2025-08-25T10:30:00Z",
+        content: {
+          type: "document",
+          source: {
+            type: "text",
+            media_type: "text/plain",
+            data: "Full text content of the article...",
+          },
+          title: "Article Title",
+          citations: { enabled: true },
+        },
+      },
+    };
+    const message = new AIMessage({
+      content: [
+        {
+          type: "server_tool_use",
+          id: "srvtoolu_fetch",
+          name: "web_fetch",
+          input: { url: "https://example.com/article" },
+        },
+        fetchResult,
+        {
+          type: "server_tool_use",
+          id: "srvtoolu_fetch_2",
+          name: "web_fetch",
+          input: { url: "https://example.com/private" },
+        },
+        {
+          type: "web_fetch_tool_result",
+          tool_use_id: "srvtoolu_fetch_2",
+          content: {
+            type: "web_fetch_tool_result_error",
+            error_code: "url_not_accessible",
+          },
+        },
+      ],
+      response_metadata: { model_provider: "anthropic" },
+    });
+
+    expect(message.contentBlocks).toEqual([
+      {
+        type: "server_tool_call",
+        id: "srvtoolu_fetch",
+        name: "web_fetch",
+        args: { url: "https://example.com/article" },
+      },
+      {
+        type: "server_tool_call_result",
+        name: "web_fetch",
+        toolCallId: "srvtoolu_fetch",
+        status: "success",
+        output: fetchResult.content,
+      },
+      {
+        type: "server_tool_call",
+        id: "srvtoolu_fetch_2",
+        name: "web_fetch",
+        args: { url: "https://example.com/private" },
+      },
+      {
+        type: "server_tool_call_result",
+        name: "web_fetch",
+        toolCallId: "srvtoolu_fetch_2",
+        status: "error",
+        output: {
+          type: "web_fetch_tool_result_error",
+          error_code: "url_not_accessible",
+        },
+      },
+    ]);
+  });
+
+  it("should read the web fetch url from streamed input json deltas", () => {
+    const start = new AIMessageChunk({
+      content: [
+        {
+          index: 0,
+          type: "server_tool_use",
+          id: "srvtoolu_fetch",
+          name: "web_fetch",
+          input: "",
+        },
+      ],
+      response_metadata: { model_provider: "anthropic" },
+    });
+    const delta = (partialJson: string) =>
+      new AIMessageChunk({
+        content: [{ index: 0, type: "input_json_delta", input: partialJson }],
+        response_metadata: { model_provider: "anthropic" },
+      });
+    const chunk = start
+      .concat(delta('{"url": "https://exa'))
+      .concat(delta('mple.com/article"}'));
+
+    expect(chunk.contentBlocks).toEqual([
+      {
+        type: "server_tool_call",
+        id: "srvtoolu_fetch",
+        name: "web_fetch",
+        args: { url: "https://example.com/article" },
+      },
+    ]);
+  });
 });
