@@ -788,6 +788,17 @@
         "default": "./dist/utils/ssrf.js"
       }
     },
+    "./utils/ssrf/node": {
+      "input": "./src/utils/ssrf/node.ts",
+      "require": {
+        "types": "./dist/utils/ssrf/node.d.cts",
+        "default": "./dist/utils/ssrf/node.cjs"
+      },
+      "import": {
+        "types": "./dist/utils/ssrf/node.d.ts",
+        "default": "./dist/utils/ssrf/node.js"
+      }
+    },
     "./utils/standard_schema": {
       "input": "./src/utils/standard_schema.ts",
       "require": {
