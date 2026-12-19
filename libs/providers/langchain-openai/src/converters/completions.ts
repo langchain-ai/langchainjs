@@ -730,6 +730,7 @@ export const convertStandardContentMessageToCompletionsMessage: Converter<
       name: message.name ?? "",
       content: message.contentBlocks
         .filter((block) => block.type === "text")
+        .map((block) => block.text)
         .join(""),
     };
   }
