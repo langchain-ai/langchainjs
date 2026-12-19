@@ -221,9 +221,12 @@ export class ProviderStrategy<T = unknown> {
 
   static fromSchema<T = unknown>(
     schema: InteropZodType<T> | SerializableSchema | Record<string, unknown>,
-    strict?: boolean
+    strict = PROVIDER_STRATEGY_DEFAULT_STRICT
   ): ProviderStrategy<T> | ProviderStrategy<Record<string, unknown>> {
-    const asJsonSchema = toJsonSchema(schema);
+    const asJsonSchema = toJsonSchema(
+      schema,
+      strict ? { io: "output" } : undefined
+    );
     return new ProviderStrategy(asJsonSchema, strict) as
       | ProviderStrategy<T>
       | ProviderStrategy<Record<string, unknown>>;

@@ -45,6 +45,7 @@ import {
 import {
   type FunctionDef,
   formatFunctionDefinitions,
+  getToolParameters,
   OpenAIToolChoice,
   _convertToOpenAITool,
   ChatOpenAIToolType,
@@ -781,6 +782,7 @@ export abstract class BaseChatOpenAI<
           ...tool,
           function: {
             ...tool.function,
+            parameters: getToolParameters(tool.function, fields.strict),
             strict: fields.strict,
           },
         };
@@ -1231,7 +1233,11 @@ export abstract class BaseChatOpenAI<
       }
     } else {
       let functionName = name ?? "extract";
-      const asJsonSchema = toJsonSchema(schema);
+      const strict = config?.strict ?? this.supportsStrictToolCalling;
+      const asJsonSchema = toJsonSchema(
+        schema,
+        strict ? { io: "output" } : undefined
+      );
 
       // Is function calling
       let toolFunction: FunctionDefinition;

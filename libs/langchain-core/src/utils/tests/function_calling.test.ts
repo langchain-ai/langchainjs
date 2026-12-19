@@ -1,10 +1,40 @@
 import { z } from "zod/v3";
+import { z as z4 } from "zod/v4";
 import { test, expect } from "vitest";
 import {
   convertToOpenAIFunction,
   convertToOpenAITool,
 } from "../function_calling.js";
 import { FakeTool } from "../testing/index.js";
+
+test("Zod 4 defaults may be omitted unless strict tool calling is requested", async () => {
+  const tool = new FakeTool({
+    name: "search",
+    description: "Search documents",
+    schema: z4.strictObject({
+      query: z4.string(),
+      limit: z4.number().int().default(10),
+    }),
+  });
+
+  const input = convertToOpenAITool(tool).function.parameters;
+  expect(input).toMatchObject({
+    required: ["query"],
+    properties: { limit: { default: 10 } },
+    additionalProperties: false,
+  });
+  expect(await tool.invoke({ query: "abc" })).toEqual(
+    JSON.stringify({ query: "abc", limit: 10 })
+  );
+
+  expect(convertToOpenAITool(tool, { strict: true }).function).toMatchObject({
+    strict: true,
+    parameters: { required: ["query", "limit"], additionalProperties: false },
+  });
+  expect(
+    convertToOpenAITool(tool, { strict: false }).function.parameters
+  ).toEqual(input);
+});
 
 test("Can convert tool to OpenAI Functions format", async () => {
   const tool = new FakeTool({

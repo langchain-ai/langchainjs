@@ -599,6 +599,20 @@ describe("structured output handling", () => {
     });
 
     describe("strict flag", () => {
+      it("keeps Zod 4 defaults required only for strict provider output", () => {
+        const schema = z4.object({
+          query: z4.string(),
+          limit: z4.number().default(10),
+        });
+        expect(providerStrategy(schema).schema.required).toEqual([
+          "query",
+          "limit",
+        ]);
+        expect(
+          providerStrategy({ schema, strict: false }).schema.required
+        ).toEqual(["query"]);
+      });
+
       it("should default to true when strict is not provided", () => {
         const strategy = ProviderStrategy.fromSchema(
           z.object({

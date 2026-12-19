@@ -43,7 +43,11 @@ export function convertToOpenAIFunction(
   return {
     name: tool.name,
     description: tool.description,
-    parameters: toJsonSchema(tool.schema),
+    // OpenAI strict mode requires every property, including Zod defaults.
+    parameters: toJsonSchema(
+      tool.schema,
+      fieldsCopy?.strict ? { io: "output" } : undefined
+    ),
     // Do not include the `strict` field if it is `undefined`.
     ...(fieldsCopy?.strict !== undefined ? { strict: fieldsCopy.strict } : {}),
   };
@@ -74,16 +78,14 @@ export function convertToOpenAITool(
   // @TODO 0.3.0 Remove the `number` typing
   const fieldsCopy = typeof fields === "number" ? undefined : fields;
 
-  let toolDef: ToolDefinition | undefined;
   if (isLangChainTool(tool)) {
-    toolDef = {
+    return {
       type: "function",
-      function: convertToOpenAIFunction(tool),
+      function: convertToOpenAIFunction(tool, fieldsCopy),
     };
-  } else {
-    toolDef = tool as ToolDefinition;
   }
 
+  const toolDef = tool as ToolDefinition;
   if (fieldsCopy?.strict !== undefined) {
     // oxlint-disable-next-line @typescript-eslint/no-explicit-any
     (toolDef.function as any).strict = fieldsCopy.strict;

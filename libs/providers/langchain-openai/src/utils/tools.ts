@@ -7,21 +7,29 @@ import {
   isLangChainTool,
 } from "@langchain/core/utils/function_calling";
 import { DynamicTool, StructuredToolInterface } from "@langchain/core/tools";
-import { isInteropZodSchema } from "@langchain/core/utils/types";
+import {
+  isInteropZodSchema,
+  isZodSchemaV4,
+  type InteropZodType,
+} from "@langchain/core/utils/types";
 import { toJsonSchema } from "@langchain/core/utils/json_schema";
 import { ToolCall } from "@langchain/core/messages/tool";
 
-/**
- * Formats a tool in either OpenAI format, or LangChain structured tool format
- * into an OpenAI tool format. If the tool is already in OpenAI format, return without
- * any changes. If it is in LangChain structured tool format, convert it to OpenAI tool format
- * using OpenAI's `zodFunction` util, falling back to `convertToOpenAIFunction` if the parameters
- * returned from the `zodFunction` util are not defined.
- *
- * @param {BindToolsInput} tool The tool to convert to an OpenAI tool.
- * @param {Object} [fields] Additional fields to add to the OpenAI tool.
- * @returns {ToolDefinition} The inputted tool in OpenAI tool format.
- */
+// The SDK parse path can enable strict mode after bindTools has converted the schema.
+const boundSchemas = new WeakMap<object, InteropZodType>();
+
+export function getToolParameters(
+  fn: ToolDefinition["function"] & { strict?: boolean },
+  strict?: boolean
+): ToolDefinition["function"]["parameters"] {
+  const schema = boundSchemas.get(fn);
+  if (!schema || strict === undefined || strict === Boolean(fn.strict)) {
+    return fn.parameters;
+  }
+  return toJsonSchema(schema, strict ? { io: "output" } : undefined);
+}
+
+/** Convert a tool to OpenAI format, retaining its Zod schema for per-call strict overrides. */
 export function _convertToOpenAITool(
   tool: BindToolsInput,
   fields?: {
@@ -32,21 +40,11 @@ export function _convertToOpenAITool(
     strict?: boolean;
   }
 ): OpenAIClient.Chat.Completions.ChatCompletionFunctionTool {
-  let toolDef: OpenAIClient.Chat.Completions.ChatCompletionFunctionTool;
-
-  if (isLangChainTool(tool)) {
-    toolDef = formatToOpenAITool(
-      tool
-    ) as OpenAIClient.Chat.Completions.ChatCompletionFunctionTool;
-  } else {
-    toolDef = tool as OpenAIClient.Chat.Completions.ChatCompletionFunctionTool;
+  const converted = formatToOpenAITool(tool, fields);
+  if (isLangChainTool(tool) && isZodSchemaV4(tool.schema)) {
+    boundSchemas.set(converted.function, tool.schema);
   }
-
-  if (fields?.strict !== undefined) {
-    toolDef.function.strict = fields.strict;
-  }
-
-  return toolDef;
+  return converted as OpenAIClient.Chat.Completions.ChatCompletionFunctionTool;
 }
 
 type OpenAIFunction = OpenAIClient.Chat.ChatCompletionCreateParams.Function;

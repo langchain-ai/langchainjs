@@ -11,6 +11,7 @@ import {
   ChatOpenAIToolType,
   convertCompletionsCustomTool,
   formatToOpenAIToolChoice,
+  getToolParameters,
   isBuiltInTool,
   isBuiltInToolChoice,
   isCustomTool,
@@ -433,7 +434,7 @@ export class ChatOpenAIResponses<
         reducedTools.push({
           type: "function",
           name: tool.function.name,
-          parameters: tool.function.parameters,
+          parameters: getToolParameters(tool.function, fields.strict),
           description: tool.function.description,
           strict: fields?.strict ?? null,
           ...extra,

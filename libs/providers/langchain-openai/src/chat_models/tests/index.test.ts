@@ -1,6 +1,7 @@
 /* oxlint-disable @typescript-eslint/no-explicit-any */
 import { it, test, expect, describe, beforeAll, afterAll, vi } from "vitest";
 import { z } from "zod/v3";
+import { z as z4 } from "zod/v4";
 import { toJsonSchema } from "@langchain/core/utils/json_schema";
 import { load } from "@langchain/core/load";
 import { tool } from "@langchain/core/tools";
@@ -256,6 +257,72 @@ describe("ChatOpenAI", () => {
   });
 
   describe("strict tool calling", () => {
+    const searchSchema = z4.object({
+      query: z4.string(),
+      limit: z4.number().default(10),
+    });
+
+    const search = tool(({ query }) => query, {
+      name: "search",
+      schema: searchSchema,
+    });
+
+    it("keeps Zod 4 defaults required when the response format forces strict tools", () => {
+      const model = new ChatOpenAI({ model: "gpt-4o" });
+      const bound = model.bindTools([search], {
+        response_format: {
+          type: "json_schema",
+          json_schema: { name: "results", schema: searchSchema },
+        },
+      }) as ChatOpenAI;
+      const params = bound.invocationParams();
+      const schema = {
+        required: ["query", "limit"],
+        additionalProperties: false,
+      };
+      expect(params).toMatchObject({
+        tools: [{ function: { strict: true, parameters: schema } }],
+        response_format: { json_schema: { strict: true, schema } },
+      });
+    });
+
+    it.each([false, true])(
+      "respects strict overrides after binding Zod 4 defaults (Responses: %s)",
+      (useResponsesApi) => {
+        const model = new ChatOpenAI({ model: "gpt-4o", useResponsesApi });
+        const bound = model.bindTools([search]) as ChatOpenAI;
+        for (const strict of [true, false]) {
+          const required = strict ? ["query", "limit"] : ["query"];
+          const fn = { strict, parameters: { required } };
+          expect(bound.invocationParams({ strict }).tools).toMatchObject([
+            useResponsesApi ? fn : { function: fn },
+          ]);
+        }
+      }
+    );
+
+    it.each([
+      { strict: true, required: ["query", "limit"] },
+      { strict: undefined, required: ["query", "limit"] },
+      { strict: false, required: ["query"] },
+    ])(
+      "uses the effective strict setting for Zod 4 defaults in function calling output (strict: $strict)",
+      ({ strict, required }) => {
+        const model = new ChatOpenAICompletions({
+          model: "gpt-4o",
+          supportsStrictToolCalling: true,
+        });
+        const withConfig = vi.spyOn(model, "withConfig");
+        model.withStructuredOutput(searchSchema, {
+          method: "functionCalling",
+          strict,
+        });
+        expect(withConfig.mock.calls[0][0]).toMatchObject({
+          tools: [{ function: { parameters: { required } } }],
+        });
+      }
+    );
+
     const weatherTool = {
       type: "function" as const,
       function: {
