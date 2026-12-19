@@ -224,6 +224,7 @@
             "interactions:UrlContextCallStep",
             "interactions:UrlContextResult",
             "interactions:UrlContextResultStep",
+            "interactions:SystemInputStep",
             "interactions:UserInputStep",
             "interactions:VerbatimTranscriptionMode",
             "interactions:VideoConfig",
