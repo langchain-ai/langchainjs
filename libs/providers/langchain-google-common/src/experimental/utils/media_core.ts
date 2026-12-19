@@ -1,6 +1,12 @@
 import { v1, v4 } from "@langchain/core/utils/uuid"; // FIXME - it is importing the wrong uuid, so v6 and v7 aren't implemented
 import { BaseStore } from "@langchain/core/stores";
 import { Serializable } from "@langchain/core/load/serializable";
+import { raceWithSignal } from "@langchain/core/runnables";
+import {
+  isCloudMetadata,
+  isLocalhost,
+  isPrivateIp,
+} from "@langchain/core/utils/ssrf";
 
 export type MediaBlobData = {
   value: string; // In Base64 encoding
@@ -494,7 +500,76 @@ export class ReadThroughBlobStore extends BlobStore {
   }
 }
 
+export interface SimpleWebBlobStoreOptions extends BlobStoreOptions {
+  /** Total time allowed for DNS lookup and downloading, in milliseconds (default: 30,000). */
+  timeoutMs?: number;
+
+  /** Maximum decoded response body size in bytes (default: 50 MB). */
+  maxBytes?: number;
+}
+
+function isBlockedMediaHost(host: string): boolean {
+  return (
+    isLocalhost(host) ||
+    host.endsWith(".localhost") ||
+    isCloudMetadata(host, host) ||
+    isPrivateIp(host) ||
+    host === "::" ||
+    host.startsWith("::ffff:")
+  );
+}
+
+function parseWebMediaUrl(path?: string, base?: URL): URL | undefined {
+  if (path === undefined) return undefined;
+
+  try {
+    const url = new URL(path, base);
+    if (
+      (url.protocol !== "https:" && url.protocol !== "http:") ||
+      url.username ||
+      url.password
+    ) {
+      return undefined;
+    }
+    const host = url.hostname.replace(/^\[|\]$|\.$/g, "");
+    return isBlockedMediaHost(host) ? undefined : url;
+  } catch {
+    return undefined;
+  }
+}
+
+const MAX_WEB_MEDIA_REDIRECTS = 5;
+const WEB_MEDIA_REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
+async function getWebMediaDns() {
+  const dnsModule = "node:dns/promises";
+  const dns: unknown = await import(dnsModule).catch(() => undefined);
+  if (
+    dns &&
+    typeof dns === "object" &&
+    "lookup" in dns &&
+    typeof dns.lookup === "function"
+  ) {
+    return { lookup: dns.lookup };
+  }
+  return undefined;
+}
+
+/** Fetches public web media on runtimes that support Node.js DNS lookup. */
 export class SimpleWebBlobStore extends BlobStore {
+  private readonly timeoutMs: number;
+
+  private readonly maxBytes: number;
+
+  constructor(opts?: SimpleWebBlobStoreOptions) {
+    super(opts);
+    this.timeoutMs = opts?.timeoutMs ?? 30_000;
+    this.maxBytes = opts?.maxBytes ?? 50_000_000;
+    if (!Number.isSafeInteger(this.maxBytes) || this.maxBytes < 0) {
+      throw new RangeError("maxBytes must be a non-negative safe integer");
+    }
+  }
+
   _notImplementedException() {
     throw new Error("Not implemented for SimpleWebBlobStore");
   }
@@ -504,20 +579,57 @@ export class SimpleWebBlobStore extends BlobStore {
     _opts?: BlobStoreStoreOptions
   ): Promise<boolean> {
     return (
-      (await super.hasValidPath(path, { pathPrefix: "https://" })) ||
-      (await super.hasValidPath(path, { pathPrefix: "http://" }))
+      parseWebMediaUrl(path) !== undefined &&
+      (await getWebMediaDns()) !== undefined
     );
   }
 
   async _fetch(url: string): Promise<MediaBlob | undefined> {
-    const ret = new MediaBlob({
-      path: url,
-    });
+    let target = parseWebMediaUrl(url);
+    if (!target) return undefined;
+
+    const dns = await getWebMediaDns();
+    if (!dns) return undefined;
+
+    const signal = AbortSignal.timeout(this.timeoutMs);
+    let res: Response;
+    for (let redirects = 0; ; redirects += 1) {
+      const addresses: unknown = await raceWithSignal(
+        dns.lookup(target.hostname.replace(/^\[|\]$/g, ""), { all: true }),
+        signal
+      );
+      if (
+        !Array.isArray(addresses) ||
+        !addresses.length ||
+        addresses.some(
+          (entry: unknown) =>
+            !entry ||
+            typeof entry !== "object" ||
+            !("address" in entry) ||
+            typeof entry.address !== "string" ||
+            isBlockedMediaHost(entry.address)
+        )
+      ) {
+        return undefined;
+      }
+      signal.throwIfAborted();
+
+      res = await fetch(target, { method: "GET", redirect: "manual", signal });
+      if (
+        res.type !== "opaqueredirect" &&
+        !WEB_MEDIA_REDIRECT_STATUSES.has(res.status)
+      ) {
+        break;
+      }
+      res.body?.cancel().catch(() => {});
+      const location = res.headers.get("location");
+      if (!location || redirects === MAX_WEB_MEDIA_REDIRECTS) return undefined;
+      target = parseWebMediaUrl(location, target);
+      if (!target) return undefined;
+    }
+
+    const ret = new MediaBlob({ path: url });
     const metadata: Record<string, unknown> = {};
-    const fetchOptions = {
-      method: "GET",
-    };
-    const res = await fetch(url, fetchOptions);
     metadata.status = res.status;
 
     const headers: Record<string, string> = {};
@@ -528,8 +640,33 @@ export class SimpleWebBlobStore extends BlobStore {
 
     metadata.ok = res.ok;
     if (res.ok) {
-      const resMediaBlob = await MediaBlob.fromBlob(await res.blob());
+      const chunks: BlobPart[] = [];
+      const reader = res.body?.getReader();
+      if (reader) {
+        let bytes = 0;
+        try {
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            bytes += value.byteLength;
+            if (bytes > this.maxBytes) {
+              reader.cancel().catch(() => {});
+              throw new Error(
+                `Web media response exceeds ${this.maxBytes} bytes`
+              );
+            }
+            chunks.push(value);
+          }
+        } finally {
+          reader.releaseLock();
+        }
+      }
+      const resMediaBlob = await MediaBlob.fromBlob(
+        new Blob(chunks, { type: res.headers.get("content-type") ?? "" })
+      );
       ret.data = resMediaBlob.data;
+    } else {
+      res.body?.cancel().catch(() => {});
     }
 
     ret.metadata = metadata;
@@ -537,7 +674,7 @@ export class SimpleWebBlobStore extends BlobStore {
   }
 
   async mget(keys: string[]): Promise<(MediaBlob | undefined)[]> {
-    const blobMap = keys.map(this._fetch);
+    const blobMap = keys.map((key) => this._fetch(key));
     return await Promise.all(blobMap);
   }
 

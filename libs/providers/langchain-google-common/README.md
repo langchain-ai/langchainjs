@@ -30,6 +30,12 @@ file storage.
   Google Cloud Vertex AI). Including:
   - Function/Tool support
 
+## Experimental web media
+
+`SimpleWebBlobStore` uses Node.js DNS lookup before fetching and checks each destination again across up to five redirects. This is a best-effort check: it does not pin DNS answers at connect time and does not prevent DNS rebinding. Use network-level egress restrictions when resolving untrusted URLs. On runtimes without compatible DNS lookup, it skips web URLs; configure a trusted `MediaManager` resolver if you need web media there.
+
+Set `timeoutMs` and `maxBytes` when constructing the store to override the 30-second timeout and 50 MB decoded download limit. The download limit is separate from Gemini's model and request limits; this resolver passes a stored file reference, not inline bytes.
+
 ## Known Limitations
 
 ### Tool/Function Schema Limitations
