@@ -148,7 +148,9 @@ export interface AnthropicCacheControl {
 }
 
 export interface ChatAnthropicCallOptions
-  extends BaseChatModelCallOptions, Pick<AnthropicInput, "streamUsage"> {
+  extends
+    BaseChatModelCallOptions,
+    Pick<AnthropicInput, "streamUsage" | "maxTokens"> {
   tools?: ChatAnthropicToolType[];
   /**
    * Whether or not to specify what tool the model should use
@@ -1359,7 +1361,7 @@ export class ChatAnthropicMessages<
       model: this.model,
       stop_sequences: options?.stop ?? this.stopSequences,
       stream: this.streaming,
-      max_tokens: this.maxTokens,
+      max_tokens: options?.maxTokens ?? this.maxTokens,
       tools,
       tool_choice,
       thinking: this.thinkingExplicitlySet ? this.thinking : undefined,
