@@ -172,8 +172,8 @@ function mapPartAudioProcessingToInteractions(
         : {}),
     };
   }
-  if (part.mediaProcessing?.toLowerCase() === "static") {
-    return "static";
+  if (part.mediaProcessing) {
+    return part.mediaProcessing.toLowerCase();
   }
   return undefined;
 }
@@ -245,8 +245,8 @@ function mapPartDocumentProcessingToInteractions(
     };
   }
 
-  if (part.mediaProcessing?.toLowerCase() === "static") {
-    return "static";
+  if (part.mediaProcessing) {
+    return part.mediaProcessing.toLowerCase();
   }
 
   return undefined;
@@ -287,13 +287,8 @@ function mapPartVideoProcessingToInteractions(
     }
   }
 
-  const rawProcessing = part.mediaProcessing?.toLowerCase();
-  if (
-    rawProcessing === "static" ||
-    rawProcessing === "agentic" ||
-    rawProcessing === "auto"
-  ) {
-    return rawProcessing;
+  if (part.mediaProcessing) {
+    return part.mediaProcessing.toLowerCase();
   }
 
   return undefined;

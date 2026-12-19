@@ -323,10 +323,7 @@ export function requiresThoughtSignatures(
   if (/^gemini-[12](?:\.|-|$)/.test(name)) {
     return false;
   }
-  if (PROFILES[name]?.reasoningOutput === false) {
-    return false;
-  }
-  return true;
+  return PROFILES[name]?.reasoningOutput ?? true;
 }
 
 /**

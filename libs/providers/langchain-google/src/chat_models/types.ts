@@ -1010,39 +1010,51 @@ export declare namespace Gemini {
       annotations?: Array<ImageAnnotation>;
     };
 
-    // Narrowed from InteractionsNamespace.AudioContent because
-    // interactions-openapi.json uses `"const": "audio"`, which sparktype outputs as `unknown`.
+    // Narrowed from InteractionsNamespace.AudioContent / DocumentContent / VideoContent:
+    // - `type` is narrowed because interactions-openapi.json uses `"const"`, which
+    //   sparktype emits as `unknown`.
+    // - `processing` is omitted and reconstructed only to swap the generated
+    //   `*MediaProcessing` object variant (whose `type` is also `unknown`) for
+    //   our narrowed `type: "static"` variant, while `Exclude<...>` automatically
+    //   preserves all generated string literals (e.g. `"static" | "agentic" | "auto"`)
+    //   from the OpenAPI spec without manually repeating them here.
     export type AudioContent = Omit<
       InteractionsNamespace.AudioContent,
       "type" | "processing"
     > & {
       type: "audio";
-      processing?: AudioMediaProcessing | "static" | (string & {});
+      processing?:
+        | Exclude<
+            NonNullable<InteractionsNamespace.AudioContent["processing"]>,
+            InteractionsNamespace.AudioMediaProcessing
+          >
+        | AudioMediaProcessing;
     };
 
-    // Narrowed from InteractionsNamespace.DocumentContent because
-    // interactions-openapi.json uses `"const": "document"`, which sparktype outputs as `unknown`.
     export type DocumentContent = Omit<
       InteractionsNamespace.DocumentContent,
       "type" | "processing"
     > & {
       type: "document";
-      processing?: DocumentMediaProcessing | "static" | (string & {});
+      processing?:
+        | Exclude<
+            NonNullable<InteractionsNamespace.DocumentContent["processing"]>,
+            InteractionsNamespace.DocumentMediaProcessing
+          >
+        | DocumentMediaProcessing;
     };
 
-    // Narrowed from InteractionsNamespace.VideoContent because
-    // interactions-openapi.json uses `"const": "video"`, which sparktype outputs as `unknown`.
     export type VideoContent = Omit<
       InteractionsNamespace.VideoContent,
       "type" | "processing"
     > & {
       type: "video";
       processing?:
-        | MediaProcessing
-        | "static"
-        | "agentic"
-        | "auto"
-        | (string & {});
+        | Exclude<
+            NonNullable<InteractionsNamespace.VideoContent["processing"]>,
+            InteractionsNamespace.MediaProcessing
+          >
+        | MediaProcessing;
     };
 
     // Narrowed union of Content types with literal `type` discriminators.
