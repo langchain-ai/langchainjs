@@ -1,5 +1,17 @@
 # langchain
 
+## 1.6.13
+
+### Patch Changes
+
+- [#12547](https://github.com/langchain-ai/langchainjs/pull/12547) [`f7ab4f1`](https://github.com/langchain-ai/langchainjs/commit/f7ab4f1a82479cec9367ec545f8631742e0e9fc3) Thanks [@richardscarrott](https://github.com/richardscarrott)! - `ToolNode` adds the tool call's id to the config metadata it runs each tool with, as `lc_tool_call_id`
+
+## 1.6.12
+
+### Patch Changes
+
+- [#12534](https://github.com/langchain-ai/langchainjs/pull/12534) [`6b020fb`](https://github.com/langchain-ai/langchainjs/commit/6b020fb1a603bdab281634eecad5a6649dea13e3) Thanks [@eliornl](https://github.com/eliornl)! - Content-block `streamEvents()` on chat models is no longer marked deprecated, and `streamV2` points to it again. The agent's `streamEvents(..., { version: "v3" })` stays deprecated.
+
 ## 1.6.11
 
 ### Patch Changes

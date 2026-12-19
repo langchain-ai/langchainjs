@@ -81,6 +81,8 @@ import {
 } from "../tracers/event_stream.js";
 import { IterableReadableStream } from "../utils/stream.js";
 
+export { ChatGenerationChunkAggregator } from "./stream_aggregation.js";
+
 // oxlint-disable-next-line @typescript-eslint/no-explicit-any
 export type ToolChoice = string | Record<string, any> | "auto" | "any";
 
@@ -522,9 +524,6 @@ export abstract class BaseChatModel<
    * When `options.version` is `"v1"` or `"v2"`, this delegates to
    * {@link Runnable.streamEvents} for callback-based tracing events instead.
    *
-   * @deprecated Use `.stream()` or `streamEvents(input, { version: "v2" })`
-   * instead.
-   *
    * @example
    * ```ts
    * const stream = model.streamEvents([{ role: "user", content: "Hello" }]);
@@ -590,7 +589,7 @@ export abstract class BaseChatModel<
   }
 
   /**
-   * @deprecated Use `.stream()` or `streamEvents(input, { version: "v2" })` instead. This method will be removed in the next major version.
+   * @deprecated Use {@link BaseChatModel.streamEvents} instead. This method will be removed in the next major version.
    */
   streamV2(
     input: BaseLanguageModelInput,

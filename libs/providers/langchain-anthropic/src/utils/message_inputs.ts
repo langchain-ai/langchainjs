@@ -153,7 +153,10 @@ function* _formatContentBlocks(
 ): Generator<Anthropic.Beta.BetaContentBlockParam> {
   const toolTypes = [
     "bash_code_execution_tool_result",
+    "code_execution_tool_result",
     "input_json_delta",
+    "mcp_tool_result",
+    "mcp_tool_use",
     "server_tool_use",
     "text_editor_code_execution_tool_result",
     "tool_result",
@@ -161,6 +164,7 @@ function* _formatContentBlocks(
     "tool_search_tool_bm25_tool_result",
     "tool_search_tool_regex_tool_result",
     "tool_use",
+    "web_fetch_tool_result",
     "web_search_result",
     "web_search_tool_result",
   ];
@@ -372,7 +376,8 @@ function* _formatContentBlocks(
 
       if (
         (contentPartCopy.type === "tool_use" ||
-          contentPartCopy.type === "server_tool_use") &&
+          contentPartCopy.type === "server_tool_use" ||
+          contentPartCopy.type === "mcp_tool_use") &&
         typeof contentPartCopy.input === "string"
       ) {
         // First, try to get the input from the corresponding tool_call.

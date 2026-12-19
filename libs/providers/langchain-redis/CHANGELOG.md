@@ -1,5 +1,11 @@
 # @langchain/redis
 
+## 1.2.0
+
+### Minor Changes
+
+- [#11821](https://github.com/langchain-ai/langchainjs/pull/11821) [`4caf2ca`](https://github.com/langchain-ai/langchainjs/commit/4caf2ca44b995fbc81a615f6644a577480e50442) Thanks [@byhow](https://github.com/byhow)! - Upgrade `@langchain/redis` from node-redis 4 to 6 and fix the client, schema, and search option types. If you pass in your own client, create it with node-redis 6 using the default RESP3 protocol.
+
 ## 1.1.3
 
 ### Patch Changes

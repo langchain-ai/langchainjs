@@ -1,5 +1,17 @@
 # @langchain/google
 
+## 0.2.22
+
+### Patch Changes
+
+- [#12559](https://github.com/langchain-ai/langchainjs/pull/12559) [`3a618ce`](https://github.com/langchain-ai/langchainjs/commit/3a618ce2926e13b34ab049d82c127935bbb245e1) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - `ChatGoogle` now combines streamed chunks in linear time when `invoke()` runs on a model built with `streaming: true`. Responses with many parallel tool calls no longer block the event loop. The returned message is unchanged.
+
+## 0.2.21
+
+### Patch Changes
+
+- [#12487](https://github.com/langchain-ai/langchainjs/pull/12487) [`3c80026`](https://github.com/langchain-ai/langchainjs/commit/3c800266a21f9ca9f3fd2bf90c16116faaec1ed0) Thanks [@markmcd](https://github.com/markmcd)! - fix(google,google-genai): send client telemetry headers on Gemini & Decisions API requests
+
 ## 0.2.20
 
 ### Patch Changes

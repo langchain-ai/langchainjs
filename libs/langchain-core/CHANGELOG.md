@@ -1,5 +1,31 @@
 # @langchain/core
 
+## 1.5.6
+
+### Patch Changes
+
+- [#12528](https://github.com/langchain-ai/langchainjs/pull/12528) [`ffaf841`](https://github.com/langchain-ai/langchainjs/commit/ffaf841518a6591600f56d3777cbf8e0cf80f108) Thanks [@philidem](https://github.com/philidem)! - Export `ChatGenerationChunkAggregator` from `@langchain/core/language_models/chat_models`. A provider whose `_generate` uses its own `_streamResponseChunks` can now combine the chunks in linear time. Folding them with `concat` takes time that grows with the square of the number of parallel tool calls.
+
+- [#12557](https://github.com/langchain-ai/langchainjs/pull/12557) [`385061c`](https://github.com/langchain-ai/langchainjs/commit/385061ccbb9a1cac65e517ab5180878940aff4df) Thanks [@philidem](https://github.com/philidem)! - Find the item a streamed list item merges into without scanning the whole list. `ChatGenerationChunkAggregator` now indexes the lists it merges into (tool call chunks, content blocks, `additional_kwargs.tool_calls`) by `index`, or by `id` for items without one, once a list reaches 32 items, and `collapseToolCallChunks` groups tool call chunks with a map instead of scanning its groups, so a response with many parallel tool calls aggregates in linear time. The match rules are unchanged.
+
+- [#12556](https://github.com/langchain-ai/langchainjs/pull/12556) [`f917a0a`](https://github.com/langchain-ai/langchainjs/commit/f917a0aadeb062b9b1c0e57e5335c1b2c18c05f1) Thanks [@sera-wi](https://github.com/sera-wi)! - fix(core): name OpenAI server tool results after their call
+
+  OpenAI `server_tool_call_result` blocks now carry a top-level `name` matching their call (`web_search`, `file_search`, `code_interpreter`, `tool_search`), as the Anthropic translator already does.
+
+- [#12551](https://github.com/langchain-ai/langchainjs/pull/12551) [`7dcdef6`](https://github.com/langchain-ai/langchainjs/commit/7dcdef61c2bcdb16c21b10ad39382bf73e1e1748) Thanks [@sera-wi](https://github.com/sera-wi)! - fix(core): keep the page URL of OpenAI web search `open_page` and `find` actions
+
+  The OpenAI Responses translator now puts `action.url` into the `web_search` `server_tool_call` args, so `contentBlocks` show which page the model opened or searched instead of empty args.
+
+## 1.5.5
+
+### Patch Changes
+
+- [#11772](https://github.com/langchain-ai/langchainjs/pull/11772) [`fea8f4b`](https://github.com/langchain-ai/langchainjs/commit/fea8f4bb4f2c52fb73dba173c1b4661b971681ee) Thanks [@byhow](https://github.com/byhow)! - Match the OpenAI SDK's tool-call delta type without changing how the stream converter handles custom calls.
+
+- [#11817](https://github.com/langchain-ai/langchainjs/pull/11817) [`dd885fb`](https://github.com/langchain-ai/langchainjs/commit/dd885fb9e6aa626756369e670f0e41bc83db6639) Thanks [@byhow](https://github.com/byhow)! - Re-enable Groq SDK 1.x type-checking. `OpenAICompletionsDelta.reasoning` and `OpenAICompletionsStreamChunk.x_groq.usage` are now typed as nullable, like the chunk's other nullable fields, so Groq's stream chunks pass to the converter unchanged; the converter already treated `null` as missing, so runtime behavior does not change. `mapChunk` callbacks that read `delta.reasoning` or `x_groq.usage` may now need a null check.
+
+- [#12534](https://github.com/langchain-ai/langchainjs/pull/12534) [`6b020fb`](https://github.com/langchain-ai/langchainjs/commit/6b020fb1a603bdab281634eecad5a6649dea13e3) Thanks [@eliornl](https://github.com/eliornl)! - Content-block `streamEvents()` on chat models is no longer marked deprecated, and `streamV2` points to it again. The agent's `streamEvents(..., { version: "v3" })` stays deprecated.
+
 ## 1.5.4
 
 ### Patch Changes

@@ -497,28 +497,101 @@ describe("ChatBedrockConverse invocationParams", () => {
       ]);
     });
 
+    const fileBlock = (mimeType: string) => ({
+      type: "file",
+      source_type: "base64",
+      mime_type: mimeType,
+      data: "JVBERi0xLjQ=",
+      metadata: { filename: "report" },
+    });
+    const pngBlock = {
+      type: "image_url",
+      image_url: "data:image/png;base64,iVBORw0KGgo=",
+    };
+    const xlsxMimeType =
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    const claude = "us.anthropic.claude-sonnet-4-6";
+    const nova = "us.amazon.nova-pro-v1:0";
+
+    const docxMimeType =
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
     test.each([
-      [
-        "document",
-        {
-          type: "file",
-          source_type: "base64",
-          mime_type: "application/pdf",
-          data: "JVBERi0xLjQ=",
-          metadata: { filename: "report.pdf" },
-        },
-      ],
-      [
-        "image",
-        {
-          type: "image_url",
-          image_url: "data:image/png;base64,iVBORw0KGgo=",
-        },
-      ],
+      {
+        modelId: claude,
+        label: "pdf",
+        block: fileBlock("application/pdf"),
+        kind: "document",
+        expected: true,
+      },
+      {
+        modelId: claude,
+        label: "png",
+        block: pngBlock,
+        kind: "image",
+        expected: true,
+      },
+      {
+        modelId: claude,
+        label: "xlsx",
+        block: fileBlock(xlsxMimeType),
+        kind: "document",
+        expected: false,
+      },
+      {
+        modelId: claude,
+        label: "docx",
+        block: fileBlock(docxMimeType),
+        kind: "document",
+        expected: false,
+      },
+      {
+        modelId: nova,
+        label: "xlsx",
+        block: fileBlock(xlsxMimeType),
+        kind: "document",
+        expected: true,
+      },
+      {
+        modelId: nova,
+        label: "csv",
+        block: fileBlock("text/csv"),
+        kind: "document",
+        expected: true,
+      },
+      {
+        modelId: nova,
+        label: "pdf",
+        block: fileBlock("application/pdf"),
+        kind: "document",
+        expected: false,
+      },
+      {
+        modelId: nova,
+        label: "png",
+        block: pngBlock,
+        kind: "image",
+        expected: false,
+      },
+      {
+        modelId: "mistral.mistral-large-2407-v1:0",
+        label: "pdf",
+        block: fileBlock("application/pdf"),
+        kind: "document",
+        expected: false,
+      },
     ])(
-      "skips the message cachePoint when the last block is a %s",
-      async (kind, mediaBlock) => {
-        const model = new ChatBedrockConverse(baseConstructorArgs);
+      "$modelId with a $label tail adds the message cachePoint: $expected",
+      async ({
+        modelId,
+        block: mediaBlock,
+        kind,
+        expected: expectCachePoint,
+      }) => {
+        const model = new ChatBedrockConverse({
+          ...baseConstructorArgs,
+          model: modelId,
+        });
         await model.invoke(
           [
             new SystemMessage("System prompt"),
@@ -535,9 +608,13 @@ describe("ChatBedrockConverse invocationParams", () => {
         ) as ConverseCommandInput;
 
         const content = input.messages?.[0].content ?? [];
-        expect(content).toHaveLength(2);
         expect(content[1]).toHaveProperty(kind);
-        expect(content.some((block) => "cachePoint" in block)).toBe(false);
+        if (expectCachePoint) {
+          expect(content).toHaveLength(3);
+          expect(content[2]).toEqual({ cachePoint: { type: "default" } });
+        } else {
+          expect(content).toHaveLength(2);
+        }
         expect(input.system).toEqual([
           { text: "System prompt" },
           { cachePoint: { type: "default" } },
@@ -551,13 +628,7 @@ describe("ChatBedrockConverse invocationParams", () => {
         [
           new HumanMessage({
             content: [
-              {
-                type: "file",
-                source_type: "base64",
-                mime_type: "application/pdf",
-                data: "JVBERi0xLjQ=",
-                metadata: { filename: "report.pdf" },
-              },
+              fileBlock(xlsxMimeType),
               { type: "text", text: "summarize this" },
             ],
           }),

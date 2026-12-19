@@ -1,5 +1,11 @@
 import { ContextOverflowError } from "@langchain/core/errors";
-import { AIMessage, HumanMessage, ToolMessage } from "@langchain/core/messages";
+import {
+  AIMessage,
+  AIMessageChunk,
+  HumanMessage,
+  ToolMessage,
+} from "@langchain/core/messages";
+import { ChatGenerationChunk } from "@langchain/core/outputs";
 import { describe, it, expect, vi } from "vitest";
 import { ChatOpenAIResponses } from "../responses.js";
 
@@ -418,5 +424,83 @@ describe("tool_choice", () => {
   it("omits tool_choice when none is given", () => {
     const params = model.invocationParams({ tools });
     expect(params.tool_choice).toBeUndefined();
+  });
+});
+
+describe("_generate with streaming", () => {
+  const TOOL_CALLS = 1_000;
+
+  function* parallelToolCallEvents() {
+    for (let i = 0; i < TOOL_CALLS; i += 1) {
+      yield {
+        type: "response.output_item.added",
+        output_index: i,
+        item: {
+          type: "function_call",
+          id: `fc_${i}`,
+          call_id: `call_${i}`,
+          name: "lookup",
+          arguments: "",
+        },
+      };
+      yield {
+        type: "response.function_call_arguments.delta",
+        output_index: i,
+        item_id: `fc_${i}`,
+        delta: `{"id": ${i}}`,
+      };
+    }
+  }
+
+  function makeModel() {
+    const model = new ChatOpenAIResponses({
+      model: "gpt-5.3",
+      apiKey: "test-key",
+      streaming: true,
+    });
+    model.completionWithRetry = vi.fn(async () =>
+      (async function* () {
+        yield* parallelToolCallEvents();
+      })()
+    ) as unknown as typeof model.completionWithRetry;
+    return model;
+  }
+
+  // What `_generate` returned when it folded the stream with `concat`.
+  async function concatFold() {
+    let folded: ChatGenerationChunk | undefined;
+    for await (const chunk of makeModel()._streamResponseChunks(
+      [new HumanMessage("hi")],
+      {}
+    )) {
+      chunk.message.response_metadata = {
+        ...chunk.generationInfo,
+        ...chunk.message.response_metadata,
+      };
+      folded = folded?.concat(chunk) ?? chunk;
+    }
+    return folded!.message;
+  }
+
+  it("aggregates many parallel tool calls without folding concat", async () => {
+    const expected = await concatFold();
+    const generationConcat = vi.spyOn(ChatGenerationChunk.prototype, "concat");
+    const messageConcat = vi.spyOn(AIMessageChunk.prototype, "concat");
+    try {
+      const message = await makeModel().invoke([new HumanMessage("hi")]);
+
+      expect(generationConcat).not.toHaveBeenCalled();
+      expect(messageConcat).not.toHaveBeenCalled();
+      expect(message).toEqual(expected);
+      expect(message.tool_calls).toHaveLength(TOOL_CALLS);
+      expect(message.tool_calls?.[TOOL_CALLS - 1]).toMatchObject({
+        id: `call_${TOOL_CALLS - 1}`,
+        name: "lookup",
+        args: { id: TOOL_CALLS - 1 },
+      });
+    } finally {
+      generationConcat.mockRestore();
+      messageConcat.mockRestore();
+    }
   });
 });
