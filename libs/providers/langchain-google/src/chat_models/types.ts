@@ -1037,7 +1037,12 @@ export declare namespace Gemini {
       "type" | "processing"
     > & {
       type: "video";
-      processing?: MediaProcessing | "static" | "agentic" | (string & {});
+      processing?:
+        | MediaProcessing
+        | "static"
+        | "agentic"
+        | "auto"
+        | (string & {});
     };
 
     // Narrowed union of Content types with literal `type` discriminators.

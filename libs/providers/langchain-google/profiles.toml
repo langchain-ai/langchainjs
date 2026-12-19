@@ -13,6 +13,9 @@ reasoningEffortDefault = "high"
 reasoningEffortLevels = ["minimal", "low", "medium", "high"]
 reasoningEffortDefault = "high"
 
+[overrides."gemini-3-pro-image"]
+reasoningEffortLevels = ["low", "high"]
+
 [overrides."gemini-3.1-flash-image-preview"]
 reasoningEffortLevels = ["minimal", "high"]
 reasoningEffortDefault = "minimal"
@@ -45,6 +48,14 @@ reasoningEffortDefault = "minimal"
 reasoningEffortLevels = ["minimal", "low", "medium", "high"]
 reasoningEffortDefault = "medium"
 
+[overrides."gemini-3.7-flash"]
+reasoningEffortLevels = ["low", "medium", "high"]
+reasoningEffortDefault = "medium"
+
+[overrides."gemini-3.8-flash"]
+reasoningEffortLevels = ["low", "medium", "high"]
+reasoningEffortDefault = "medium"
+
 [overrides."gemini-4-argon"]
 maxOutputTokens = 65536
 reasoningEffortLevels = ["low", "medium", "high"]
@@ -65,3 +76,9 @@ reasoningEffortDefault = "high"
 [overrides."gemini-helium"]
 reasoningEffortLevels = ["minimal", "low", "medium", "high", "xhigh"]
 reasoningEffortDefault = "high"
+
+[overrides."gemini-nano-banana-3"]
+reasoningOutput = true
+imageOutputs = true
+reasoningEffortLevels = ["minimal", "medium", "high"]
+reasoningEffortDefault = "medium"

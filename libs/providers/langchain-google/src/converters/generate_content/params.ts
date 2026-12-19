@@ -14,34 +14,21 @@ import {
 import {
   convertReasoningEffortToReasoningTokens,
   convertReasoningTokensToReasoningEffort,
-  getModelVersion,
+  getModelProfile,
   getModelSpecialty,
-  getModelFamily,
   normalizeModelName,
   parseSharedResponseFormat,
+  resolveThinkingLevelForModel,
 } from "../shared/params.js";
-
-import PROFILES from "../../chat_models/profiles.js";
-
-/**
- * Whether the model's profile lists `level` among its reasoning-effort levels.
- *
- * Models without a profile, or whose profile lists no levels, are treated as
- * not supporting it, so the caller swaps in a nearby level the model accepts
- * (MINIMAL becomes LOW, XHIGH becomes HIGH).
- */
-function profileSupportsThinkingLevel(model: string, level: string): boolean {
-  const levels = PROFILES[normalizeModelName(model)]?.reasoningEffortLevels;
-  return levels?.includes(level) ?? false;
-}
 
 /**
  * Builds the `thinkingConfig` object for the Gemini `generationConfig`,
  * translating user-facing reasoning fields into the wire format.
  *
- * @param model  The full Gemini model name (e.g. "gemini-2.5-flash").
- * @param fields The combined user/call-option fields.
- * @returns A populated {@link Gemini.ThinkingConfig}, or `{}`
+ * @param model    The full Gemini model name (e.g. "gemini-2.5-flash" or "gemini-helium").
+ * @param fields   The combined user/call-option fields.
+ * @param platform Optional platform identifier (`"gai"` vs `"gcp"`).
+ * @returns A populated {@link Gemini.ThinkingConfig}, or `undefined`
  *          when thinking should not be explicitly configured.
  */
 export function convertFieldsToThinkingConfig(
@@ -49,27 +36,31 @@ export function convertFieldsToThinkingConfig(
   fields: ChatGoogleFields,
   platform?: GooglePlatformType
 ): Gemini.ThinkingConfig | undefined {
+  const normalizedModel = normalizeModelName(model);
+  const profile = getModelProfile(normalizedModel);
+
   // Thinking / reasoning
   let includeThoughts = true;
 
+  // --- Budget-based thinking (Gemini 2.5 models) ---
   let thinkingBudget =
     fields?.maxReasoningTokens ??
     fields?.thinkingBudget ??
     convertReasoningEffortToReasoningTokens(
-      model,
+      normalizedModel,
       fields?.reasoningEffort ?? fields?.thinkingLevel
     );
   if (
     thinkingBudget === 0 ||
-    (model.includes("pro") && thinkingBudget === 128)
+    (normalizedModel.includes("pro") && thinkingBudget === 128)
   ) {
     includeThoughts = false;
   }
   if (
-    model.startsWith("gemini-2.5-pro") &&
+    normalizedModel.startsWith("gemini-2.5-pro") &&
     typeof thinkingBudget !== "undefined"
   ) {
-    // Can't turn off Gemini 2.5 Pro thinking completely
+    // Gemini 2.5 Pro cannot disable thinking completely; enforce its 128-token floor.
     if (thinkingBudget >= 0 && thinkingBudget < 128) {
       thinkingBudget = 128;
     }
@@ -79,54 +70,47 @@ export function convertFieldsToThinkingConfig(
   if (
     thinkingBudget === 0 &&
     platform !== "gcp" &&
-    normalizeModelName(model) === "gemini-2.5-flash"
+    normalizedModel === "gemini-2.5-flash"
   ) {
     thinkingBudget = undefined;
   }
 
+  // --- Level-based thinking (Gemini 3+, Gemini 4, versionless Gemini models) ---
   const thinkingLevelRaw =
     fields?.reasoningEffort ??
     fields?.thinkingLevel ??
     convertReasoningTokensToReasoningEffort(
-      model,
+      normalizedModel,
       fields?.maxReasoningTokens ?? fields?.thinkingBudget
     );
-  let thinkingLevel = thinkingLevelRaw?.toUpperCase();
-  if (thinkingLevel === "MINIMAL") {
+
+  // Decide whether to return thought summaries based on the *requested* level
+  // before profile clamping:
+  // - Requesting "minimal" suppresses thoughts even if the model clamps
+  //   "minimal" up to "LOW" (e.g. gemini-4-carbon).
+  // - Requesting "low" on a model that clamps "low" down to "MINIMAL"
+  //   (e.g. gemini-nano-banana-3) still preserves `includeThoughts: true`.
+  if (thinkingLevelRaw?.toLowerCase() === "minimal") {
     includeThoughts = false;
   }
-  if (
-    thinkingLevel === "MINIMAL" &&
-    getModelFamily(model) === "gemini" &&
-    Number(getModelVersion(model)) >= 3 &&
-    !model.startsWith("gemini-nano-banana-3") &&
-    !profileSupportsThinkingLevel(model, "minimal")
-  ) {
-    thinkingLevel = "LOW";
-  }
-  if (model.startsWith("gemini-3-pro") && thinkingLevel === "MEDIUM") {
-    // Gemini 3 Pro has only low and high.
-    thinkingLevel = "HIGH";
-  }
-  if (model.startsWith("gemini-nano-banana-3") && thinkingLevel === "LOW") {
-    // Gemini Nano Banana 3 supports only minimal, medium, and high.
-    thinkingLevel = "MINIMAL";
-  }
-  if (
-    thinkingLevel === "XHIGH" &&
-    !profileSupportsThinkingLevel(model, "xhigh")
-  ) {
-    // Models that reject XHIGH get HIGH instead.
-    thinkingLevel = "HIGH";
-  }
 
-  // If we are using a model that doesn't support thinking at all (gemini 2.5 imaging)
-  // or we haven't explicitly tried to set a thinking budget/level, then bail out.
-  const modelVersion = getModelVersion(model);
-  const modelSpecialty = getModelSpecialty(model);
+  // Clamp the requested level to the nearest level supported by the model's
+  // profile (or pass it through unchanged if the profile omits levels).
+  const thinkingLevel = thinkingLevelRaw
+    ? resolveThinkingLevelForModel(
+        normalizedModel,
+        thinkingLevelRaw
+      ).toUpperCase()
+    : undefined;
+
+  // Bail out if the model does not support thinking at all (e.g. gemini-2.5
+  // image/TTS models, or any model whose profile sets `reasoningOutput: false`)
+  // or if the caller did not request any thinking budget/level.
+  const modelSpecialty = getModelSpecialty(normalizedModel);
+  const usesThinkingBudget = normalizedModel.startsWith("gemini-2.5");
   const thoughtsNotSupported =
-    modelVersion === "2.5" && modelSpecialty === "image";
-  const usesThinkingBudget = model.startsWith("gemini-2.5");
+    profile?.reasoningOutput === false ||
+    (usesThinkingBudget && modelSpecialty === "image");
   const missingThinkingValue = usesThinkingBudget
     ? typeof thinkingBudget === "undefined"
     : typeof thinkingLevel === "undefined";
@@ -134,16 +118,18 @@ export function convertFieldsToThinkingConfig(
     return undefined;
   }
 
-  // If we have gotten this far, then we want to explicitly set if we include thoughts or not.
+  // At this point we explicitly configure whether thought summaries are returned.
   const thinkingConfig: Gemini.ThinkingConfig = {
     includeThoughts,
   };
 
-  // Explicitly setting the budget/level is valid for text models and nano-banana 3+.
-  if (
-    modelSpecialty === "" ||
-    (modelSpecialty === "nano-banana" && Number(modelVersion) >= 3)
-  ) {
+  // Text models (`modelSpecialty === ""`) always accept an explicit budget or
+  // level. Specialty models (image, nano-banana, etc.) only accept an explicit
+  // level when their profile declares `reasoningEffortLevels` (e.g.
+  // `gemini-nano-banana-3`, `gemini-3-pro-image`, `gemini-3.1-flash-image-preview`).
+  const supportsExplicitThinkingValue =
+    modelSpecialty === "" || (profile?.reasoningEffortLevels?.length ?? 0) > 0;
+  if (supportsExplicitThinkingValue) {
     if (usesThinkingBudget) {
       thinkingConfig.thinkingBudget = thinkingBudget;
     } else {

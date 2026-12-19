@@ -288,7 +288,11 @@ function mapPartVideoProcessingToInteractions(
   }
 
   const rawProcessing = part.mediaProcessing?.toLowerCase();
-  if (rawProcessing === "static" || rawProcessing === "agentic") {
+  if (
+    rawProcessing === "static" ||
+    rawProcessing === "agentic" ||
+    rawProcessing === "auto"
+  ) {
     return rawProcessing;
   }
 

@@ -86,7 +86,7 @@ function applyPartMetadataFromRecord(
     typeof source.mediaProcessing === "string"
   ) {
     part.mediaProcessing =
-      source.mediaProcessing as Gemini.Part["mediaProcessing"];
+      source.mediaProcessing.toUpperCase() as Gemini.Part["mediaProcessing"];
   }
   if ("mediaResolution" in source && source.mediaResolution) {
     part.mediaResolution =

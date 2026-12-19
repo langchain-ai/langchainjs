@@ -1874,9 +1874,37 @@ describe("imageMetadata and Interactions image editing / image thoughts", () => 
             mediaProcessing: "AGENTIC",
           },
         },
+        {
+          type: "video",
+          mimeType: "video/mp4",
+          url: "gs://bucket/auto-upper.mp4",
+          metadata: {
+            mediaProcessing: "AUTO",
+          },
+        },
+        {
+          type: "video",
+          mimeType: "video/mp4",
+          url: "gs://bucket/auto-lower.mp4",
+          metadata: {
+            mediaProcessing: "auto",
+          },
+        },
+        {
+          type: "video",
+          mimeType: "video/mp4",
+          url: "gs://bucket/default.mp4",
+        },
       ],
       response_metadata: { output_version: "v1" },
     });
+
+    const contents = convertMessagesToGeminiContents([msg]);
+    const videoParts = contents[0].parts.slice(4);
+    expect(videoParts[0]).toMatchObject({ mediaProcessing: "AGENTIC" });
+    expect(videoParts[1]).toMatchObject({ mediaProcessing: "AUTO" });
+    expect(videoParts[2]).toMatchObject({ mediaProcessing: "AUTO" });
+    expect(videoParts[3]).not.toHaveProperty("mediaProcessing");
 
     const input = convertMessagesToInteractionsInput([msg]);
     expect(input).toEqual([
@@ -1938,6 +1966,23 @@ describe("imageMetadata and Interactions image editing / image thoughts", () => 
             mime_type: "video/mp4",
             uri: "gs://bucket/agentic.mp4",
             processing: "agentic",
+          },
+          {
+            type: "video",
+            mime_type: "video/mp4",
+            uri: "gs://bucket/auto-upper.mp4",
+            processing: "auto",
+          },
+          {
+            type: "video",
+            mime_type: "video/mp4",
+            uri: "gs://bucket/auto-lower.mp4",
+            processing: "auto",
+          },
+          {
+            type: "video",
+            mime_type: "video/mp4",
+            uri: "gs://bucket/default.mp4",
           },
         ],
       },

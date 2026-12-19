@@ -151,6 +151,7 @@ const PROFILES: Record<string, ModelProfile> = {
     videoOutputs: false,
     toolCalling: false,
     structuredOutput: false,
+    reasoningEffortLevels: ["low", "high"],
   },
   "gemini-3.1-flash-image": {
     maxInputTokens: 131072,
@@ -197,7 +198,7 @@ const PROFILES: Record<string, ModelProfile> = {
     imageOutputs: true,
     audioOutputs: false,
     videoOutputs: false,
-    toolCalling: true,
+    toolCalling: false,
     structuredOutput: false,
   },
   "gemini-3.1-flash-lite-preview": {
@@ -225,7 +226,7 @@ const PROFILES: Record<string, ModelProfile> = {
     pdfInputs: false,
     videoInputs: false,
     maxOutputTokens: 16384,
-    reasoningOutput: true,
+    reasoningOutput: false,
     imageOutputs: false,
     audioOutputs: true,
     videoOutputs: false,
@@ -339,6 +340,8 @@ const PROFILES: Record<string, ModelProfile> = {
     videoOutputs: false,
     toolCalling: true,
     structuredOutput: true,
+    reasoningEffortLevels: REASONING_EFFORT_LEVELS_2,
+    reasoningEffortDefault: "medium",
   },
   "gemini-3.8-flash": {
     maxInputTokens: 1048576,
@@ -353,6 +356,8 @@ const PROFILES: Record<string, ModelProfile> = {
     videoOutputs: false,
     toolCalling: true,
     structuredOutput: true,
+    reasoningEffortLevels: REASONING_EFFORT_LEVELS_2,
+    reasoningEffortDefault: "medium",
   },
   "gemini-4-argon": {
     maxInputTokens: 1048576,
@@ -489,6 +494,12 @@ const PROFILES: Record<string, ModelProfile> = {
     structuredOutput: true,
     reasoningEffortLevels: ["minimal", "low", "medium", "high", "xhigh"],
     reasoningEffortDefault: "high",
+  },
+  "gemini-nano-banana-3": {
+    reasoningOutput: true,
+    imageOutputs: true,
+    reasoningEffortLevels: ["minimal", "medium", "high"],
+    reasoningEffortDefault: "medium",
   },
   "gemini-pro-latest": {
     maxInputTokens: 1048576,

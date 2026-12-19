@@ -1,8 +1,24 @@
+import type { ModelProfile } from "@langchain/core/language_models/profile";
 import type {
   BaseChatGoogleParams,
   GooglePlatformType,
   Gemini,
 } from "../../chat_models/types.js";
+import PROFILES from "../../chat_models/profiles.js";
+
+/**
+ * Canonical ordering of Gemini thinking/reasoning effort levels from lowest
+ * to highest. Used by {@link resolveThinkingLevelForModel} to clamp an
+ * unsupported requested level to the nearest valid level declared in a
+ * model's profile.
+ */
+export const THINKING_LEVEL_ORDER = [
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+] as const;
 
 /**
  * Converts a reasoning "effort" level value (e.g., "minimal", "low", "medium", "high")
@@ -172,20 +188,6 @@ export function getModelFamily(model: string): string {
   return model.split("-")[0];
 }
 
-/**
- * Returns the model version from a Gemini model name.
- * e.g. "gemini-2.5-flash" → "2.5",
- *      "gemini-nano-banana-3" → "3",
- *      "gemini-nano-banana-2.1" → "2.1"
- */
-export function getModelVersion(model: string): string {
-  const nanoBananaIdx = model.indexOf("nano-banana-");
-  if (nanoBananaIdx !== -1) {
-    return model.slice(nanoBananaIdx + "nano-banana-".length).split("-")[0];
-  }
-  return model.split("-")[1];
-}
-
 // From 2026-12-01 Google serves these with Gemini 3.x models
 // (2.5-pro -> 3.8-flash, 2.5-flash -> 3.5-flash-lite).
 const REROUTED_GEMINI_25_MODELS = ["gemini-2.5-flash", "gemini-2.5-pro"];
@@ -195,6 +197,87 @@ const REROUTED_GEMINI_25_MODELS = ["gemini-2.5-flash", "gemini-2.5-pro"];
  */
 export function normalizeModelName(model?: string): string {
   return model?.toLowerCase().split("/").pop() ?? "";
+}
+
+/**
+ * Looks up a model's profile in {@link PROFILES} after normalizing its name
+ * (stripping resource prefixes such as `"models/"` and lowercasing).
+ */
+export function getModelProfile(model?: string): ModelProfile | undefined {
+  const name = normalizeModelName(model);
+  return name ? PROFILES[name] : undefined;
+}
+
+/**
+ * Resolves a requested thinking/reasoning effort level against the levels
+ * declared in `model`'s profile (`reasoningEffortLevels`), returning a
+ * lowercase level name.
+ *
+ * Resolution rules:
+ * 1. If the model has no profile or does not declare `reasoningEffortLevels`,
+ *    its constraints are unknown, so the requested level is passed through
+ *    unchanged (no default level set is assumed).
+ * 2. If the requested level is listed in `reasoningEffortLevels`, return it
+ *    unchanged.
+ * 3. If the requested level is not in {@link THINKING_LEVEL_ORDER} (for
+ *    example, a newly introduced API level), return it unchanged so callers
+ *    are not blocked waiting for a profile update.
+ * 4. Otherwise, return the highest supported level below the requested level
+ *    in {@link THINKING_LEVEL_ORDER} (e.g. `"low"` -> `"minimal"` on a model
+ *    supporting `["minimal", "medium", "high"]`; `"xhigh"` -> `"high"` when
+ *    `"xhigh"` is unsupported).
+ * 5. If no supported level exists below the requested level (e.g. `"minimal"`
+ *    requested on a model whose lowest level is `"low"`), return the lowest
+ *    supported level for that model.
+ *
+ * @param model          Gemini model name (may include a `"models/"` prefix).
+ * @param requestedLevel User-requested level (any casing).
+ * @returns Normalized lowercase thinking level to send to the API.
+ */
+export function resolveThinkingLevelForModel(
+  model: string,
+  requestedLevel: string
+): string {
+  const normalized = requestedLevel.toLowerCase();
+  const supportedLevels = getModelProfile(model)?.reasoningEffortLevels;
+
+  // When a model's profile does not list supported levels, accept whatever
+  // level the caller requested rather than guessing constraints.
+  if (!supportedLevels || supportedLevels.length === 0) {
+    return normalized;
+  }
+
+  // Exact match: the model explicitly supports the requested level.
+  if (supportedLevels.includes(normalized)) {
+    return normalized;
+  }
+
+  // Unknown / future level name outside the canonical ordering: pass through.
+  const requestedIdx = THINKING_LEVEL_ORDER.indexOf(
+    normalized as (typeof THINKING_LEVEL_ORDER)[number]
+  );
+  if (requestedIdx === -1) {
+    return normalized;
+  }
+
+  // Step down to the highest supported level strictly below the requested level.
+  for (let i = requestedIdx - 1; i >= 0; i -= 1) {
+    const candidate = THINKING_LEVEL_ORDER[i];
+    if (supportedLevels.includes(candidate)) {
+      return candidate;
+    }
+  }
+
+  // Nothing exists below the requested level (e.g. "minimal" on a model whose
+  // minimum is "low"): return the lowest supported level in canonical order.
+  for (const candidate of THINKING_LEVEL_ORDER) {
+    if (supportedLevels.includes(candidate)) {
+      return candidate;
+    }
+  }
+
+  // Fallback if a profile only lists custom level names outside the canonical list.
+  return supportedLevels[0];
 }
 
 /**
@@ -213,16 +296,37 @@ function isReroutedGemini25Model(
 
 /**
  * Returns true if the model rejects function calls without a thought signature.
+ *
+ * All current and future Gemini reasoning models (including versionless names
+ * such as `gemini-helium` and rolling aliases like `gemini-pro-latest`) require
+ * thought signatures, with the exception of:
+ * - Non-Gemini models (e.g. Gemma, Lyria)
+ * - Legacy Gemini 1.x / 2.x models and non-rerouted Gemini 2.5 models
+ *   (on the Gemini API, `gemini-2.5-flash` and `gemini-2.5-pro` are rerouted
+ *   to Gemini 3.x and therefore *do* require thought signatures)
+ * - Models whose profile explicitly sets `reasoningOutput: false` (e.g.
+ *   embeddings, TTS, legacy image models)
  */
 export function requiresThoughtSignatures(
   model?: string,
   platform?: GooglePlatformType
 ): boolean {
   const name = normalizeModelName(model);
-  return (
-    (getModelFamily(name) === "gemini" && Number(getModelVersion(name)) >= 3) ||
-    isReroutedGemini25Model(name, platform)
-  );
+  if (!name.startsWith("gemini-")) {
+    return false;
+  }
+  if (isReroutedGemini25Model(name, platform)) {
+    return true;
+  }
+  // Legacy Gemini 1.x / 2.x models (and non-rerouted Gemini 2.5 models,
+  // including all Gemini 2.5 models on Vertex AI) do not require thought signatures.
+  if (/^gemini-[12](?:\.|-|$)/.test(name)) {
+    return false;
+  }
+  if (PROFILES[name]?.reasoningOutput === false) {
+    return false;
+  }
+  return true;
 }
 
 /**

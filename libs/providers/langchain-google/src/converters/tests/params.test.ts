@@ -18,8 +18,8 @@ import {
   convertReasoningTokensToReasoningEffort,
   convertParamsToPlatformType,
   getModelSpecialty,
-  getModelVersion,
   requiresThoughtSignatures,
+  resolveThinkingLevelForModel,
 } from "../shared/params.js";
 
 describe("convertReasoningEffortToReasoningTokens", () => {
@@ -175,7 +175,7 @@ describe("convertFieldsToThinkingConfig", () => {
   test.each([
     "gemini-4-carbon",
     "gemini-4-argon",
-    "gemini-10-pro",
+    "gemini-3.7-flash",
     "gemini-3.8-flash",
   ])("%s downgrades minimal thinking", (model) => {
     expect(
@@ -206,31 +206,86 @@ describe("convertFieldsToThinkingConfig", () => {
     "gemini-3.1-flash-lite",
     "gemini-3.5-flash",
     "gemini-3.6-flash",
+    "gemini-helium",
   ])("%s preserves minimal thinking support", (model) => {
     expect(
       convertFieldsToThinkingConfig(model, { reasoningEffort: "minimal" })
-    ).toMatchObject({ thinkingLevel: "MINIMAL" });
+    ).toMatchObject({ thinkingLevel: "MINIMAL", includeThoughts: false });
   });
 
-  test.each(["gemini-4-hydrogen", "gemini-4-neon", "models/gemini-4-neon"])(
-    "%s keeps xhigh because its profile lists it",
-    (model) => {
+  test.each([
+    "gemini-4-hydrogen",
+    "gemini-4-neon",
+    "models/gemini-4-neon",
+    "gemini-helium",
+    "models/gemini-helium",
+  ])("%s keeps xhigh because its profile lists it", (model) => {
+    expect(
+      convertFieldsToThinkingConfig(model, { reasoningEffort: "xhigh" })
+    ).toMatchObject({ thinkingLevel: "XHIGH" });
+  });
+
+  test.each(["minimal", "low", "medium", "high", "xhigh"] as const)(
+    "gemini-helium preserves %s thinking level",
+    (reasoningEffort) => {
       expect(
-        convertFieldsToThinkingConfig(model, { reasoningEffort: "xhigh" })
-      ).toMatchObject({ thinkingLevel: "XHIGH" });
+        convertFieldsToThinkingConfig("gemini-helium", { reasoningEffort })
+      ).toEqual({
+        includeThoughts: reasoningEffort !== "minimal",
+        thinkingLevel: reasoningEffort.toUpperCase(),
+      });
     }
   );
 
-  test.each(["gemini-4-carbon", "gemini-3.5-flash", "gemini-4-unlisted"])(
-    "%s downgrades xhigh to high",
-    (model) => {
-      expect(
-        convertFieldsToThinkingConfig(model, { reasoningEffort: "xhigh" })
-      ).toMatchObject({ thinkingLevel: "HIGH" });
-    }
-  );
+  test.each([
+    "gemini-4-carbon",
+    "gemini-3.5-flash",
+    "gemini-3.8-flash",
+    "gemini-3-pro-image",
+    "gemini-nano-banana-3",
+  ])("%s downgrades xhigh to high", (model) => {
+    expect(
+      convertFieldsToThinkingConfig(model, { reasoningEffort: "xhigh" })
+    ).toMatchObject({ thinkingLevel: "HIGH" });
+  });
 
-  test("reads minimal support from the model profile", () => {
+  test("clamps unsupported thinking levels using profile reasoningEffortLevels", () => {
+    // gemini-3-pro-image supports ["low", "high"]:
+    // minimal -> lowest ("low"), medium -> highest at or below ("low"), xhigh -> "high"
+    expect(
+      convertFieldsToThinkingConfig("gemini-3-pro-image", {
+        reasoningEffort: "minimal",
+      })
+    ).toEqual({ includeThoughts: false, thinkingLevel: "LOW" });
+    expect(
+      convertFieldsToThinkingConfig("gemini-3-pro-image", {
+        reasoningEffort: "medium",
+      })
+    ).toEqual({ includeThoughts: true, thinkingLevel: "LOW" });
+    expect(
+      convertFieldsToThinkingConfig("gemini-3-pro-image", {
+        reasoningEffort: "high",
+      })
+    ).toEqual({ includeThoughts: true, thinkingLevel: "HIGH" });
+
+    // gemini-3.1-flash-image-preview supports ["minimal", "high"]:
+    // low and medium clamp down to "minimal" while preserving includeThoughts: true
+    expect(
+      convertFieldsToThinkingConfig("gemini-3.1-flash-image-preview", {
+        reasoningEffort: "low",
+      })
+    ).toEqual({ includeThoughts: true, thinkingLevel: "MINIMAL" });
+    expect(
+      convertFieldsToThinkingConfig("gemini-3.1-flash-image-preview", {
+        reasoningEffort: "medium",
+      })
+    ).toEqual({ includeThoughts: true, thinkingLevel: "MINIMAL" });
+    expect(
+      convertFieldsToThinkingConfig("gemini-3.1-flash-image-preview", {
+        reasoningEffort: "xhigh",
+      })
+    ).toEqual({ includeThoughts: true, thinkingLevel: "HIGH" });
+
     // Listed with "minimal" in its profile.
     expect(
       convertFieldsToThinkingConfig("gemini-3.5-flash-lite", {
@@ -243,12 +298,42 @@ describe("convertFieldsToThinkingConfig", () => {
         reasoningEffort: "minimal",
       })
     ).toMatchObject({ thinkingLevel: "LOW" });
-    // No profile for this exact name, so it gets the safe fallback.
-    expect(
-      convertFieldsToThinkingConfig("gemini-3.5-flash-unlisted", {
-        reasoningEffort: "minimal",
-      })
-    ).toMatchObject({ thinkingLevel: "LOW" });
+  });
+
+  test.each([
+    "gemini-10-pro",
+    "gemini-3.5-flash-unlisted",
+    "gemini-4-unlisted",
+    "gemini-lithium",
+    "gemini-pro-latest",
+  ])(
+    "%s passes through requested thinking levels when profile omits reasoningEffortLevels",
+    (model) => {
+      expect(
+        convertFieldsToThinkingConfig(model, { reasoningEffort: "minimal" })
+      ).toEqual({ includeThoughts: false, thinkingLevel: "MINIMAL" });
+      expect(
+        convertFieldsToThinkingConfig(model, { reasoningEffort: "xhigh" })
+      ).toEqual({ includeThoughts: true, thinkingLevel: "XHIGH" });
+    }
+  );
+
+  test("resolveThinkingLevelForModel returns lowercase resolved levels", () => {
+    expect(resolveThinkingLevelForModel("gemini-helium", "XHIGH")).toBe(
+      "xhigh"
+    );
+    expect(resolveThinkingLevelForModel("gemini-3-pro-image", "medium")).toBe(
+      "low"
+    );
+    expect(resolveThinkingLevelForModel("gemini-nano-banana-3", "low")).toBe(
+      "minimal"
+    );
+    expect(resolveThinkingLevelForModel("gemini-4-carbon", "minimal")).toBe(
+      "low"
+    );
+    expect(resolveThinkingLevelForModel("gemini-lithium", "xhigh")).toBe(
+      "xhigh"
+    );
   });
 
   test("passes through future/unrecognized thinking levels on level-based models", () => {
@@ -342,6 +427,10 @@ describe("requiresThoughtSignatures", () => {
     ["gemini-3.5-flash-lite", true],
     ["gemini-3.8-flash", true],
     ["gemini-4-carbon", true],
+    ["gemini-helium", true],
+    ["models/gemini-helium", true],
+    ["gemini-lithium", true],
+    ["gemini-pro-latest", true],
     ["gemini-2.5-flash", true],
     ["gemini-2.5-pro", true],
     ["models/gemini-2.5-pro", true],
@@ -350,7 +439,8 @@ describe("requiresThoughtSignatures", () => {
     ["gemini-2.5-flash-image", false],
     ["gemini-2.5-flash-preview-tts", false],
     ["gemini-2.0-flash", false],
-    ["gemini-pro-latest", false],
+    ["gemini-embedding-001", false],
+    ["gemini-embedding-2", false],
     ["gemma-3-27b-it", false],
     ["", false],
     [undefined, false],
@@ -368,17 +458,16 @@ describe("requiresThoughtSignatures on Vertex", () => {
     ["gemini-2.5-flash", false],
     ["gemini-2.5-pro", false],
     ["gemini-3.8-flash", true],
+    ["gemini-helium", true],
   ])("%s -> %s", (model, expected) => {
     expect(requiresThoughtSignatures(model, "gcp")).toBe(expected);
   });
 });
 
 describe("nano-banana model helpers and thinking config", () => {
-  test("getModelSpecialty returns nano-banana and getModelVersion extracts version", () => {
+  test("getModelSpecialty identifies nano-banana and image models", () => {
     expect(getModelSpecialty("gemini-nano-banana-3")).toBe("nano-banana");
-    expect(getModelVersion("gemini-nano-banana-3")).toBe("3");
     expect(getModelSpecialty("gemini-nano-banana-2.1")).toBe("nano-banana");
-    expect(getModelVersion("gemini-nano-banana-2.1")).toBe("2.1");
     expect(getModelSpecialty("gemini-3.1-flash-image")).toBe("image");
   });
 
