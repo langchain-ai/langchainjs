@@ -3921,13 +3921,15 @@
             "enum": [
               "MEDIA_PROCESSING_UNSPECIFIED",
               "STATIC",
-              "AGENTIC"
+              "AGENTIC",
+              "AUTO"
             ],
             "type": "string",
             "x-google-enum-descriptions": [
               "Defaults to model-specific processing.",
               "Fixed-rate frame extraction. All frames placed in context.",
-              "Model-driven dynamic navigation. Recommended for most use cases."
+              "Model-driven dynamic navigation. Recommended for most use cases.",
+              "The server picks STATIC or AGENTIC for each video based on its\nduration. Short videos are processed statically and long videos\nagentically."
             ]
           },
           "mediaResolution": {
@@ -6676,13 +6678,15 @@
             "enum": [
               "MEDIA_PROCESSING_UNSPECIFIED",
               "STATIC",
-              "AGENTIC"
+              "AGENTIC",
+              "AUTO"
             ],
             "type": "string",
             "x-google-enum-descriptions": [
               "Defaults to model-specific processing.",
               "Fixed-rate frame extraction. All frames placed in context.",
-              "Model-driven dynamic navigation. Recommended for most use cases."
+              "Model-driven dynamic navigation. Recommended for most use cases.",
+              "The server picks STATIC or AGENTIC for each video based on its\nduration. Short videos are processed statically and long videos\nagentically."
             ]
           },
           "mediaResolution": {
@@ -8860,7 +8864,7 @@
             "type": "array"
           },
           "endOffset": {
-            "description": "Optional. The end offset of the video.",
+            "description": "Optional. The end offset of the video, relative to the start of the video.",
             "format": "google-duration",
             "type": "string"
           },
@@ -8870,7 +8874,7 @@
             "type": "number"
           },
           "startOffset": {
-            "description": "Optional. The start offset of the video.",
+            "description": "Optional. The start offset of the video, relative to the start of the\nvideo.",
             "format": "google-duration",
             "type": "string"
           }
@@ -9060,7 +9064,7 @@
     "description": "The Gemini API allows developers to build generative AI applications using Gemini models. Gemini is our most capable model, built from the ground up to be multimodal. It can generalize and seamlessly understand, operate across, and combine different types of information including language, images, audio, video, and code. You can use the Gemini API for use cases like reasoning across text and images, content generation, dialogue agents, summarization and classification systems, and more.",
     "title": "Gemini API",
     "version": "v1beta",
-    "x-google-revision": "20261214"
+    "x-google-revision": "20261218"
   },
   "openapi": "3.0.3",
   "paths": {

@@ -270,7 +270,7 @@ export namespace Interactions {
   /**
    * The model that will complete your prompt.\n\nSee [models](https://aistudio.google.com/docs/models) for additional details.
    */
-  export type ModelOption = "gemma-4-26b-a4b-it" | "gemma-4-31b-it" | "gemini-flash-latest" | "gemini-flash-lite-latest" | "gemini-pro-latest" | "gemini-2.5-flash" | "gemini-2.5-pro" | "gemini-2.5-flash-lite" | "gemini-3.5-flash-lite" | "gemini-2.5-flash-image" | "gemini-3-flash-preview" | "gemini-3.1-pro-preview" | "gemini-3.1-pro-preview-customtools" | "gemini-3.1-flash-lite" | "gemini-3.1-flash-lite-image" | "gemini-3-pro-image" | "nano-banana-pro-preview" | "gemini-3.1-flash-image" | "gemini-nano-banana-2.1" | "gemini-nano-banana-3" | "gemini-3.1-flash-tts-preview" | "gemini-3.5-flash" | "gemini-3.6-flash" | "gemini-3.7-flash" | "gemini-3.8-flash" | "gemini-4-argon" | "gemini-4-carbon" | "gemini-4-hydrogen" | "gemini-4-neon" | "gemini-3.8-flash-tts" | "gemini-3.8-flash-lite-tts" | "gemini-3.5-transcribe" | "gemini-transcribe-1" | "lyria-3-clip-preview" | "lyria-3-pro-preview" | "gemini-robotics-er-1.6-preview" | "gemini-robotics-er-2-preview" | "lyria-3.5" | "gemini-omni-1.2-flash" | "gemini-omni-1.1-flash" | "gemini-omni-flash-preview" | (string & {});
+  export type ModelOption = "gemma-4-26b-a4b-it" | "gemma-4-31b-it" | "gemini-flash-latest" | "gemini-flash-lite-latest" | "gemini-pro-latest" | "gemini-2.5-flash" | "gemini-2.5-pro" | "gemini-2.5-flash-lite" | "gemini-3.5-flash-lite" | "gemini-2.5-flash-image" | "gemini-3-flash-preview" | "gemini-3.1-pro-preview" | "gemini-3.1-pro-preview-customtools" | "gemini-3.1-flash-lite" | "gemini-3.1-flash-lite-image" | "gemini-3-pro-image" | "nano-banana-pro-preview" | "gemini-3.1-flash-image" | "gemini-nano-banana-2.1" | "gemini-nano-banana-3" | "gemini-3.1-flash-tts-preview" | "gemini-3.5-flash" | "gemini-3.6-flash" | "gemini-3.7-flash" | "gemini-3.8-flash" | "gemini-4-argon" | "gemini-4-carbon" | "gemini-4-hydrogen" | "gemini-4-neon" | "gemini-3.8-flash-tts" | "gemini-3.8-flash-lite-tts" | "gemini-3.5-transcribe" | "gemini-transcribe-1" | "lyria-3-clip-preview" | "lyria-3-pro-preview" | "gemini-robotics-er-1.6-preview" | "gemini-robotics-er-2-preview" | "lyria-3.5" | "lyria-4" | "gemini-omni-1.2-flash" | "gemini-omni-1.1-flash" | "gemini-omni-flash-preview" | (string & {});
 
   export type ResponseFormat = AudioResponseFormat | ImageResponseFormat | TextResponseFormat | VideoResponseFormat | Record<string, unknown>;
 
@@ -1477,7 +1477,7 @@ export namespace Interactions {
     name?: string;
 
     /** How the model processes this video for understanding. */
-    processing?: MediaProcessing | "static" | "agentic" | (string & {});
+    processing?: MediaProcessing | "static" | "agentic" | "auto" | (string & {});
     resolution?: MediaResolution;
     type: unknown;
 
@@ -1678,11 +1678,12 @@ export namespace Decisions {
     readonly choice: string;
 
     /**
-     * Required. Output only. Closed-world confidence score in `[0, 1]`, equal to the calibrated
-     * probability of the winning outcome:
+     * Required. Output only. Closed-world confidence score in `[0, 1]`:
      * - `NoulAnswer`: `max(noul, 1 - noul)`
      * - `ChoiceAnswer`: `p_max` (the probability of `choice`)
-     * - `ScoreAnswer`: `p_max` (the highest probability in `probabilities`).
+     * - `ScoreAnswer`: depending on the model, either how tightly predictions
+     *   cluster around `score`, or `p_max` (the highest probability in
+     *   `probabilities`).
      */
     readonly confidence: number;
 
@@ -1696,16 +1697,17 @@ export namespace Decisions {
   /** Calibrated result for a `NoulQuestion`. */
   export interface NoulAnswer {
     /**
-     * Required. Output only. Closed-world confidence score in `[0, 1]`, equal to the calibrated
-     * probability of the winning outcome:
+     * Required. Output only. Closed-world confidence score in `[0, 1]`:
      * - `NoulAnswer`: `max(noul, 1 - noul)`
      * - `ChoiceAnswer`: `p_max` (the probability of `choice`)
-     * - `ScoreAnswer`: `p_max` (the highest probability in `probabilities`).
+     * - `ScoreAnswer`: depending on the model, either how tightly predictions
+     *   cluster around `score`, or `p_max` (the highest probability in
+     *   `probabilities`).
      */
     readonly confidence: number;
 
     /**
-     * Required. Output only. Calibrated probability `P(true)` in `[0.01, 0.99]`.
+     * Required. Output only. Calibrated probability `P(true)` in `[0, 1]`.
      */
     readonly noul: number;
     type: unknown;
@@ -1714,11 +1716,12 @@ export namespace Decisions {
   /** Calibrated result for a `ScoreQuestion`. */
   export interface ScoreAnswer {
     /**
-     * Required. Output only. Closed-world confidence score in `[0, 1]`, equal to the calibrated
-     * probability of the winning outcome:
+     * Required. Output only. Closed-world confidence score in `[0, 1]`:
      * - `NoulAnswer`: `max(noul, 1 - noul)`
      * - `ChoiceAnswer`: `p_max` (the probability of `choice`)
-     * - `ScoreAnswer`: `p_max` (the highest probability in `probabilities`).
+     * - `ScoreAnswer`: depending on the model, either how tightly predictions
+     *   cluster around `score`, or `p_max` (the highest probability in
+     *   `probabilities`).
      */
     readonly confidence: number;
 

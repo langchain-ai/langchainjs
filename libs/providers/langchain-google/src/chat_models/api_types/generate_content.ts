@@ -205,7 +205,7 @@ export namespace GenContent {
      * Only meaningful for video parts (`inline_data` or `file_data` with video
      * mime). Non-video parts ignore this field.
      */
-    mediaProcessing?: "MEDIA_PROCESSING_UNSPECIFIED" | "STATIC" | "AGENTIC" | (string & {});
+    mediaProcessing?: "MEDIA_PROCESSING_UNSPECIFIED" | "STATIC" | "AGENTIC" | "AUTO" | (string & {});
 
     /** Optional. Media resolution for the input media. */
     mediaResolution?: V1mainMediaResolution;
@@ -277,7 +277,9 @@ export namespace GenContent {
      */
     contentLayers?: Array<"CONTENT_LAYER_UNSPECIFIED" | "FRAMES" | "AUDIO" | "TRANSCRIPT" | (string & {})>;
 
-    /** Optional. The end offset of the video. */
+    /**
+     * Optional. The end offset of the video, relative to the start of the video.
+     */
     endOffset?: string;
 
     /**
@@ -287,7 +289,10 @@ export namespace GenContent {
      */
     fps?: number;
 
-    /** Optional. The start offset of the video. */
+    /**
+     * Optional. The start offset of the video, relative to the start of the
+     * video.
+     */
     startOffset?: string;
   }
 
@@ -2211,7 +2216,7 @@ export namespace GenContent {
      * Only meaningful for video parts (`inline_data` or `file_data` with video
      * mime). Non-video parts ignore this field.
      */
-    mediaProcessing?: "MEDIA_PROCESSING_UNSPECIFIED" | "STATIC" | "AGENTIC" | (string & {});
+    mediaProcessing?: "MEDIA_PROCESSING_UNSPECIFIED" | "STATIC" | "AGENTIC" | "AUTO" | (string & {});
 
     /** Optional. Media resolution for the input media. */
     mediaResolution?: V1mainMediaResolution;
