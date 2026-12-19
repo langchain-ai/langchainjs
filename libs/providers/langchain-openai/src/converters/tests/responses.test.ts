@@ -2176,6 +2176,111 @@ describe("convertMessagesToResponsesInput", () => {
     });
   });
 
+  describe("v1 replay of built-in tool calls", () => {
+    const v1Message = () =>
+      new AIMessage({
+        content: [
+          {
+            type: "server_tool_call",
+            id: "ws_1",
+            name: "web_search",
+            args: { query: "weather sf" },
+          },
+          {
+            type: "server_tool_call_result",
+            toolCallId: "ws_1",
+            status: "success",
+            output: {
+              action: {
+                type: "search",
+                query: "weather sf",
+                sources: [{ type: "url", url: "https://example.com" }],
+              },
+            },
+          },
+          {
+            type: "reasoning",
+            id: "rs_1",
+            reasoning: "thinking",
+          },
+          { type: "text", text: "It's sunny." },
+        ],
+        response_metadata: {
+          model_provider: "openai",
+          output_version: "v1",
+        },
+      });
+
+    it("replays a web search as web_search_call, not a fake function_call", () => {
+      const input = convertMessagesToResponsesInput({
+        messages: [v1Message()],
+        zdrEnabled: false,
+        model: "gpt-5",
+      }) as unknown as Array<Record<string, unknown>>;
+      expect(input.map((item) => item.type)).toEqual([
+        "web_search_call",
+        "reasoning",
+        "message",
+      ]);
+      expect(input[0]).toEqual({
+        type: "web_search_call",
+        id: "ws_1",
+        status: "completed",
+        action: { type: "search", query: "weather sf" },
+      });
+    });
+
+    it("replays the raw output item when response_metadata.output has it", () => {
+      const raw = {
+        type: "code_interpreter_call",
+        id: "ci_1",
+        code: "print(1)",
+        container_id: "cntr_1",
+        outputs: [{ type: "logs", logs: "1" }],
+        status: "completed",
+      };
+      const message = new AIMessage({
+        content: [
+          {
+            type: "server_tool_call",
+            id: "ci_1",
+            name: "code_interpreter",
+            args: { code: "print(1)" },
+          },
+          {
+            type: "server_tool_call_result",
+            toolCallId: "ci_1",
+            status: "success",
+            output: { type: "code_interpreter_output", returnCode: 0 },
+          },
+        ],
+        response_metadata: {
+          model_provider: "openai",
+          output_version: "v1",
+          output: [raw],
+        },
+      });
+      const input = convertMessagesToResponsesInput({
+        messages: [message],
+        zdrEnabled: false,
+        model: "gpt-5",
+      });
+      expect(input).toEqual([raw]);
+    });
+
+    it("drops reasoning items without encrypted_content under ZDR", () => {
+      const input = convertMessagesToResponsesInput({
+        messages: [v1Message()],
+        zdrEnabled: true,
+        model: "gpt-5",
+      }) as unknown as Array<Record<string, unknown>>;
+      expect(input.map((item) => item.type)).toEqual([
+        "web_search_call",
+        "message",
+      ]);
+    });
+  });
+
   describe("configuration_update block support", () => {
     it("hoists a configuration_update block out of the message content into a preceding top-level item", () => {
       const messages = [
