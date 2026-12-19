@@ -187,6 +187,12 @@ const allModelInfo: ModelInfo[] = [
     },
   },
   {
+    model: "gemini-helium",
+    testConfig: {
+      isThinking: true,
+    },
+  },
+  {
     model: "gemini-2.5-flash-image",
     testConfig: {
       isImage: true,

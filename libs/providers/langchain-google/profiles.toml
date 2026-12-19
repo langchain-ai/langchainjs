@@ -61,3 +61,7 @@ reasoningEffortDefault = "high"
 [overrides."gemini-4-neon"]
 reasoningEffortLevels = ["low", "medium", "high", "xhigh"]
 reasoningEffortDefault = "high"
+
+[overrides."gemini-helium"]
+reasoningEffortLevels = ["minimal", "low", "medium", "high", "xhigh"]
+reasoningEffortDefault = "high"
