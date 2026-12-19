@@ -1,5 +1,17 @@
 # @langchain/core
 
+## 1.5.7
+
+### Patch Changes
+
+- [#12561](https://github.com/langchain-ai/langchainjs/pull/12561) [`a0e1669`](https://github.com/langchain-ai/langchainjs/commit/a0e1669cada3558eb9946d11ddc05eca07252a1a) Thanks [@sera-wi](https://github.com/sera-wi)! - fix(core): translate failed Anthropic server tool results (web search, code execution, MCP) into `server_tool_call_result` blocks with `status: "error"`
+
+- [#12561](https://github.com/langchain-ai/langchainjs/pull/12561) [`a0e1669`](https://github.com/langchain-ai/langchainjs/commit/a0e1669cada3558eb9946d11ddc05eca07252a1a) Thanks [@sera-wi](https://github.com/sera-wi)! - fix(anthropic): translate web fetch server tool calls and results
+
+  The Anthropic block translator turns `web_fetch` `server_tool_use` blocks into `server_tool_call` blocks with the URL in `args`, and `web_fetch_tool_result` blocks into `server_tool_call_result` blocks, with `status: "error"` on failure. `ChatAnthropic` streaming keeps `web_fetch_tool_result` blocks, and v1 history sends web fetch calls and results back to Anthropic.
+
+- [#12521](https://github.com/langchain-ai/langchainjs/pull/12521) [`3b136f5`](https://github.com/langchain-ai/langchainjs/commit/3b136f57b711301e83eb5e2ed716b701447f6489) Thanks [@zduric-langchain](https://github.com/zduric-langchain)! - Serialize a v1 `AIMessage` built from `content` with its content once. `toJSON()` and `toDict()` wrote it under both `content` and `content_blocks`.
+
 ## 1.5.6
 
 ### Patch Changes
