@@ -63,155 +63,21 @@ describe("toJsonSchema", () => {
       });
     });
 
-    it("should not mark fields with a default as required", () => {
+    it("keeps the parsed shape unless Zod input is explicitly requested", () => {
       const schema = z4.object({
         a: z4.string(),
         c: z4.string().default("USD"),
       });
-      const jsonSchema = toJsonSchema(schema);
-      expect(jsonSchema).toEqual({
-        $schema: "https://json-schema.org/draft/2020-12/schema",
-        type: "object",
-        properties: {
-          a: { type: "string" },
-          c: { type: "string", default: "USD" },
-        },
+      const output = toJsonSchema(schema);
+      expect(output).toMatchObject({ required: ["a", "c"] });
+      expect(toJsonSchema(schema, { io: undefined })).toEqual(output);
+      expect(toJsonSchema(schema, { target: "draft-07" })).toMatchObject({
+        required: ["a", "c"],
+      });
+      expect(toJsonSchema(schema, { io: "input" })).toMatchObject({
         required: ["a"],
-        additionalProperties: false,
       });
-      // The input-mode result is the one that gets cached.
-      expect(toJsonSchema(schema)).toBe(jsonSchema);
-    });
-
-    it("should not mark nested fields with a default as required", () => {
-      const schema = z4.object({
-        amount: z4.object({
-          value: z4.number(),
-          currency: z4.string().default("USD"),
-        }),
-        items: z4.array(
-          z4.object({
-            name: z4.string(),
-            quantity: z4.number().default(1),
-          })
-        ),
-      });
-      const jsonSchema = toJsonSchema(schema) as {
-        required: string[];
-        properties: {
-          amount: { required: string[] };
-          items: { items: { required: string[] } };
-        };
-      };
-      expect(jsonSchema.required).toEqual(["amount", "items"]);
-      expect(jsonSchema.properties.amount.required).toEqual(["value"]);
-      expect(jsonSchema.properties.items.items.required).toEqual(["name"]);
-    });
-
-    it("should still honor an explicit io: 'output' param", () => {
-      const schema = z4.object({
-        a: z4.string(),
-        c: z4.string().default("USD"),
-        nested: z4.object({
-          currency: z4.string().default("USD"),
-        }),
-      });
-      const jsonSchema = toJsonSchema(schema, { io: "output" }) as {
-        required: string[];
-        properties: { nested: { required: string[] } };
-      };
-      expect(jsonSchema.required).toEqual(["a", "c", "nested"]);
-      expect(jsonSchema.properties.nested.required).toEqual(["currency"]);
-      const inputSchema = toJsonSchema(schema, { io: "input" }) as {
-        required: string[];
-      };
-      expect(inputSchema.required).toEqual(["a", "nested"]);
-    });
-
-    it("should default to io: 'input' when other params are passed", () => {
-      const schema = z4.object({
-        a: z4.string(),
-        c: z4.string().default("USD"),
-      });
-      const jsonSchema = toJsonSchema(schema, { target: "draft-07" }) as {
-        required: string[];
-      };
-      expect(jsonSchema.required).toEqual(["a"]);
-      expect(toJsonSchema(schema, { io: undefined })).toEqual(
-        toJsonSchema(schema)
-      );
-    });
-
-    it("preserves Zod's explicit input mode for nested union members", () => {
-      const schema = z4.object({
-        value: z4.union([z4.object({ a: z4.string() }), z4.number()]),
-      });
-      expect(toJsonSchema(schema, { io: "input" })).not.toHaveProperty(
-        "properties.value.anyOf.0.additionalProperties"
-      );
-    });
-
-    it("should keep additionalProperties: false on nested objects", () => {
-      const schema = z4.object({
-        choice: z4.union([
-          z4.object({ a: z4.string() }),
-          z4.object({ b: z4.string().default("x") }),
-        ]),
-        maybe: z4.object({ c: z4.string() }).nullable(),
-      });
-      expect(toJsonSchema(schema)).toEqual({
-        $schema: "https://json-schema.org/draft/2020-12/schema",
-        type: "object",
-        properties: {
-          choice: {
-            anyOf: [
-              {
-                type: "object",
-                properties: { a: { type: "string" } },
-                required: ["a"],
-                additionalProperties: false,
-              },
-              {
-                type: "object",
-                properties: { b: { type: "string", default: "x" } },
-                additionalProperties: false,
-              },
-            ],
-          },
-          maybe: {
-            anyOf: [
-              {
-                type: "object",
-                properties: { c: { type: "string" } },
-                required: ["c"],
-                additionalProperties: false,
-              },
-              { type: "null" },
-            ],
-          },
-        },
-        required: ["choice", "maybe"],
-        additionalProperties: false,
-      });
-    });
-
-    it("should still run a caller-provided override", () => {
-      const schema = z4.object({
-        a: z4.string(),
-        c: z4.string().default("USD"),
-      });
-      const jsonSchema = toJsonSchema(schema, {
-        override(ctx) {
-          if (ctx.jsonSchema.type === "object") {
-            ctx.jsonSchema.title = "Custom";
-          }
-        },
-      });
-      expect(jsonSchema).toMatchObject({
-        title: "Custom",
-        required: ["a"],
-        additionalProperties: false,
-      });
+      expect(toJsonSchema(schema)).toBe(output);
     });
   });
 

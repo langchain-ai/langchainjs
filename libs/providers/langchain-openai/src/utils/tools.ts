@@ -1,13 +1,27 @@
 import { OpenAI as OpenAIClient } from "openai";
 
-import { ToolDefinition } from "@langchain/core/language_models/base";
+import type { ToolDefinition } from "@langchain/core/language_models/base";
 import { BindToolsInput } from "@langchain/core/language_models/chat_models";
+import { convertToOpenAITool } from "@langchain/core/utils/function_calling";
 import { DynamicTool, StructuredToolInterface } from "@langchain/core/tools";
 import { isInteropZodSchema } from "@langchain/core/utils/types";
 import { toJsonSchema } from "@langchain/core/utils/json_schema";
 import { ToolCall } from "@langchain/core/messages/tool";
 
-export { convertToOpenAITool as _convertToOpenAITool } from "@langchain/core/utils/function_calling";
+export function _convertToOpenAITool(
+  tool: BindToolsInput,
+  fields?: { strict?: boolean }
+): ToolDefinition {
+  // Older core versions assign strict to preformatted functions in place.
+  const input =
+    fields?.strict !== undefined &&
+    "function" in tool &&
+    typeof tool.function === "object" &&
+    tool.function !== null
+      ? { ...tool, function: { ...tool.function } }
+      : tool;
+  return convertToOpenAITool(input, { io: "input", strict: fields?.strict });
+}
 
 type OpenAIFunction = OpenAIClient.Chat.ChatCompletionCreateParams.Function;
 

@@ -30,61 +30,34 @@ export type ToJSONSchemaParams = NonNullable<
  * doing 15 steps across 3 parallel subagents would otherwise run 270
  * identical conversions per invocation.
  *
- * Strict tools use a separate output cache. Custom conversions bypass both.
+ * Only used when no custom `params` are passed (the common case for tool
+ * binding). WeakMap ensures cached entries are GC'd when the schema goes
+ * out of scope.
  *
  * @internal
  */
 const _jsonSchemaCache = new WeakMap<object, JSONSchema>();
-const _outputSchemaCache = new WeakMap<object, JSONSchema>();
-
-/**
- * Describe the inputs accepted by Zod, including omitted defaults. Keep
- * nested objects closed by default, but honor explicit Zod conversion modes.
- */
-function withInputDefaults(params?: ToJSONSchemaParams): ToJSONSchemaParams {
-  if (params?.io !== undefined) return params;
-  return {
-    ...params,
-    io: "input",
-    override(ctx) {
-      const def = ctx.zodSchema._zod.def;
-      if (
-        def.type === "object" &&
-        !("catchall" in def && def.catchall) &&
-        ctx.jsonSchema.type === "object" &&
-        ctx.jsonSchema.additionalProperties === undefined
-      ) {
-        ctx.jsonSchema.additionalProperties = false;
-      }
-      params?.override?.(ctx);
-    },
-  };
-}
 
 /**
  * Converts a Standard JSON schema, Zod schema or JSON schema to a JSON schema.
- * Default conversions and Zod 4 output-only conversions are cached separately.
+ * Results are cached by schema reference when no custom params are passed.
  * @param schema - The schema to convert.
- * @param params - The parameters to pass to the toJSONSchema function. For
- * zod v4 schemas, `io` defaults to `"input"`.
+ * @param params - The parameters to pass to the toJSONSchema function.
  * @returns The converted schema.
  */
 export function toJsonSchema(
   schema: StandardJSONSchemaV1 | InteropZodType | JSONSchema,
   params?: ToJSONSchemaParams
 ): JSONSchema {
-  let cache;
-  if (!params) {
-    cache = _jsonSchemaCache;
-  } else if (
-    params.io === "output" &&
-    Object.keys(params).length === 1 &&
-    isZodSchemaV4(schema)
-  ) {
-    cache = _outputSchemaCache;
+  // Cache when no custom params are passed (the default for tool binding).
+  // Params can change the output (e.g., different target draft), so we
+  // bypass the cache when they're provided.
+  const canCache = !params && schema != null && typeof schema === "object";
+
+  if (canCache) {
+    const cached = _jsonSchemaCache.get(schema);
+    if (cached) return cached;
   }
-  const cached = cache?.get(schema);
-  if (cached) return cached;
 
   let result: JSONSchema;
 
@@ -93,13 +66,12 @@ export function toJsonSchema(
       target: "draft-07",
     }) as JSONSchema;
   } else if (isZodSchemaV4(schema)) {
-    const zodParams = withInputDefaults(params);
     const inputSchema = interopZodTransformInputSchema(schema, true);
     if (isZodObjectV4(inputSchema)) {
       const strictSchema = interopZodObjectStrict(inputSchema, true);
-      result = toJSONSchema(strictSchema as unknown as $ZodType, zodParams);
+      result = toJSONSchema(strictSchema as unknown as $ZodType, params);
     } else {
-      result = toJSONSchema(schema as unknown as $ZodType, zodParams);
+      result = toJSONSchema(schema as unknown as $ZodType, params);
     }
   } else if (isZodSchemaV3(schema)) {
     result = zodToJsonSchema(schema as never);
@@ -107,13 +79,8 @@ export function toJsonSchema(
     result = schema as JSONSchema;
   }
 
-  if (
-    schema != null &&
-    typeof schema === "object" &&
-    result != null &&
-    typeof result === "object"
-  ) {
-    cache?.set(schema, result);
+  if (canCache && result != null && typeof result === "object") {
+    _jsonSchemaCache.set(schema, result);
   }
 
   return result;

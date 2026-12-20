@@ -589,22 +589,28 @@ function makeSerializableSchema() {
 }
 
 test.each(["jsonSchema", "functionCalling"] as const)(
-  "keeps Zod defaults required for strict %s output",
+  "requires defaulted fields only with strict %s output",
   (method) => {
     const model = new ChatOpenRouter({ model: "openai/gpt-4o" });
     const withConfig = vi.spyOn(model, "withConfig");
     const schema = z.object({
       query: z.string(),
       limit: z.number().default(10),
+      filter: z.object({ tag: z.string().default("all") }).optional(),
     });
-    model.withStructuredOutput(schema, { method, strict: true });
-    const params = model.invocationParams(withConfig.mock.calls[0][0]);
-    const output = { required: ["query", "limit"] };
-    expect(params).toMatchObject(
-      method === "jsonSchema"
-        ? { response_format: { json_schema: { strict: true, schema: output } } }
-        : { tools: [{ function: { strict: true, parameters: output } }] }
-    );
+    for (const strict of [true, false]) {
+      model.withStructuredOutput(schema, { method, strict });
+      const params = model.invocationParams(withConfig.mock.lastCall?.[0]);
+      const output = {
+        required: strict ? ["query", "limit"] : ["query"],
+        properties: { filter: { additionalProperties: false } },
+      };
+      expect(params).toMatchObject(
+        method === "jsonSchema"
+          ? { response_format: { json_schema: { strict, schema: output } } }
+          : { tools: [{ function: { strict, parameters: output } }] }
+      );
+    }
   }
 );
 

@@ -15,13 +15,20 @@ import {
   type FunctionDefinition,
   type StructuredOutputMethodOptions,
 } from "@langchain/core/language_models/base";
-import { isLangChainTool } from "@langchain/core/utils/function_calling";
+import {
+  convertToOpenAIFunction,
+  isLangChainTool,
+} from "@langchain/core/utils/function_calling";
 import { ModelProfile } from "@langchain/core/language_models/profile";
 import { Runnable, RunnableLambda } from "@langchain/core/runnables";
-import { JsonOutputParser } from "@langchain/core/output_parsers";
+import {
+  JsonOutputParser,
+  OutputParserException,
+} from "@langchain/core/output_parsers";
 import {
   getSchemaDescription,
   InteropZodType,
+  interopParseAsync,
   isInteropZodSchema,
   isZodSchemaV4,
 } from "@langchain/core/utils/types";
@@ -722,7 +729,10 @@ export abstract class BaseChatOpenAI<
           type: "json_schema",
           json_schema: {
             ...resFormat.json_schema,
-            schema: toJsonSchema(schema),
+            schema: convertToOpenAIFunction(
+              { name: resFormat.json_schema.name, schema },
+              { strict }
+            ).parameters,
           },
         };
       }
@@ -1187,9 +1197,16 @@ export abstract class BaseChatOpenAI<
         },
       } as Partial<CallOptions>);
     } else if (method === "jsonSchema") {
-      const asJsonSchema = toJsonSchema(schema);
+      const schemaName = name ?? "extract";
+      const asJsonSchema =
+        config?.strict === false && isZodSchemaV4(schema)
+          ? convertToOpenAIFunction(
+              { name: schemaName, schema },
+              { strict: false }
+            ).parameters
+          : toJsonSchema(schema);
       const openaiJsonSchemaParams = {
-        name: name ?? "extract",
+        name: schemaName,
         description: getSchemaDescription(asJsonSchema),
         schema: isInteropZodSchema(schema) ? schema : asJsonSchema,
         strict: config?.strict,
@@ -1209,15 +1226,24 @@ export abstract class BaseChatOpenAI<
           },
         },
       } as Partial<CallOptions>);
-      if (config?.strict === false && isZodSchemaV4(schema)) {
-        // The SDK's parsed JSON has not been through Zod's defaults.
-        outputParser = createContentParser(schema);
-      } else if (isInteropZodSchema(schema) || isSerializableSchema(schema)) {
+      if (isInteropZodSchema(schema) || isSerializableSchema(schema)) {
         const altParser = createContentParser(schema);
         outputParser = RunnableLambda.from<AIMessageChunk, RunOutput>(
           async (aiMessage: AIMessageChunk) => {
             if ("parsed" in aiMessage.additional_kwargs) {
-              return aiMessage.additional_kwargs.parsed as RunOutput;
+              const { parsed } = aiMessage.additional_kwargs;
+              // Non-strict JSON has not been through Zod's defaults or transforms.
+              if (config?.strict === false && isZodSchemaV4(schema)) {
+                try {
+                  return await interopParseAsync(schema, parsed);
+                } catch (error) {
+                  throw new OutputParserException(
+                    `Failed to parse. Text: "${aiMessage.text}". Error: ${error}`,
+                    aiMessage.text
+                  );
+                }
+              }
+              return parsed as RunOutput;
             }
             return altParser.invoke(aiMessage);
           }
@@ -1228,19 +1254,20 @@ export abstract class BaseChatOpenAI<
     } else {
       let functionName = name ?? "extract";
       const strict = config?.strict ?? this.supportsStrictToolCalling;
-      const asJsonSchema = toJsonSchema(
-        schema,
-        strict ? { io: "output" } : undefined
-      );
 
       // Is function calling
       let toolFunction: FunctionDefinition;
       if (isInteropZodSchema(schema)) {
-        toolFunction = _convertToOpenAITool(
-          { name: functionName, description: asJsonSchema.description, schema },
-          { strict }
-        ).function;
+        toolFunction = convertToOpenAIFunction(
+          {
+            name: functionName,
+            description: getSchemaDescription(schema),
+            schema,
+          },
+          { strict, io: "input" }
+        );
       } else if (isSerializableSchema(schema)) {
+        const asJsonSchema = toJsonSchema(schema);
         toolFunction = {
           name: functionName,
           description: asJsonSchema.description,
@@ -1271,7 +1298,7 @@ export abstract class BaseChatOpenAI<
         },
         ls_structured_output_format: {
           kwargs: { method: "function_calling" },
-          schema: { title: functionName, ...asJsonSchema },
+          schema: { title: functionName, ...toolFunction.parameters },
         },
         // Do not pass `strict` argument to OpenAI if `config.strict` is undefined
         ...(config?.strict !== undefined ? { strict: config.strict } : {}),

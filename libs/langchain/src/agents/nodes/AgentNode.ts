@@ -191,14 +191,23 @@ export class AgentNode<
       resolvedModel = model;
     }
 
-    let strategies = transformResponseFormat(
+    const strategies = transformResponseFormat(
       responseFormat,
       undefined,
       resolvedModel
-    );
-    if (typeof strict === "boolean") {
-      strategies = strategies.map((strategy) => strategy.withStrict(strict));
-    }
+    ).map((strategy) => {
+      if (typeof strict === "boolean") return strategy.withStrict(strict);
+      // Older providers only set the strict flag on already converted tools.
+      if (
+        strategy instanceof ToolStrategy &&
+        resolvedModel &&
+        "supportsStrictToolCalling" in resolvedModel &&
+        resolvedModel.supportsStrictToolCalling === true
+      ) {
+        return strategy.withStrict(true);
+      }
+      return strategy;
+    });
 
     if (strategies.length === 0) {
       return undefined;
@@ -820,6 +829,8 @@ export class AgentNode<
       const structuredResponse = (await tool.parseAsync(
         toolCall.args
       )) as StructuredResponseFormat;
+      // Zod transforms may produce non-JSON values. Replay the model's arguments.
+      const content = JSON.stringify(toolCall.args);
 
       return {
         structuredResponse,
@@ -827,14 +838,11 @@ export class AgentNode<
           response,
           new ToolMessage({
             tool_call_id: toolCall.id ?? "",
-            content: JSON.stringify(structuredResponse),
+            content,
             name: toolCall.name,
           }),
           new AIMessage(
-            lastMessage ??
-              `Returning structured response: ${JSON.stringify(
-                structuredResponse
-              )}`
+            lastMessage ?? `Returning structured response: ${content}`
           ),
         ],
       };

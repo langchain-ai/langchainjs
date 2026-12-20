@@ -2,11 +2,10 @@
 "@langchain/core": patch
 ---
 
-`toJsonSchema` now describes Zod 4 inputs by default. Tool callers can omit
-fields with `.default()` and let Zod supply the value. Input mode can also
-change tuple lengths, prefaults, and the types represented by pipelines.
-Pass `{ io: "output" }` to describe the parsed result as before.
+OpenAI tool conversion accepts omitted Zod 4 defaults with `strict: false` or
+`io: "input"`. Strict calls keep defaulted fields required. Calling
+`toJsonSchema` or converting a tool without options keeps the existing
+output schema for integrations that set strict mode after conversion.
 
-When using strict structured output, upgrade `langchain` and the provider
-integration together with `@langchain/core`. Older integrations that rely on
-the previous default may omit defaulted fields from `required`.
+The structured output parser now preserves Markdown code blocks inside
+valid JSON strings.

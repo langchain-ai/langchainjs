@@ -15,7 +15,11 @@ import {
   convertToOpenAITool,
 } from "@langchain/core/utils/function_calling";
 import { type AIMessage } from "@langchain/core/messages";
-import { toJsonSchema, Validator } from "@langchain/core/utils/json_schema";
+import {
+  type JSONSchema,
+  toJsonSchema,
+  Validator,
+} from "@langchain/core/utils/json_schema";
 import { type FunctionDefinition } from "@langchain/core/language_models/base";
 import {
   type SerializableSchema,
@@ -52,6 +56,18 @@ const PROVIDER_STRATEGY_DEFAULT_STRICT = true;
  * This is a global counter for generating unique names for tools.
  */
 let bindingIdentifier = 0;
+
+// Use the same closed input schema for tool and provider strategies.
+function responseSchema(
+  schema: Parameters<typeof toJsonSchema>[0],
+  strict: boolean
+) {
+  if (!strict && isZodSchemaV4(schema)) {
+    return convertToOpenAIFunction({ name: "extract", schema }, { strict })
+      .parameters as JSONSchema;
+  }
+  return toJsonSchema(schema);
+}
 
 function unwrapZodResult<T>(
   result: ReturnType<typeof interopSafeParse<T>>,
@@ -127,19 +143,17 @@ export class ToolStrategy<_T = unknown> {
     }
 
     if (isSerializableSchema(schema) || isInteropZodSchema(schema)) {
-      const asJsonSchema = toJsonSchema(schema);
+      const asJsonSchema = responseSchema(schema, false);
       const tool = {
         type: "function" as const,
-        function: convertToOpenAIFunction(
-          {
-            name: getFunctionName(asJsonSchema.title),
-            description:
-              asJsonSchema.description ??
-              "Tool for extracting structured output from the model's response.",
-            schema: isInteropZodSchema(schema) ? schema : asJsonSchema,
-          },
-          { strict: false }
-        ),
+        function: {
+          name: getFunctionName(asJsonSchema.title),
+          strict: false,
+          description:
+            asJsonSchema.description ??
+            "Tool for extracting structured output from the model's response.",
+          parameters: asJsonSchema,
+        },
       };
       const strategy = new ToolStrategy(asJsonSchema, tool, outputOptions);
       if (isZodSchemaV4(schema)) strategy.#zodSchema = schema;
@@ -171,7 +185,10 @@ export class ToolStrategy<_T = unknown> {
   /** @internal Resolve middleware settings without changing a shared strategy. */
   withStrict(strict: boolean) {
     if (!this.#zodSchema) return this;
-    const tool = convertToOpenAITool(this.tool, { strict });
+    const tool = convertToOpenAITool(
+      { ...this.tool, function: { ...this.tool.function } },
+      { strict }
+    );
     const strategy = new ToolStrategy<_T>(
       tool.function.parameters,
       tool,
@@ -278,10 +295,7 @@ export class ProviderStrategy<T = unknown> {
     schema: InteropZodType<T> | SerializableSchema | Record<string, unknown>,
     strict = PROVIDER_STRATEGY_DEFAULT_STRICT
   ): ProviderStrategy<T> | ProviderStrategy<Record<string, unknown>> {
-    const asJsonSchema = toJsonSchema(
-      schema,
-      strict ? { io: "output" } : undefined
-    );
+    const asJsonSchema = responseSchema(schema, strict);
     const strategy = new ProviderStrategy<T>(asJsonSchema, strict);
     if (isZodSchemaV4(schema)) strategy.#zodSchema = schema;
     return strategy;

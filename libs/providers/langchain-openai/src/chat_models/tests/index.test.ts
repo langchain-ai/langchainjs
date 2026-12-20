@@ -6,6 +6,7 @@ import { toJsonSchema } from "@langchain/core/utils/json_schema";
 import { convertToOpenAITool } from "@langchain/core/utils/function_calling";
 import { load } from "@langchain/core/load";
 import { tool } from "@langchain/core/tools";
+import { OutputParserException } from "@langchain/core/output_parsers";
 import { ChatOpenAI, type ChatOpenAICallOptions } from "../index.js";
 import type { BaseChatOpenAIFields } from "../base.js";
 import { ChatOpenAICompletions } from "../completions.js";
@@ -268,6 +269,33 @@ describe("ChatOpenAI", () => {
       schema: searchSchema,
     });
 
+    it.each([false, true])(
+      "accepts omitted defaults without leaking an override into the next call (Responses: %s)",
+      (useResponsesApi) => {
+        const model = new ChatOpenAI({ model: "gpt-4o", useResponsesApi });
+        const bound = model.bindTools([
+          search,
+          convertToOpenAITool(search),
+        ]) as ChatOpenAI;
+        const input = { parameters: { required: ["query"] } };
+        const expected = useResponsesApi
+          ? { ...input, strict: null }
+          : { function: input };
+        const before = bound.invocationParams().tools;
+        expect(before).toMatchObject([expected, expected]);
+        bound.invocationParams({ strict: true });
+        expect(bound.invocationParams().tools).toMatchObject([
+          expected,
+          expected,
+        ]);
+        if (!useResponsesApi) {
+          expect(bound.invocationParams().tools?.[0]).not.toHaveProperty(
+            "function.strict"
+          );
+        }
+      }
+    );
+
     it("keeps Zod 4 defaults required when the response format forces strict tools", () => {
       const model = new ChatOpenAI({ model: "gpt-4o" });
       const bound = model.bindTools([search], {
@@ -286,6 +314,43 @@ describe("ChatOpenAI", () => {
         response_format: { json_schema: { strict: true, schema } },
       });
     });
+
+    it.each(["functionCalling", "jsonSchema"] as const)(
+      "keeps wrapped objects closed in non-strict %s input",
+      (method) => {
+        const model = new ChatOpenAICompletions({ model: "gpt-4o" });
+        const configure = vi.spyOn(model, "withConfig");
+        const schema = z4.object({
+          payload: searchSchema.optional(),
+          value: z4
+            .string()
+            .transform((s) => s.toUpperCase())
+            .default("ok"),
+        });
+        model.withStructuredOutput(schema, { method, strict: false });
+        const [options] = configure.mock.calls[0];
+        const params = model.invocationParams(options);
+        const input = {
+          properties: {
+            payload: { additionalProperties: false, required: ["query"] },
+            value: { type: "string" },
+          },
+        };
+        expect(options).toMatchObject({
+          ls_structured_output_format: { schema: input },
+        });
+        expect(params).toMatchObject(
+          method === "jsonSchema"
+            ? { response_format: { json_schema: { schema: input } } }
+            : { tools: [{ function: { parameters: input } }] }
+        );
+        expect(params).not.toHaveProperty(
+          method === "jsonSchema"
+            ? "response_format.json_schema.schema.required"
+            : "tools.0.function.parameters.required"
+        );
+      }
+    );
 
     it.each([false, true])(
       "respects strict overrides after binding Zod 4 defaults (Responses: %s)",
@@ -310,10 +375,40 @@ describe("ChatOpenAI", () => {
       }
     );
 
+    it("reports invalid parsed Responses data once as an output parsing error", async () => {
+      const check = vi.fn(async () => false);
+      const text = JSON.stringify({ query: "example" });
+      const model = new ChatOpenAI({
+        model: "gpt-4o",
+        apiKey: "test-key",
+        useResponsesApi: true,
+        configuration: {
+          fetch: async () =>
+            Response.json({
+              output: [
+                {
+                  type: "message",
+                  content: [{ type: "output_text", text, annotations: [] }],
+                },
+              ],
+            }),
+        },
+      });
+      const result = model.withStructuredOutput(searchSchema.refine(check), {
+        method: "jsonSchema",
+        strict: false,
+      });
+      await expect(result.invoke("search")).rejects.toBeInstanceOf(
+        OutputParserException
+      );
+      expect(check).toHaveBeenCalledOnce();
+    });
+
     it.each([false, true])(
-      "applies omitted defaults in non-strict JSON output with tools (Responses: %s)",
+      "applies omitted defaults without treating a JSON string as a Markdown block (Responses: %s)",
       async (useResponsesApi) => {
-        const text = JSON.stringify({ query: "hi" });
+        const query = "show ```json {}```";
+        const text = JSON.stringify({ query });
         const message = { role: "assistant", content: text };
         const output = [
           {
@@ -350,7 +445,7 @@ describe("ChatOpenAI", () => {
           strict: false,
           schema: { required: ["query"] },
         });
-        expect(result).toEqual({ query: "hi", limit: 10 });
+        expect(result).toEqual({ query, limit: 10 });
       }
     );
 

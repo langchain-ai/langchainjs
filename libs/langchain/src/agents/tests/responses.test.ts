@@ -875,6 +875,23 @@ describe("Zod 4 defaults in structured responses", () => {
     expect(check).toHaveBeenCalledOnce();
   });
 
+  it("keeps the original tool arguments in messages when Zod returns a BigInt", async () => {
+    const args = { id: "1234" };
+    const agent = createAgent({
+      model: fakeModel().respondWithTools([{ name: "read_id", args }]),
+      tools: [],
+      responseFormat: toolStrategy(
+        z4
+          .object({ id: z4.string().transform(BigInt) })
+          .meta({ title: "read_id" })
+      ),
+    });
+    const result = await agent.invoke({ messages });
+    expect(result.structuredResponse).toEqual({ id: 1234n });
+    expect(result.messages.at(-2)?.content).toBe(JSON.stringify(args));
+    expect(result.messages.at(-1)?.content).toContain(JSON.stringify(args));
+  });
+
   it("uses the middleware override for provider requests and parsing", async () => {
     const model = fakeModel().respond(new AIMessage(JSON.stringify(input)));
     const bind = vi.spyOn(model, "bindTools");
@@ -904,6 +921,43 @@ describe("Zod 4 defaults in structured responses", () => {
     ]);
   });
 
+  it("preserves nested object restrictions when accepting omitted defaults", () => {
+    const nested = z4.object({ payload: schema.optional() });
+    const format = providerStrategy({ schema: nested, strict: false });
+    expect(
+      format.parse(new AIMessage(JSON.stringify({ payload: input })))
+    ).toEqual({
+      payload: { ...input, limit: 10 },
+    });
+    expect(
+      format.parse(
+        new AIMessage(
+          JSON.stringify({
+            payload: { ...input, extra: true },
+          })
+        )
+      )
+    ).toBeUndefined();
+  });
+
+  it("reads tool metadata from the input shape for a defaulted transform", () => {
+    const withTransform = z4
+      .object({
+        value: z4
+          .string()
+          .transform((s) => s.toUpperCase())
+          .default("ok"),
+      })
+      .meta({ title: "read", description: "Read a value" });
+    const [strategy] = toolStrategy(withTransform);
+    expect(strategy.tool.function).toMatchObject({
+      name: "read",
+      description: "Read a value",
+    });
+    expect(strategy.parse({})).toEqual({ value: "ok" });
+    expect(strategy.parse({ value: "go" })).toEqual({ value: "GO" });
+  });
+
   it("returns a falsy value produced from a default", async () => {
     const enabled = z4
       .object({ enabled: z4.boolean().default(false) })
@@ -928,6 +982,27 @@ describe("Zod 4 defaults in structured responses", () => {
         new AIMessage(JSON.stringify(input))
       )
     ).toThrow(error);
+  });
+
+  it("resolves a model's strict default before binding extraction tools", async () => {
+    const args = { ...input, limit: 3 };
+    const model = Object.assign(
+      fakeModel().respondWithTools([{ name: "search", args }]),
+      { supportsStrictToolCalling: true }
+    );
+    const bind = vi.spyOn(model, "bindTools");
+    const responseFormat = toolStrategy(schema);
+    const agent = createAgent({ model, tools: [], responseFormat });
+    await agent.invoke({ messages });
+    expect(bind.mock.calls[0][0]).toMatchObject([
+      {
+        function: {
+          strict: true,
+          parameters: { required: ["query", "limit"] },
+        },
+      },
+    ]);
+    expect(responseFormat[0].schema.required).toEqual(["query"]);
   });
 
   it("honors a model's strict default for extraction tools", () => {

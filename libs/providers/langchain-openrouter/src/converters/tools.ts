@@ -11,7 +11,16 @@ export function convertToolsToOpenRouter(
   options?: { strict?: boolean }
 ): OpenRouter.ToolDefinitionJson[] {
   return tools.map((tool) => {
-    const converted: ToolDefinition = convertToOpenAITool(tool, {
+    // Avoid mutating shared tools when used with older core versions.
+    const input =
+      options?.strict !== undefined &&
+      "function" in tool &&
+      typeof tool.function === "object" &&
+      tool.function !== null
+        ? { ...tool, function: { ...tool.function } }
+        : tool;
+    const converted: ToolDefinition = convertToOpenAITool(input, {
+      io: "input",
       strict: options?.strict,
     });
     return converted as unknown as OpenRouter.ToolDefinitionJson;

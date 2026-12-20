@@ -59,7 +59,10 @@ import {
   makeInvalidToolCall,
   convertLangChainToolCallToOpenAI,
 } from "@langchain/core/output_parsers/openai_tools";
-import { convertToOpenAITool } from "@langchain/core/utils/function_calling";
+import {
+  convertToOpenAIFunction,
+  convertToOpenAITool,
+} from "@langchain/core/utils/function_calling";
 import { ToolCallChunk } from "@langchain/core/messages/tool";
 import { getSchemaDescription } from "@langchain/core/utils/types";
 
@@ -1181,7 +1184,9 @@ export class ChatGroq extends BaseChatModel<
       temperature: options?.temperature ?? this.temperature,
       tool_choice: _formatToGroqToolChoice(options?.tool_choice),
       tools: options?.tools?.length
-        ? options.tools.map((tool) => convertToOpenAITool(tool))
+        ? options.tools.map((tool) =>
+            convertToOpenAITool(tool, { io: "input" })
+          )
         : undefined,
       top_logprobs: this.topLogprobs,
       top_p: this.topP,
@@ -1206,7 +1211,7 @@ export class ChatGroq extends BaseChatModel<
     kwargs?: Partial<ChatGroqCallOptions>
   ): Runnable<BaseLanguageModelInput, AIMessageChunk, ChatGroqCallOptions> {
     return this.withConfig({
-      tools: tools.map((tool) => convertToOpenAITool(tool)),
+      tools: tools.map((tool) => convertToOpenAITool(tool, { io: "input" })),
       ...kwargs,
     });
   }
@@ -1525,7 +1530,7 @@ export class ChatGroq extends BaseChatModel<
       const description = getSchemaDescription(schema);
       const jsonSchema =
         isInteropZodSchema(schema) || isSerializableSchema(schema)
-          ? toJsonSchema(schema, { io: "output" })
+          ? toJsonSchema(schema)
           : schema;
 
       // Transform schema for Groq strict mode requirements
@@ -1569,7 +1574,16 @@ export class ChatGroq extends BaseChatModel<
       });
     } else {
       let toolFunction: FunctionDefinition;
-      if (isInteropZodSchema(schema) || isSerializableSchema(schema)) {
+      if (isInteropZodSchema(schema)) {
+        toolFunction = convertToOpenAIFunction(
+          {
+            name: functionName,
+            description: getSchemaDescription(schema),
+            schema,
+          },
+          { io: "input" }
+        );
+      } else if (isSerializableSchema(schema)) {
         const asJsonSchema = toJsonSchema(schema);
         toolFunction = {
           name: functionName,

@@ -19,6 +19,7 @@ import type { ChatModelStreamEvent } from "@langchain/core/language_models/event
 import { convertOpenRouterStream } from "../utils/stream_events.js";
 import { Runnable } from "@langchain/core/runnables";
 import { toJsonSchema } from "@langchain/core/utils/json_schema";
+import { convertToOpenAIFunction } from "@langchain/core/utils/function_calling";
 import {
   type InteropZodType,
   getSchemaDescription,
@@ -695,10 +696,12 @@ export class ChatOpenRouter extends BaseChatModel<
       route: this.route,
     });
 
-    const asJsonSchema = toJsonSchema(
-      schema,
-      config?.strict ? { io: "output" } : undefined
-    );
+    const asJsonSchema = isInteropZodSchema(schema)
+      ? convertToOpenAIFunction(
+          { name: name ?? "extract", schema },
+          { strict: config?.strict, io: "input" }
+        ).parameters
+      : toJsonSchema(schema);
 
     if (method === "jsonSchema") {
       const schemaName = name ?? "extract";
