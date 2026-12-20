@@ -82,6 +82,30 @@ finished. Connections open as needed. `listTools()` returns executable LangChain
 tools, which you can also invoke directly without a model or use in a custom
 LangGraph workflow.
 
+### Custom headers and keyless testing
+
+To pass custom HTTP headers (such as a descriptive `User-Agent` for public WAF-protected endpoints) or inspect tools directly without an LLM key, configure `headers` on a keyless remote server (for example, the open `CC BY 4.0` clinical/nutrition server at [healthvietnam/healthvietnam.com](https://github.com/healthvietnam/healthvietnam.com)):
+
+```ts
+import { MCPAdapter } from "@langchain/mcp-adapters";
+
+const adapter = new MCPAdapter({
+  servers: {
+    "health-vietnam": {
+      url: "https://healthvietnam.com/mcp",
+      headers: { "User-Agent": "langchain-mcp-adapters/1.0" },
+    },
+  },
+});
+
+try {
+  const tools = await adapter.listTools();
+  console.log(tools.map((t) => t.name));
+} finally {
+  await adapter.close();
+}
+```
+
 ## Tools that request user input
 
 MCP tools can ask users to complete a form or visit a URL before continuing.
