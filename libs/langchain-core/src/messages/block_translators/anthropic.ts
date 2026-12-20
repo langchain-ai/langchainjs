@@ -423,61 +423,106 @@ export function convertToV1FromAnthropicMessage(
             args: { code },
           };
           continue;
+        } else if (block.name === "web_fetch") {
+          const url = iife(() => {
+            if (_isObject(block.input) && _isString(block.input.url)) {
+              return block.input.url;
+            }
+            // Streamed chunks merge the input JSON deltas into a string `input`.
+            for (const raw of [block.input, block.partial_json]) {
+              if (_isString(raw)) {
+                const json = safeParseJson<{ url?: string }>(raw);
+                if (json?.url) {
+                  return json.url;
+                }
+              }
+            }
+            return "";
+          });
+          yield {
+            id,
+            type: "server_tool_call",
+            name: "web_fetch",
+            args: { url },
+          };
+          continue;
         }
       }
       // WebSearchToolResultBlock
       else if (
         _isContentBlock(block, "web_search_tool_result") &&
-        _isString(block.tool_use_id)
+        _isString(block.tool_use_id) &&
+        _isArray(block.content)
       ) {
         const { content, tool_use_id } = block;
-        if (_isArray(content)) {
-          const urls: string[] = [];
-          const results: Array<Record<string, unknown>> = [];
-          for (const item of content) {
-            if (
-              _isContentBlock(item, "web_search_result") &&
-              _isString(item.url)
-            ) {
-              urls.push(item.url);
-              // Keep full web_search_result fields (including encrypted_content)
-              // so multi-turn Anthropic requests can round-trip without losing
-              // verification metadata, while retaining `urls` for compatibility.
-              results.push({
-                type: "web_search_result",
-                url: item.url,
-                ...(_isString(item.title) ? { title: item.title } : {}),
-                ...(item.page_age === null || _isString(item.page_age)
-                  ? { page_age: item.page_age }
-                  : {}),
-                ...(_isString(item.encrypted_content)
-                  ? { encrypted_content: item.encrypted_content }
-                  : {}),
-              });
-            }
+        const urls: string[] = [];
+        const results: Array<Record<string, unknown>> = [];
+        for (const item of content) {
+          if (
+            _isContentBlock(item, "web_search_result") &&
+            _isString(item.url)
+          ) {
+            urls.push(item.url);
+            // Keep the full result fields (incl. encrypted_content) so
+            // multi-turn requests can round-trip; `urls` stays for compat.
+            results.push({
+              type: "web_search_result",
+              url: item.url,
+              ...(_isString(item.title) ? { title: item.title } : {}),
+              ...(item.page_age === null || _isString(item.page_age)
+                ? { page_age: item.page_age }
+                : {}),
+              ...(_isString(item.encrypted_content)
+                ? { encrypted_content: item.encrypted_content }
+                : {}),
+            });
           }
-          yield {
-            type: "server_tool_call_result",
-            name: "web_search",
-            toolCallId: tool_use_id,
-            status: "success",
-            output: {
-              urls,
-              results,
-            },
-          };
-          continue;
         }
-        if (_isContentBlock(content, "web_search_tool_result_error")) {
-          yield {
-            type: "server_tool_call_result",
-            name: "web_search",
-            toolCallId: tool_use_id,
-            status: "error",
-            output: content,
-          };
-          continue;
-        }
+        yield {
+          type: "server_tool_call_result",
+          name: "web_search",
+          toolCallId: tool_use_id,
+          status: "success",
+          output: {
+            urls,
+            results,
+          },
+        };
+        continue;
+      }
+      // WebSearchToolResultBlock with a WebSearchToolResultError
+      else if (
+        _isContentBlock(block, "web_search_tool_result") &&
+        _isString(block.tool_use_id) &&
+        _isContentBlock(block.content, "web_search_tool_result_error")
+      ) {
+        yield {
+          type: "server_tool_call_result",
+          name: "web_search",
+          toolCallId: block.tool_use_id,
+          status: "error",
+          output: block.content,
+        };
+        continue;
+      }
+      // WebFetchToolResultBlock
+      else if (
+        _isContentBlock(block, "web_fetch_tool_result") &&
+        _isString(block.tool_use_id) &&
+        _isObject(block.content)
+      ) {
+        const isError = _isContentBlock(
+          block.content,
+          "web_fetch_tool_result_error"
+        );
+        yield {
+          type: "server_tool_call_result",
+          name: "web_fetch",
+          toolCallId: block.tool_use_id,
+          status: isError ? "error" : "success",
+          output: block.content,
+        };
+        continue;
       }
       // CodeExecutionToolResultBlock
       else if (
@@ -485,11 +530,15 @@ export function convertToV1FromAnthropicMessage(
         _isString(block.tool_use_id) &&
         _isObject(block.content)
       ) {
+        const isError = _isContentBlock(
+          block.content,
+          "code_execution_tool_result_error"
+        );
         yield {
           type: "server_tool_call_result",
           name: "code_execution",
           toolCallId: block.tool_use_id,
-          status: "success",
+          status: isError ? "error" : "success",
           output: block.content,
         };
         continue;
@@ -514,7 +563,7 @@ export function convertToV1FromAnthropicMessage(
           type: "server_tool_call_result",
           name: "mcp_tool_use",
           toolCallId: block.tool_use_id,
-          status: "success",
+          status: block.is_error === true ? "error" : "success",
           output: block.content,
         };
         continue;

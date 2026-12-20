@@ -1,7 +1,10 @@
 import { Buffer } from "node:buffer";
 import { describe, expect, it } from "vitest";
-import { AIMessage } from "@langchain/core/messages";
-import type { BaseMessage, ContentBlock } from "@langchain/core/messages";
+import {
+  AIMessage,
+  type BaseMessage,
+  type ContentBlock,
+} from "@langchain/core/messages";
 import { _formatStandardContent } from "../utils/standard.js";
 
 function createAnthropicMessage(blocks: ContentBlock.Standard[]): BaseMessage {
@@ -146,92 +149,114 @@ describe("_formatStandardContent", () => {
     ).toThrowError(/does not support audio/i);
   });
 
-  it("round-trips web_search_tool_result metadata through standard content blocks", () => {
-    const rawBlock = {
-      type: "web_search_tool_result",
-      tool_use_id: "srvtoolu_abc123",
-      content: [
-        {
-          type: "web_search_result",
-          title: "Page Title 1",
-          url: "https://example.com/1",
-          page_age: "5 hours ago",
-          encrypted_content: "enc_payload_1",
-        },
-        {
-          type: "web_search_result",
-          title: "Page Title 2",
-          url: "https://example.com/2",
-          page_age: null,
-          encrypted_content: "enc_payload_2",
-        },
-      ],
-    };
-
-    const rawAnthropicMessage = new AIMessage({
-      content: [rawBlock],
-      response_metadata: {
-        model_provider: "anthropic",
+  it("round-trips web search results with their metadata", () => {
+    const anthropicContent = [
+      {
+        type: "server_tool_use",
+        id: "srvtoolu_search",
+        name: "web_search",
+        input: { query: "latest news" },
       },
-    });
-    const v1Message = new AIMessage({
-      content: rawAnthropicMessage.contentBlocks,
-      response_metadata: {
-        model_provider: "anthropic",
-        output_version: "v1",
-      },
-    });
-
-    const [formattedFromRaw] = _formatStandardContent(rawAnthropicMessage);
-    const [formattedFromV1] = _formatStandardContent(v1Message);
-    expect(formattedFromRaw).toEqual(rawBlock);
-    expect(formattedFromV1).toEqual(rawBlock);
-  });
-
-  it("preserves web_search urls-only fallback and error blocks in _formatStandardContent", () => {
-    const legacyBlock: ContentBlock.Tools.ServerToolCallResult = {
-      type: "server_tool_call_result",
-      name: "web_search",
-      toolCallId: "srvtoolu_legacy",
-      status: "success",
-      output: { urls: ["https://example.com/legacy"] },
-    };
-    const errorBlock: ContentBlock.Tools.ServerToolCallResult = {
-      type: "server_tool_call_result",
-      name: "web_search",
-      toolCallId: "srvtoolu_err",
-      status: "error",
-      output: {
-        type: "web_search_tool_result_error",
-        error_code: "unavailable",
-      },
-    };
-
-    const formatted = _formatStandardContent(
-      createAnthropicMessage([legacyBlock, errorBlock])
-    );
-
-    expect(formatted).toEqual([
       {
         type: "web_search_tool_result",
-        tool_use_id: "srvtoolu_legacy",
+        tool_use_id: "srvtoolu_search",
         content: [
           {
             type: "web_search_result",
-            title: "",
-            encrypted_content: "",
-            url: "https://example.com/legacy",
+            title: "Page Title",
+            url: "https://example.com/article",
+            page_age: "January 1, 2025",
+            encrypted_content: "encrypted-blob",
           },
         ],
       },
+    ];
+    const message = new AIMessage({
+      content: anthropicContent,
+      response_metadata: { model_provider: "anthropic" },
+    });
+
+    expect(
+      _formatStandardContent(createAnthropicMessage(message.contentBlocks))
+    ).toEqual(anthropicContent);
+  });
+
+  it("round-trips a failed web search result", () => {
+    const anthropicContent = [
+      {
+        type: "server_tool_use",
+        id: "srvtoolu_search",
+        name: "web_search",
+        input: { query: "latest news" },
+      },
       {
         type: "web_search_tool_result",
-        tool_use_id: "srvtoolu_err",
+        tool_use_id: "srvtoolu_search",
         content: {
           type: "web_search_tool_result_error",
-          error_code: "unavailable",
+          error_code: "max_uses_exceeded",
         },
       },
-    ]);
+    ];
+    const message = new AIMessage({
+      content: anthropicContent,
+      response_metadata: { model_provider: "anthropic" },
+    });
+
+    expect(
+      _formatStandardContent(createAnthropicMessage(message.contentBlocks))
+    ).toEqual(anthropicContent);
+  });
+
+  it("round-trips web fetch calls and results", () => {
+    const anthropicContent = [
+      {
+        type: "server_tool_use",
+        id: "srvtoolu_fetch",
+        name: "web_fetch",
+        input: { url: "https://example.com/article" },
+      },
+      {
+        type: "web_fetch_tool_result",
+        tool_use_id: "srvtoolu_fetch",
+        content: {
+          type: "web_fetch_result",
+          url: "https://example.com/article",
+          retrieved_at: "2025-08-25T10:30:00Z",
+          content: {
+            type: "document",
+            source: {
+              type: "text",
+              media_type: "text/plain",
+              data: "Full text content of the article...",
+            },
+            title: "Article Title",
+            citations: { enabled: true },
+          },
+        },
+      },
+      {
+        type: "server_tool_use",
+        id: "srvtoolu_fetch_2",
+        name: "web_fetch",
+        input: { url: "https://example.com/private" },
+      },
+      {
+        type: "web_fetch_tool_result",
+        tool_use_id: "srvtoolu_fetch_2",
+        content: {
+          type: "web_fetch_tool_result_error",
+          error_code: "url_not_accessible",
+        },
+      },
+    ];
+    const message = new AIMessage({
+      content: anthropicContent,
+      response_metadata: { model_provider: "anthropic" },
+    });
+
+    expect(
+      _formatStandardContent(createAnthropicMessage(message.contentBlocks))
+    ).toEqual(anthropicContent);
   });
 });
