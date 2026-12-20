@@ -2,50 +2,12 @@ import { OpenAI as OpenAIClient } from "openai";
 
 import { ToolDefinition } from "@langchain/core/language_models/base";
 import { BindToolsInput } from "@langchain/core/language_models/chat_models";
-import {
-  convertToOpenAITool as formatToOpenAITool,
-  isLangChainTool,
-} from "@langchain/core/utils/function_calling";
 import { DynamicTool, StructuredToolInterface } from "@langchain/core/tools";
-import {
-  isInteropZodSchema,
-  isZodSchemaV4,
-  type InteropZodType,
-} from "@langchain/core/utils/types";
+import { isInteropZodSchema } from "@langchain/core/utils/types";
 import { toJsonSchema } from "@langchain/core/utils/json_schema";
 import { ToolCall } from "@langchain/core/messages/tool";
 
-// The SDK parse path can enable strict mode after bindTools has converted the schema.
-const boundSchemas = new WeakMap<object, InteropZodType>();
-
-export function getToolParameters(
-  fn: ToolDefinition["function"] & { strict?: boolean },
-  strict?: boolean
-): ToolDefinition["function"]["parameters"] {
-  const schema = boundSchemas.get(fn);
-  if (!schema || strict === undefined || strict === Boolean(fn.strict)) {
-    return fn.parameters;
-  }
-  return toJsonSchema(schema, strict ? { io: "output" } : undefined);
-}
-
-/** Convert a tool to OpenAI format, retaining its Zod schema for per-call strict overrides. */
-export function _convertToOpenAITool(
-  tool: BindToolsInput,
-  fields?: {
-    /**
-     * If `true`, model output is guaranteed to exactly match the JSON Schema
-     * provided in the function definition.
-     */
-    strict?: boolean;
-  }
-): OpenAIClient.Chat.Completions.ChatCompletionFunctionTool {
-  const converted = formatToOpenAITool(tool, fields);
-  if (isLangChainTool(tool) && isZodSchemaV4(tool.schema)) {
-    boundSchemas.set(converted.function, tool.schema);
-  }
-  return converted as OpenAIClient.Chat.Completions.ChatCompletionFunctionTool;
-}
+export { convertToOpenAITool as _convertToOpenAITool } from "@langchain/core/utils/function_calling";
 
 type OpenAIFunction = OpenAIClient.Chat.ChatCompletionCreateParams.Function;
 

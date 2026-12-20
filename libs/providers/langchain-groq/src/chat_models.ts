@@ -1525,7 +1525,7 @@ export class ChatGroq extends BaseChatModel<
       const description = getSchemaDescription(schema);
       const jsonSchema =
         isInteropZodSchema(schema) || isSerializableSchema(schema)
-          ? toJsonSchema(schema)
+          ? toJsonSchema(schema, { io: "output" })
           : schema;
 
       // Transform schema for Groq strict mode requirements

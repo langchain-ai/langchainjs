@@ -1,7 +1,9 @@
 ---
 "@langchain/core": patch
+"@langchain/groq": patch
 "@langchain/openai": patch
+"@langchain/openrouter": patch
 "langchain": patch
 ---
 
-Keep Zod 4 fields with defaults in `required` for strict OpenAI tools and structured outputs. Non-strict tools still accept omitted fields and apply their defaults at invocation.
+Keep Zod 4 fields with defaults required in strict OpenAI and OpenRouter requests and in Groq's strict JSON Schema output. OpenAI tool calls and agent structured output honor per-call strict overrides. Agent responses now include the values Zod supplies for omitted fields.

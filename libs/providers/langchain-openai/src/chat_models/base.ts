@@ -10,7 +10,6 @@ import {
   BaseChatModelCallOptions,
 } from "@langchain/core/language_models/chat_models";
 import {
-  isOpenAITool as isOpenAIFunctionTool,
   type BaseFunctionCallOptions,
   type BaseLanguageModelInput,
   type FunctionDefinition,
@@ -24,6 +23,7 @@ import {
   getSchemaDescription,
   InteropZodType,
   isInteropZodSchema,
+  isZodSchemaV4,
 } from "@langchain/core/utils/types";
 import { toJsonSchema } from "@langchain/core/utils/json_schema";
 import {
@@ -45,7 +45,6 @@ import {
 import {
   type FunctionDef,
   formatFunctionDefinitions,
-  getToolParameters,
   OpenAIToolChoice,
   _convertToOpenAITool,
   ChatOpenAIToolType,
@@ -717,13 +716,19 @@ export abstract class BaseChatOpenAI<
       resFormat.json_schema.schema &&
       isInteropZodSchema(resFormat.json_schema.schema)
     ) {
-      return interopZodResponseFormat(
-        resFormat.json_schema.schema,
-        resFormat.json_schema.name,
-        {
-          description: resFormat.json_schema.description,
-        }
-      );
+      const { schema, strict } = resFormat.json_schema;
+      if (strict === false && isZodSchemaV4(schema)) {
+        return {
+          type: "json_schema",
+          json_schema: {
+            ...resFormat.json_schema,
+            schema: toJsonSchema(schema),
+          },
+        };
+      }
+      return interopZodResponseFormat(schema, resFormat.json_schema.name, {
+        description: resFormat.json_schema.description,
+      });
     }
     return resFormat as ResponseFormatConfiguration | undefined;
   }
@@ -775,20 +780,6 @@ export abstract class BaseChatOpenAI<
   ): OpenAIClient.ChatCompletionTool {
     if (isCustomTool(tool)) {
       return convertResponsesCustomTool(tool.metadata.customTool);
-    }
-    if (isOpenAIFunctionTool(tool)) {
-      if (fields?.strict !== undefined) {
-        return {
-          ...tool,
-          function: {
-            ...tool.function,
-            parameters: getToolParameters(tool.function, fields.strict),
-            strict: fields.strict,
-          },
-        };
-      }
-
-      return tool;
     }
     return _convertToOpenAITool(tool, fields);
   }
@@ -1218,7 +1209,10 @@ export abstract class BaseChatOpenAI<
           },
         },
       } as Partial<CallOptions>);
-      if (isInteropZodSchema(schema) || isSerializableSchema(schema)) {
+      if (config?.strict === false && isZodSchemaV4(schema)) {
+        // The SDK's parsed JSON has not been through Zod's defaults.
+        outputParser = createContentParser(schema);
+      } else if (isInteropZodSchema(schema) || isSerializableSchema(schema)) {
         const altParser = createContentParser(schema);
         outputParser = RunnableLambda.from<AIMessageChunk, RunOutput>(
           async (aiMessage: AIMessageChunk) => {
@@ -1241,7 +1235,12 @@ export abstract class BaseChatOpenAI<
 
       // Is function calling
       let toolFunction: FunctionDefinition;
-      if (isInteropZodSchema(schema) || isSerializableSchema(schema)) {
+      if (isInteropZodSchema(schema)) {
+        toolFunction = _convertToOpenAITool(
+          { name: functionName, description: asJsonSchema.description, schema },
+          { strict }
+        ).function;
+      } else if (isSerializableSchema(schema)) {
         toolFunction = {
           name: functionName,
           description: asJsonSchema.description,

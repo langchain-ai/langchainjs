@@ -17,7 +17,8 @@ test("Zod 4 defaults may be omitted unless strict tool calling is requested", as
     }),
   });
 
-  const input = convertToOpenAITool(tool).function.parameters;
+  const converted = convertToOpenAITool(tool);
+  const input = converted.function.parameters;
   expect(input).toMatchObject({
     required: ["query"],
     properties: { limit: { default: 10 } },
@@ -27,10 +28,20 @@ test("Zod 4 defaults may be omitted unless strict tool calling is requested", as
     JSON.stringify({ query: "abc", limit: 10 })
   );
 
-  expect(convertToOpenAITool(tool, { strict: true }).function).toMatchObject({
+  const strict = convertToOpenAITool(tool, { strict: true }).function;
+  expect(strict).toMatchObject({
     strict: true,
     parameters: { required: ["query", "limit"], additionalProperties: false },
   });
+  expect(convertToOpenAITool(tool, { strict: true }).function.parameters).toBe(
+    strict.parameters
+  );
+  const rebound = convertToOpenAITool(converted, { strict: true });
+  expect(rebound.function).toEqual(strict);
+  expect(converted.function).not.toHaveProperty("strict");
+  expect(
+    convertToOpenAITool(rebound, { strict: false }).function.parameters
+  ).toBe(input);
   expect(
     convertToOpenAITool(tool, { strict: false }).function.parameters
   ).toEqual(input);

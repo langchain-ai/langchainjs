@@ -116,9 +116,9 @@ export interface AgentNodeOptions<
   )[];
 }
 
-interface NativeResponseFormat {
+interface NativeResponseFormat<T> {
   type: "native";
-  strategy: ProviderStrategy;
+  strategy: ProviderStrategy<T>;
 }
 
 interface ToolResponseFormat {
@@ -126,7 +126,7 @@ interface ToolResponseFormat {
   tools: Record<string, ToolStrategy>;
 }
 
-type ResponseFormat = NativeResponseFormat | ToolResponseFormat;
+type ResponseFormat<T = unknown> = NativeResponseFormat<T> | ToolResponseFormat;
 
 export class AgentNode<
   StructuredResponseFormat extends Record<string, unknown> = Record<
@@ -173,8 +173,9 @@ export class AgentNode<
   async #getResponseFormat(
     model: string | LanguageModelLike,
     responseFormat: ResponseFormatInput | undefined = this.#options
-      .responseFormat
-  ): Promise<ResponseFormat | undefined> {
+      .responseFormat,
+    strict?: unknown
+  ): Promise<ResponseFormat<StructuredResponseFormat> | undefined> {
     if (!responseFormat) {
       return undefined;
     }
@@ -190,11 +191,14 @@ export class AgentNode<
       resolvedModel = model;
     }
 
-    const strategies = transformResponseFormat(
+    let strategies = transformResponseFormat(
       responseFormat,
       undefined,
       resolvedModel
     );
+    if (typeof strict === "boolean") {
+      strategies = strategies.map((strategy) => strategy.withStrict(strict));
+    }
 
     if (strategies.length === 0) {
       return undefined;
@@ -232,7 +236,7 @@ export class AgentNode<
       /**
        * there can only be one provider strategy
        */
-      strategy: strategies[0] as ProviderStrategy,
+      strategy: strategies[0] as ProviderStrategy<StructuredResponseFormat>,
     };
   }
 
@@ -382,7 +386,8 @@ export class AgentNode<
 
       const structuredResponseFormat = await this.#getResponseFormat(
         request.model,
-        request.responseFormat
+        request.responseFormat,
+        request.modelSettings?.strict
       );
       const modelWithTools = await this.#bindTools(
         request.model,
@@ -415,8 +420,8 @@ export class AgentNode<
        */
       if (structuredResponseFormat?.type === "native") {
         const structuredResponse =
-          structuredResponseFormat.strategy.parse(response);
-        if (structuredResponse) {
+          await structuredResponseFormat.strategy.parseAsync(response);
+        if (structuredResponse !== undefined) {
           return { structuredResponse, messages: [response] };
         }
 
@@ -803,18 +808,18 @@ export class AgentNode<
    * @param toolCall - The tool call that was made
    * @returns The structured response and a message to the LLM if needed
    */
-  #handleSingleStructuredOutput(
+  async #handleSingleStructuredOutput(
     response: AIMessage,
     toolCall: ToolCall,
     responseFormat: ToolResponseFormat,
     lastMessage?: string
-  ): ResponseHandlerResult<StructuredResponseFormat> {
+  ): Promise<Awaited<ResponseHandlerResult<StructuredResponseFormat>>> {
     const tool = responseFormat.tools[toolCall.name];
 
     try {
-      const structuredResponse = tool.parse(
+      const structuredResponse = (await tool.parseAsync(
         toolCall.args
-      ) as StructuredResponseFormat;
+      )) as StructuredResponseFormat;
 
       return {
         structuredResponse,
@@ -834,8 +839,9 @@ export class AgentNode<
         ],
       };
     } catch (error) {
+      if (!(error instanceof StructuredOutputParsingError)) throw error;
       return this.#handleToolStrategyError(
-        error as ToolStrategyError,
+        error,
         response,
         toolCall,
         responseFormat

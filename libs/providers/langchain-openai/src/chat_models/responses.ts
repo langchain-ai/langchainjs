@@ -11,7 +11,7 @@ import {
   ChatOpenAIToolType,
   convertCompletionsCustomTool,
   formatToOpenAIToolChoice,
-  getToolParameters,
+  _convertToOpenAITool,
   isBuiltInTool,
   isBuiltInToolChoice,
   isCustomTool,
@@ -425,6 +425,7 @@ export class ChatOpenAIResponses<
           format: customToolData.format,
         } as ResponsesTool);
       } else if (isOpenAIFunctionTool(tool)) {
+        const fn = _convertToOpenAITool(tool, fields).function;
         const extra: Record<string, unknown> = {};
         for (const [k, v] of Object.entries(tool)) {
           if (k !== "type" && k !== "function") {
@@ -433,10 +434,11 @@ export class ChatOpenAIResponses<
         }
         reducedTools.push({
           type: "function",
-          name: tool.function.name,
-          parameters: getToolParameters(tool.function, fields.strict),
-          description: tool.function.description,
-          strict: fields?.strict ?? null,
+          name: fn.name,
+          parameters: fn.parameters,
+          description: fn.description,
+          strict:
+            "strict" in fn && typeof fn.strict === "boolean" ? fn.strict : null,
           ...extra,
         });
       } else if (isOpenAICustomTool(tool)) {

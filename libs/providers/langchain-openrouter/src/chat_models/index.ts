@@ -695,7 +695,10 @@ export class ChatOpenRouter extends BaseChatModel<
       route: this.route,
     });
 
-    const asJsonSchema = toJsonSchema(schema);
+    const asJsonSchema = toJsonSchema(
+      schema,
+      config?.strict ? { io: "output" } : undefined
+    );
 
     if (method === "jsonSchema") {
       const schemaName = name ?? "extract";
@@ -739,17 +742,20 @@ export class ChatOpenRouter extends BaseChatModel<
         functionName = (schema as Record<string, unknown>).name as string;
       }
 
-      llm = this.withConfig({
-        tools: [
-          {
+      const description = getSchemaDescription(schema) ?? "";
+      // Keep Zod available until invocationParams resolves the call's strict flag.
+      const tool = isInteropZodSchema(schema)
+        ? { name: functionName, description, schema }
+        : {
             type: "function" as const,
             function: {
               name: functionName,
-              description: getSchemaDescription(schema) ?? "",
+              description,
               parameters: asJsonSchema,
             },
-          },
-        ],
+          };
+      llm = this.withConfig({
+        tools: [tool],
         tool_choice: {
           type: "function" as const,
           function: { name: functionName },

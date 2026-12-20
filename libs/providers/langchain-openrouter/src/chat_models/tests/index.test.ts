@@ -8,6 +8,7 @@ import {
   vi,
   test,
 } from "vitest";
+import { z } from "zod/v4";
 import type {
   HandleLLMNewTokenCallbackFields,
   NewTokenIndices,
@@ -586,6 +587,26 @@ function makeSerializableSchema() {
     },
   };
 }
+
+test.each(["jsonSchema", "functionCalling"] as const)(
+  "keeps Zod defaults required for strict %s output",
+  (method) => {
+    const model = new ChatOpenRouter({ model: "openai/gpt-4o" });
+    const withConfig = vi.spyOn(model, "withConfig");
+    const schema = z.object({
+      query: z.string(),
+      limit: z.number().default(10),
+    });
+    model.withStructuredOutput(schema, { method, strict: true });
+    const params = model.invocationParams(withConfig.mock.calls[0][0]);
+    const output = { required: ["query", "limit"] };
+    expect(params).toMatchObject(
+      method === "jsonSchema"
+        ? { response_format: { json_schema: { strict: true, schema: output } } }
+        : { tools: [{ function: { strict: true, parameters: output } }] }
+    );
+  }
+);
 
 describe("withStructuredOutput with SerializableSchema", () => {
   test("functionCalling with valid output parses correctly", async () => {

@@ -1,4 +1,5 @@
 import { vi, test, expect, describe } from "vitest";
+import { z } from "zod/v4";
 import {
   AIMessage,
   AIMessageChunk,
@@ -110,6 +111,24 @@ describe("reasoningFormat", () => {
     });
     const params = model.invocationParams({});
     expect(params.reasoning_format).toBeUndefined();
+  });
+});
+
+test("strict JSON output keeps defaulted numbers non-nullable", () => {
+  const model = new ChatGroq({ model: "openai/gpt-oss-20b", apiKey: "test" });
+  const withConfig = vi.spyOn(model, "withConfig");
+  const schema = z.object({ limit: z.number().default(10) });
+  model.withStructuredOutput(schema, { method: "jsonSchema" });
+  expect(withConfig.mock.calls[0][0]).toMatchObject({
+    response_format: {
+      json_schema: {
+        strict: true,
+        schema: {
+          required: ["limit"],
+          properties: { limit: { type: "number" } },
+        },
+      },
+    },
   });
 });
 

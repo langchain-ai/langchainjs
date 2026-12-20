@@ -137,6 +137,18 @@ describe("toJsonSchema", () => {
         required: string[];
       };
       expect(jsonSchema.required).toEqual(["a"]);
+      expect(toJsonSchema(schema, { io: undefined })).toEqual(
+        toJsonSchema(schema)
+      );
+    });
+
+    it("preserves Zod's explicit input mode for nested union members", () => {
+      const schema = z4.object({
+        value: z4.union([z4.object({ a: z4.string() }), z4.number()]),
+      });
+      expect(toJsonSchema(schema, { io: "input" })).not.toHaveProperty(
+        "properties.value.anyOf.0.additionalProperties"
+      );
     });
 
     it("should keep additionalProperties: false on nested objects", () => {

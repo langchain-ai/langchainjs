@@ -3,9 +3,10 @@ import { it, test, expect, describe, beforeAll, afterAll, vi } from "vitest";
 import { z } from "zod/v3";
 import { z as z4 } from "zod/v4";
 import { toJsonSchema } from "@langchain/core/utils/json_schema";
+import { convertToOpenAITool } from "@langchain/core/utils/function_calling";
 import { load } from "@langchain/core/load";
 import { tool } from "@langchain/core/tools";
-import { ChatOpenAI } from "../index.js";
+import { ChatOpenAI, type ChatOpenAICallOptions } from "../index.js";
 import type { BaseChatOpenAIFields } from "../base.js";
 import { ChatOpenAICompletions } from "../completions.js";
 import { ChatOpenAIResponses } from "../responses.js";
@@ -290,13 +291,99 @@ describe("ChatOpenAI", () => {
       "respects strict overrides after binding Zod 4 defaults (Responses: %s)",
       (useResponsesApi) => {
         const model = new ChatOpenAI({ model: "gpt-4o", useResponsesApi });
-        const bound = model.bindTools([search]) as ChatOpenAI;
         for (const strict of [true, false]) {
+          const converted = convertToOpenAITool(search, { strict });
           const required = strict ? ["query", "limit"] : ["query"];
           const fn = { strict, parameters: { required } };
+          const expected = useResponsesApi ? fn : { function: fn };
+          expect(
+            model.invocationParams({ tools: [converted] }).tools
+          ).toMatchObject([expected]);
+          const bound = model.bindTools([search, converted], {
+            strict: !strict,
+          }) as ChatOpenAI;
           expect(bound.invocationParams({ strict }).tools).toMatchObject([
-            useResponsesApi ? fn : { function: fn },
+            expected,
+            expected,
           ]);
+        }
+      }
+    );
+
+    it.each([false, true])(
+      "applies omitted defaults in non-strict JSON output with tools (Responses: %s)",
+      async (useResponsesApi) => {
+        const text = JSON.stringify({ query: "hi" });
+        const message = { role: "assistant", content: text };
+        const output = [
+          {
+            type: "message",
+            content: [{ type: "output_text", text, annotations: [] }],
+          },
+        ];
+        const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+          Response.json(
+            useResponsesApi
+              ? { output }
+              : { choices: [{ message, index: 0, finish_reason: "stop" }] }
+          )
+        );
+        const model = new ChatOpenAI({
+          model: "gpt-4o",
+          apiKey: "test-key",
+          useResponsesApi,
+          maxRetries: 0,
+          configuration: { fetch },
+        });
+        const bound = model.bindTools([search], {
+          strict: false,
+        }) as ChatOpenAI;
+        const structured = bound.withStructuredOutput(searchSchema, {
+          method: "jsonSchema",
+          strict: false,
+        });
+        const result = await structured.invoke("hi");
+        const body = JSON.parse(fetch.mock.calls[0][1]?.body as string);
+        expect(
+          body.response_format?.json_schema ?? body.text.format
+        ).toMatchObject({
+          strict: false,
+          schema: { required: ["query"] },
+        });
+        expect(result).toEqual({ query: "hi", limit: 10 });
+      }
+    );
+
+    it.each([false, true])(
+      "sends the final strict setting for structured tools (Responses: %s)",
+      async (useResponsesApi) => {
+        const fetch = vi.fn<typeof globalThis.fetch>(
+          async () => new Response(null, { status: 400 })
+        );
+        const model = new ChatOpenAI({
+          model: "gpt-4o",
+          apiKey: "test-key",
+          useResponsesApi,
+          maxRetries: 0,
+          configuration: { fetch },
+        });
+        for (const strict of [true, false]) {
+          const structured = model.withStructuredOutput(searchSchema, {
+            method: "functionCalling",
+            strict: !strict,
+          });
+          const options: ChatOpenAICallOptions = { strict };
+          await expect(structured.invoke("hi", options)).rejects.toThrow();
+          const [tool] = JSON.parse(
+            fetch.mock.lastCall?.[1]?.body as string
+          ).tools;
+          expect(tool.function ?? tool).toMatchObject({
+            strict,
+            parameters: {
+              required: strict ? ["query", "limit"] : ["query"],
+              additionalProperties: false,
+            },
+          });
         }
       }
     );

@@ -842,6 +842,141 @@ describe("hasSupportForJsonSchemaOutput", () => {
   });
 });
 
+describe("Zod 4 defaults in structured responses", () => {
+  const schema = z4
+    .object({
+      query: z4.string(),
+      limit: z4.number().default(10),
+    })
+    .meta({ title: "search" });
+  const messages = [new HumanMessage("search")];
+  const input = { query: "abc" };
+  const forceStrict = createMiddleware({
+    name: "forceStrict",
+    wrapModelCall: (request, handler) =>
+      handler({ ...request, modelSettings: { strict: true } }),
+  });
+
+  it("applies defaults before asynchronous validation of the first tool result", async () => {
+    const check = vi.fn(async (value: { limit: number }) => value.limit === 10);
+    const model = fakeModel().respondWithTools([
+      { name: "search", args: input },
+    ]);
+    const agent = createAgent({
+      model,
+      tools: [],
+      responseFormat: toolStrategy(
+        schema.refine(check).meta({ title: "search" }),
+        { handleError: false }
+      ),
+    });
+    const result = await agent.invoke({ messages });
+    expect(result.structuredResponse).toEqual({ ...input, limit: 10 });
+    expect(check).toHaveBeenCalledOnce();
+  });
+
+  it("uses the middleware override for provider requests and parsing", async () => {
+    const model = fakeModel().respond(new AIMessage(JSON.stringify(input)));
+    const bind = vi.spyOn(model, "bindTools");
+    const agent = createAgent({
+      model,
+      tools: [],
+      responseFormat: providerStrategy(
+        schema.refine(async ({ limit }) => limit === 10)
+      ),
+      middleware: [
+        createMiddleware({
+          name: "relaxStrict",
+          wrapModelCall: (request, handler) =>
+            handler({ ...request, modelSettings: { strict: false } }),
+        }),
+      ],
+    });
+    const result = await agent.invoke({ messages });
+    expect(result.structuredResponse).toEqual({ ...input, limit: 10 });
+    expect(bind.mock.calls[0]).toMatchObject([
+      [],
+      {
+        response_format: {
+          json_schema: { strict: false, schema: { required: ["query"] } },
+        },
+      },
+    ]);
+  });
+
+  it("returns a falsy value produced from a default", async () => {
+    const enabled = z4
+      .object({ enabled: z4.boolean().default(false) })
+      .transform((value) => value.enabled);
+    const agent = createAgent({
+      model: fakeModel().respond(new AIMessage("{}")),
+      tools: [],
+      responseFormat: providerStrategy({ schema: enabled, strict: false }),
+    });
+    const result = await agent.invoke({ messages });
+    expect(result.structuredResponse).toBe(false);
+  });
+
+  it("preserves errors thrown by a user refinement", () => {
+    const error = new Error("refinement failed");
+    const throwing = schema.refine(() => {
+      throw error;
+    });
+    expect(() => toolStrategy(throwing)[0].parse(input)).toThrow(error);
+    expect(() =>
+      providerStrategy({ schema: throwing, strict: false }).parse(
+        new AIMessage(JSON.stringify(input))
+      )
+    ).toThrow(error);
+  });
+
+  it("honors a model's strict default for extraction tools", () => {
+    const model = new ChatOpenAI({
+      model: "gpt-4o",
+      apiKey: "test",
+      supportsStrictToolCalling: true,
+    });
+    const [strategy] = toolStrategy(schema);
+    expect(
+      model.invocationParams({ tools: [strategy.tool] }).tools
+    ).toMatchObject([
+      {
+        function: {
+          strict: true,
+          parameters: { required: ["query", "limit"] },
+        },
+      },
+    ]);
+  });
+
+  it("keeps defaults required when middleware enables strict extraction", async () => {
+    const args = { ...input, limit: 3 };
+    const model = fakeModel().respondWithTools([{ name: "search", args }]);
+    const bind = vi.spyOn(model, "bindTools");
+    const responseFormat = toolStrategy(schema);
+    const agent = createAgent({
+      model,
+      tools: [],
+      responseFormat,
+      middleware: [forceStrict],
+    });
+    const result = await agent.invoke({ messages });
+    expect(result.structuredResponse).toEqual(args);
+    expect(bind.mock.calls[0][0]).toMatchObject([
+      {
+        function: {
+          name: "search",
+          parameters: { required: ["query", "limit"] },
+        },
+      },
+    ]);
+    expect(responseFormat[0].schema.required).toEqual(["query"]);
+    expect(responseFormat[0].withStrict(true).withStrict(false).schema).toEqual(
+      responseFormat[0].schema
+    );
+  });
+});
+
 describe("native structured output does not force strict tools", () => {
   const echo = tool(async () => "ok", {
     name: "echo",
@@ -888,10 +1023,15 @@ describe("native structured output does not force strict tools", () => {
       wrapModelCall: async (request, handler) =>
         handler({ ...request, modelSettings: { strict: true } }),
     });
-    const opts = await bindOptions(ProviderStrategy.fromSchema(schema), [
-      forceStrict,
-    ]);
+    const withDefault = z4.object({ answer: z4.string().default("ok") });
+    const opts = await bindOptions(
+      ProviderStrategy.fromSchema(withDefault, false),
+      [forceStrict]
+    );
     expect(opts.strict).toBe(true);
+    expect(opts.response_format).toMatchObject({
+      json_schema: { strict: true, schema: { required: ["answer"] } },
+    });
   });
 
   it("keeps tools non-strict for an explicit providerStrategy strict: false", async () => {

@@ -2,10 +2,11 @@
 "@langchain/core": patch
 ---
 
-fix(core): stop `toJsonSchema` listing zod v4 fields with a `.default()` as required
+`toJsonSchema` now describes Zod 4 inputs by default. Tool callers can omit
+fields with `.default()` and let Zod supply the value. Input mode can also
+change tuple lengths, prefaults, and the types represented by pipelines.
+Pass `{ io: "output" }` to describe the parsed result as before.
 
-`toJsonSchema` converted zod v4 schemas with zod's default `io: "output"`, so
-every field with a default was listed in `required`, and models were told to
-send it. It now defaults to `io: "input"`, matching the Standard JSON Schema
-and zod v3 paths. Objects keep `additionalProperties: false`, so `required` is
-the only change. Pass `io: "output"` to get the previous behaviour.
+When using strict structured output, upgrade `langchain` and the provider
+integration together with `@langchain/core`. Older integrations that rely on
+the previous default may omit defaulted fields from `required`.

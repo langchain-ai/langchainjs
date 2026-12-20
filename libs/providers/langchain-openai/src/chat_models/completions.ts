@@ -111,13 +111,7 @@ export class ChatOpenAICompletions<
       strict = this.supportsStrictToolCalling;
     }
 
-    // A `json_schema` response format goes through the SDK `.parse()` helper,
-    // which requires strict function tools — but only on the NON-streaming path
-    // (`completionWithRetry` uses `.parse()` only when `!request.stream`).
-    // Streaming structured output uses `create()`, which doesn't need strict, so
-    // don't force it there. Default to strict for the parse path unless the
-    // caller set strict:false. (Re-applied here because the agent core no longer
-    // forces strict for every provider.)
+    // SDK parse() requires strict tools. Streaming and non-strict tools use create().
     const isStreaming = this.streaming || extra?.streaming;
     if (
       !isStreaming &&
@@ -610,11 +604,15 @@ export class ChatOpenAICompletions<
     // the two retry loops don't multiply.
     const { maxRetries, ...sdkOptions } = requestOptions ?? {};
     const clientOptions = this._getClientOptions(sdkOptions);
-    const isParseableFormat =
-      request.response_format && request.response_format.type === "json_schema";
+    const canParse =
+      request.response_format?.type === "json_schema" &&
+      !request.stream &&
+      !request.tools?.some(
+        (tool) => tool.type === "function" && tool.function.strict === false
+      );
     return this.caller.callWithOptions({ maxRetries }, async () => {
       try {
-        if (isParseableFormat && !request.stream) {
+        if (canParse) {
           return await this.client.chat.completions.parse(
             request,
             clientOptions
