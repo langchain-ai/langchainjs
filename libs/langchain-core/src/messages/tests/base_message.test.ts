@@ -1399,6 +1399,35 @@ describe("toFormattedString", () => {
   });
 
   describe("AIMessage", () => {
+    it("formats text blocks in order and preserves whitespace", () => {
+      const message = new AIMessage({
+        content: [
+          { type: "text", text: "  Hello, " },
+          { type: "tool_use", id: "call_1", name: "lookup", input: {} },
+          { type: "text", text: "world!  " },
+        ],
+      });
+      expect(message.toFormattedString()).toBe(
+        new AIMessage("  Hello, world!  ").toFormattedString()
+      );
+    });
+
+    it("omits content when blocks contain no visible text", () => {
+      const message = new AIMessage({
+        content: [
+          { type: "text", text: "" },
+          {
+            type: "image_url",
+            image_url: { url: "https://example.com/a.png" },
+          },
+          { type: "text", text: "   " },
+        ],
+      });
+      expect(message.toFormattedString()).toBe(
+        new AIMessage("").toFormattedString()
+      );
+    });
+
     it("formats an AI message without tool calls", () => {
       const message = new AIMessage("I can help with that!");
       const output = message.toFormattedString();
