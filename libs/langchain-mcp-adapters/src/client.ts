@@ -465,27 +465,28 @@ export class MCPAdapter {
     const targetServers =
       servers.length > 0 ? servers : Object.keys(this.#config.servers);
 
-    const result: Record<string, MCPResource[]> = {};
+    const entries = await Promise.all(
+      targetServers.map(async (serverName) => {
+        const client = this.#clientConnections.get(
+          this.#transportOptions(serverName, options)
+        );
+        if (!client) {
+          return undefined;
+        }
 
-    for (const serverName of targetServers) {
-      const client = this.#clientConnections.get(
-        this.#transportOptions(serverName, options)
-      );
-      if (!client) {
-        continue;
-      }
+        const resourcesList = await client.listResources();
+        const resources = resourcesList.resources.map((resource) => ({
+          ...resource,
+          uri: resource.uri,
+          name: resource.title ?? resource.name,
+          description: resource.description,
+          mimeType: resource.mimeType,
+        }));
+        return [serverName, resources] as const;
+      })
+    );
 
-      const resourcesList = await client.listResources();
-      result[serverName] = resourcesList.resources.map((resource) => ({
-        ...resource,
-        uri: resource.uri,
-        name: resource.title ?? resource.name,
-        description: resource.description,
-        mimeType: resource.mimeType,
-      }));
-    }
-
-    return result;
+    return Object.fromEntries(entries.filter((entry) => entry !== undefined));
   }
 
   /**
@@ -527,38 +528,39 @@ export class MCPAdapter {
     const targetServers =
       servers.length > 0 ? servers : Object.keys(this.#config.servers);
 
-    const result: Record<string, MCPResourceTemplate[]> = {};
+    const entries = await Promise.all(
+      targetServers.map(async (serverName) => {
+        const client = this.#clientConnections.get(
+          this.#transportOptions(serverName, options)
+        );
+        if (!client) {
+          return undefined;
+        }
 
-    for (const serverName of targetServers) {
-      const client = this.#clientConnections.get(
-        this.#transportOptions(serverName, options)
-      );
-      if (!client) {
-        continue;
-      }
+        // Templates are optional even for a server that advertises resources.
+        const templatesList = await client
+          .listResourceTemplates()
+          .catch((error: unknown) => {
+            if (
+              ProtocolError.isInstance(error) &&
+              error.code === ProtocolErrorCode.MethodNotFound
+            ) {
+              return { resourceTemplates: [] };
+            }
+            throw error;
+          });
+        const templates = templatesList.resourceTemplates.map((template) => ({
+          ...template,
+          uriTemplate: template.uriTemplate,
+          name: template.title ?? template.name,
+          description: template.description,
+          mimeType: template.mimeType,
+        }));
+        return [serverName, templates] as const;
+      })
+    );
 
-      // Templates are optional even for a server that advertises resources.
-      const templatesList = await client
-        .listResourceTemplates()
-        .catch((error: unknown) => {
-          if (
-            ProtocolError.isInstance(error) &&
-            error.code === ProtocolErrorCode.MethodNotFound
-          ) {
-            return { resourceTemplates: [] };
-          }
-          throw error;
-        });
-      result[serverName] = templatesList.resourceTemplates.map((template) => ({
-        ...template,
-        uriTemplate: template.uriTemplate,
-        name: template.title ?? template.name,
-        description: template.description,
-        mimeType: template.mimeType,
-      }));
-    }
-
-    return result;
+    return Object.fromEntries(entries.filter((entry) => entry !== undefined));
   }
 
   /**
