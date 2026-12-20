@@ -1,5 +1,35 @@
 # @langchain/anthropic
 
+## 1.6.10
+
+### Patch Changes
+
+- [#12528](https://github.com/langchain-ai/langchainjs/pull/12528) [`ffaf841`](https://github.com/langchain-ai/langchainjs/commit/ffaf841518a6591600f56d3777cbf8e0cf80f108) Thanks [@philidem](https://github.com/philidem)! - `ChatAnthropic` now combines streamed chunks in linear time when `invoke()` runs on a model built with `streaming: true`. Responses with many parallel tool calls no longer block the event loop. The abort and incomplete-stream checks after the stream are unchanged.
+
+## 1.6.9
+
+### Patch Changes
+
+- [#12503](https://github.com/langchain-ai/langchainjs/pull/12503) [`ed9b2e5`](https://github.com/langchain-ai/langchainjs/commit/ed9b2e5c2c9196005ddf8a8d816f5e63d98859a1) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - feat(anthropic): require a finish signal by default on Anthropic's own API
+
+  `ChatAnthropic` now throws a retryable `IncompleteStreamError` when a stream from Anthropic's own API ends without a stop reason, instead of returning the partial reply as complete. It stays off with a custom base URL or client. Set `requireFinishSignal: false` to turn it off.
+
+## 1.6.8
+
+### Patch Changes
+
+- [#12474](https://github.com/langchain-ai/langchainjs/pull/12474) [`ee7b3e9`](https://github.com/langchain-ai/langchainjs/commit/ee7b3e9d91ec53ccd9aee2acf7aac88fe61db9ef) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - chore(anthropic): refresh model profiles from models.dev
+
+  Removes profiles for retired models that models.dev no longer lists: `claude-sonnet-4-5`, `claude-sonnet-4-5-20250929`. Their `profile` is now empty, so features that need profile data, such as fractional limits in `summarizationMiddleware`, no longer work with them.
+
+## 1.6.7
+
+### Patch Changes
+
+- [#12269](https://github.com/langchain-ai/langchainjs/pull/12269) [`e21b7a3`](https://github.com/langchain-ai/langchainjs/commit/e21b7a3ce33b635f700ea7e801c4bcecceb161e3) Thanks [@prassu017](https://github.com/prassu017)! - fix(anthropic): keep streamed refusals as a `refusal` content block on the native stream path
+
+- [#12293](https://github.com/langchain-ai/langchainjs/pull/12293) [`befbaf7`](https://github.com/langchain-ai/langchainjs/commit/befbaf76c9c03597981a75771dbffd9544946d52) Thanks [@hntrl](https://github.com/hntrl)! - Replace retiring Claude Sonnet 4.5 and Opus 4.5 model IDs with Claude Sonnet 5.5 and Opus 5.5. `ChatAnthropic` now defaults to `claude-sonnet-4-6` instead of `claude-sonnet-4-5-20250929`. Claude Opus 5.5 and Sonnet 5.5 are treated as always-on thinking models: `withStructuredOutput` no longer forces a tool call for them, and an explicit `thinking: { type: "disabled" }` is rejected.
+
 ## 1.6.6
 
 ### Patch Changes

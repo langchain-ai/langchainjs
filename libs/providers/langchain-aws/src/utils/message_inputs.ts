@@ -90,6 +90,45 @@ function createConverseCachePointBlock(
   };
 }
 
+const ANTHROPIC_CACHEABLE_DOCUMENT_FORMATS = new Set(["pdf"]);
+const NOVA_CACHEABLE_DOCUMENT_FORMATS = new Set(["xlsx", "txt", "csv"]);
+
+/**
+ * Whether Bedrock would reject a cachePoint appended after the last block.
+ * Claude accepts one after images and PDF documents; Nova after xlsx, txt and
+ * csv documents. Every other media tail is rejected.
+ */
+function endsWithUncacheableMedia(
+  content: Bedrock.ContentBlock[],
+  modelId: string
+): boolean {
+  const block = content[content.length - 1];
+  if (
+    typeof block !== "object" ||
+    block === null ||
+    !(
+      "document" in block ||
+      "image" in block ||
+      "video" in block ||
+      "audio" in block
+    )
+  ) {
+    return false;
+  }
+  const documentFormat = block.document?.format ?? "";
+  const id = modelId.toLowerCase();
+  if (id.includes("amazon.nova")) {
+    return !NOVA_CACHEABLE_DOCUMENT_FORMATS.has(documentFormat);
+  }
+  if (id.includes("anthropic")) {
+    return (
+      block.image === undefined &&
+      !ANTHROPIC_CACHEABLE_DOCUMENT_FORMATS.has(documentFormat)
+    );
+  }
+  return true;
+}
+
 export function applyCachePointsToConversePayload(fields: {
   cacheControl?: BedrockPromptCacheControl;
   system: Bedrock.SystemContentBlock[];
@@ -125,6 +164,7 @@ export function applyCachePointsToConversePayload(fields: {
       );
     if (
       !hasNovaToolBlock &&
+      !endsWithUncacheableMedia(lastContent, modelId) &&
       !lastContent.some((block) => isConverseCachePoint(block))
     ) {
       lastContent.push(cacheBlock);

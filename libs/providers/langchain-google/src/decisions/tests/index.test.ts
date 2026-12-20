@@ -240,6 +240,12 @@ describe("GoogleClassifier & GoogleClassifierNode unit tests", () => {
     expect(gaiClient.requests[0]?.headers["x-custom-client"]).toBe(
       "decisions-test"
     );
+    expect(gaiClient.requests[0]?.headers["user-agent"]).toBe(
+      `langchainjs-google/${__PKG_VERSION__}`
+    );
+    expect(gaiClient.requests[0]?.headers["x-goog-api-client"]).toBe(
+      `langchainjs-google/${__PKG_VERSION__}`
+    );
     expect(gaiClient.requests[0]?.body).toEqual({
       model: "gemini-decision-1",
       input: "The ceramic mug arrived cracked in half.",

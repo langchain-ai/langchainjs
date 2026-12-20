@@ -5,6 +5,10 @@ import type { BindToolsInput } from "@langchain/core/language_models/chat_models
 import type { ChatModelStreamEvent } from "@langchain/core/language_models/event";
 import type { InteropZodType } from "@langchain/core/utils/types";
 import type { SerializableSchema } from "@langchain/core/utils/standard_schema";
+import {
+  GOOGLE_API_CLIENT_HEADER,
+  GOOGLE_CLIENT_USER_AGENT,
+} from "../../const.js";
 import type {
   BaseChatGoogleCallOptions,
   GoogleChatApiHandlerParams,
@@ -104,6 +108,8 @@ export abstract class GoogleChatApiHandler<
   getHeaders(options?: BaseChatGoogleCallOptions): Record<string, string> {
     return {
       "Content-Type": "application/json",
+      "User-Agent": GOOGLE_CLIENT_USER_AGENT,
+      [GOOGLE_API_CLIENT_HEADER]: GOOGLE_CLIENT_USER_AGENT,
       ...this.params.customHeaders,
       ...options?.customHeaders,
     };

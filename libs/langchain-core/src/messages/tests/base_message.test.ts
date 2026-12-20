@@ -1816,3 +1816,17 @@ describe("_mergeDicts", () => {
     ).toEqual({ nested: { foo: "bar" } });
   });
 });
+
+describe("_mergeDicts with a __proto__ key", () => {
+  test("ignores it instead of replacing the prototype", () => {
+    const merged = _mergeDicts(
+      { a: "x" },
+      JSON.parse('{"__proto__": {"isAdmin": true}, "a": "y"}')
+    )!;
+
+    expect(merged).toEqual({ a: "xy" });
+    expect(Object.getPrototypeOf(merged)).toBe(Object.prototype);
+    expect(merged.isAdmin).toBeUndefined();
+    expect(({} as Record<string, unknown>).isAdmin).toBeUndefined();
+  });
+});

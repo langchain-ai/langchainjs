@@ -104,8 +104,14 @@ export function importMapPlugin(param: ImportMapPluginOptions = {}): Plugin {
           // Skip if it's deprecated/node-only
           if (options.nodeOnly.includes(key)) return false;
 
-          // Skip if it requires optional dependency
-          if (options.importsOptionalDependencies.includes(key)) return false;
+          // Skip if it requires optional dependency ("foo/index" may be listed as "foo")
+          if (
+            options.importsOptionalDependencies.includes(key) ||
+            options.importsOptionalDependencies.includes(
+              key.replace(/\/index$/, "")
+            )
+          )
+            return false;
 
           // Skip if it's deprecated and should be omitted from import map
           if (options.omitFromImportMap.includes(key)) return false;

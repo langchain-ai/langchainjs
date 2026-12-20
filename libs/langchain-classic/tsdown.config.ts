@@ -6,6 +6,35 @@ import {
   importConstantsPlugin,
 } from "@langchain/build";
 
+// `load()` must not build these unless the caller passes them in
+// `optionalImportsMap`, so they stay out of the import map.
+const optionalEntrypoints = [
+  "agents/load",
+  "agents/toolkits/sql",
+  "tools/sql",
+  "tools/webbrowser",
+  "chains/load",
+  "chains/query_constructor",
+  "chains/query_constructor/ir",
+  "chains/sql_db",
+  "chains/graph_qa/cypher",
+  "chat_models/universal",
+  "document_loaders/fs/buffer",
+  "document_loaders/fs/directory",
+  "document_loaders/fs/json",
+  "document_loaders/fs/multi_file",
+  "document_loaders/fs/text",
+  "sql_db",
+  "output_parsers/expression",
+  "retrievers/self_query",
+  "retrievers/self_query/functional",
+  "cache/file_system",
+  "stores/file/node",
+  "storage/file_system",
+  "hub",
+  "hub/node",
+];
+
 export default getBuildConfig({
   dts: { typecheck: false },
   external: ["langsmith", "eventemitter3"],
@@ -112,6 +141,7 @@ export default getBuildConfig({
     }),
     lcSecretsPlugin(),
     importMapPlugin({
+      importsOptionalDependencies: optionalEntrypoints,
       omitFromImportMap: ["hub/index", "hub/node", "load/index"],
       extraEntries: [
         {
@@ -121,33 +151,6 @@ export default getBuildConfig({
         },
       ],
     }),
-    importConstantsPlugin({
-      entrypoints: [
-        "agents/load",
-        "agents/toolkits/sql",
-        "tools/sql",
-        "tools/webbrowser",
-        "chains/load",
-        "chains/query_constructor",
-        "chains/query_constructor/ir",
-        "chains/sql_db",
-        "chains/graph_qa/cypher",
-        "chat_models/universal",
-        "document_loaders/fs/buffer",
-        "document_loaders/fs/directory",
-        "document_loaders/fs/json",
-        "document_loaders/fs/multi_file",
-        "document_loaders/fs/text",
-        "sql_db",
-        "output_parsers/expression",
-        "retrievers/self_query",
-        "retrievers/self_query/functional",
-        "cache/file_system",
-        "stores/file/node",
-        "storage/file_system",
-        "hub",
-        "hub/node",
-      ],
-    }),
+    importConstantsPlugin({ entrypoints: optionalEntrypoints }),
   ],
 });

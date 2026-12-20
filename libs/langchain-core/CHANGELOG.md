@@ -1,5 +1,61 @@
 # @langchain/core
 
+## 1.5.6
+
+### Patch Changes
+
+- [#12528](https://github.com/langchain-ai/langchainjs/pull/12528) [`ffaf841`](https://github.com/langchain-ai/langchainjs/commit/ffaf841518a6591600f56d3777cbf8e0cf80f108) Thanks [@philidem](https://github.com/philidem)! - Export `ChatGenerationChunkAggregator` from `@langchain/core/language_models/chat_models`. A provider whose `_generate` uses its own `_streamResponseChunks` can now combine the chunks in linear time. Folding them with `concat` takes time that grows with the square of the number of parallel tool calls.
+
+- [#12557](https://github.com/langchain-ai/langchainjs/pull/12557) [`385061c`](https://github.com/langchain-ai/langchainjs/commit/385061ccbb9a1cac65e517ab5180878940aff4df) Thanks [@philidem](https://github.com/philidem)! - Find the item a streamed list item merges into without scanning the whole list. `ChatGenerationChunkAggregator` now indexes the lists it merges into (tool call chunks, content blocks, `additional_kwargs.tool_calls`) by `index`, or by `id` for items without one, once a list reaches 32 items, and `collapseToolCallChunks` groups tool call chunks with a map instead of scanning its groups, so a response with many parallel tool calls aggregates in linear time. The match rules are unchanged.
+
+- [#12556](https://github.com/langchain-ai/langchainjs/pull/12556) [`f917a0a`](https://github.com/langchain-ai/langchainjs/commit/f917a0aadeb062b9b1c0e57e5335c1b2c18c05f1) Thanks [@sera-wi](https://github.com/sera-wi)! - fix(core): name OpenAI server tool results after their call
+
+  OpenAI `server_tool_call_result` blocks now carry a top-level `name` matching their call (`web_search`, `file_search`, `code_interpreter`, `tool_search`), as the Anthropic translator already does.
+
+- [#12551](https://github.com/langchain-ai/langchainjs/pull/12551) [`7dcdef6`](https://github.com/langchain-ai/langchainjs/commit/7dcdef61c2bcdb16c21b10ad39382bf73e1e1748) Thanks [@sera-wi](https://github.com/sera-wi)! - fix(core): keep the page URL of OpenAI web search `open_page` and `find` actions
+
+  The OpenAI Responses translator now puts `action.url` into the `web_search` `server_tool_call` args, so `contentBlocks` show which page the model opened or searched instead of empty args.
+
+## 1.5.5
+
+### Patch Changes
+
+- [#11772](https://github.com/langchain-ai/langchainjs/pull/11772) [`fea8f4b`](https://github.com/langchain-ai/langchainjs/commit/fea8f4bb4f2c52fb73dba173c1b4661b971681ee) Thanks [@byhow](https://github.com/byhow)! - Match the OpenAI SDK's tool-call delta type without changing how the stream converter handles custom calls.
+
+- [#11817](https://github.com/langchain-ai/langchainjs/pull/11817) [`dd885fb`](https://github.com/langchain-ai/langchainjs/commit/dd885fb9e6aa626756369e670f0e41bc83db6639) Thanks [@byhow](https://github.com/byhow)! - Re-enable Groq SDK 1.x type-checking. `OpenAICompletionsDelta.reasoning` and `OpenAICompletionsStreamChunk.x_groq.usage` are now typed as nullable, like the chunk's other nullable fields, so Groq's stream chunks pass to the converter unchanged; the converter already treated `null` as missing, so runtime behavior does not change. `mapChunk` callbacks that read `delta.reasoning` or `x_groq.usage` may now need a null check.
+
+- [#12534](https://github.com/langchain-ai/langchainjs/pull/12534) [`6b020fb`](https://github.com/langchain-ai/langchainjs/commit/6b020fb1a603bdab281634eecad5a6649dea13e3) Thanks [@eliornl](https://github.com/eliornl)! - Content-block `streamEvents()` on chat models is no longer marked deprecated, and `streamV2` points to it again. The agent's `streamEvents(..., { version: "v3" })` stays deprecated.
+
+## 1.5.4
+
+### Patch Changes
+
+- [#12483](https://github.com/langchain-ai/langchainjs/pull/12483) [`7451658`](https://github.com/langchain-ai/langchainjs/commit/7451658064cf674dccd000146e66e055fc0f333e) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - feat(core): throw `IncompleteStreamError` when a stream ends without a finish signal
+
+  Chat models can now throw a retryable `IncompleteStreamError` when a streamed response ends without a finish reason, instead of returning the partial message as complete. Turn it on with `requireFinishSignal: true`; integrations will enable it by default where their APIs always send a finish reason.
+
+## 1.5.3
+
+### Patch Changes
+
+- [#12188](https://github.com/langchain-ai/langchainjs/pull/12188) [`ae8abbb`](https://github.com/langchain-ai/langchainjs/commit/ae8abbb8be9abb72525dd94db09ca788b7455b2e) Thanks [@KiewanVillatel](https://github.com/KiewanVillatel)! - feat(core): trace deliberate cancels as `cancelled` and LangGraph interrupts as `interrupted`
+
+  Aborting a run with the new `ExpectedCancellation` as the reason makes `LangChainTracer` send an explicit run `status` of `cancelled`; an error carrying `ls_run_status: "interrupted"` (as LangGraph interrupts do) sends `interrupted`. Unmarked aborts, timeouts and other errors stay `error`. Takes effect with a `langsmith` client that forwards `status`; older clients ignore it.
+
+- [#12471](https://github.com/langchain-ai/langchainjs/pull/12471) [`24c295c`](https://github.com/langchain-ai/langchainjs/commit/24c295cb1a1ac23bfe5ebe80ac6af284f23174ae) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - feat(core): describe supported reasoning-effort levels in model profiles
+
+  `ModelProfile` gains `reasoningEffortLevels` and `reasoningEffortDefault`, so chat models can tell which reasoning-effort levels a model accepts and which one it uses by default.
+
+- [#12443](https://github.com/langchain-ai/langchainjs/pull/12443) [`b55a6bc`](https://github.com/langchain-ai/langchainjs/commit/b55a6bc2d8bb600c978a2adac140a3a70553346c) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - fix(core,langchain,classic): `load()` no longer builds classes from optional entrypoints (such as `chat_models/universal`) unless they are passed in `optionalImportsMap`
+
+## 1.5.2
+
+### Patch Changes
+
+- [#12423](https://github.com/langchain-ai/langchainjs/pull/12423) [`4cfc1d2`](https://github.com/langchain-ai/langchainjs/commit/4cfc1d268468844bfd28dc602a871cbf195ea66c) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - perf(core): merge a streamed chat response's chunks without copying the whole aggregate on every chunk, so a response with many parallel tool calls no longer blocks the event loop for time that grows with the square of their number
+
+- [#12408](https://github.com/langchain-ai/langchainjs/pull/12408) [`5b2cd03`](https://github.com/langchain-ai/langchainjs/commit/5b2cd030e4342586908f7ff5c4b737aa20c2c43c) Thanks [@mdrxy](https://github.com/mdrxy)! - fix(core): resolve content block translators for underscored provider names like `google_genai`, so messages written by LangChain Python translate correctly
+
 ## 1.5.1
 
 ### Patch Changes

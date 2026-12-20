@@ -1,5 +1,40 @@
 # @langchain/google-genai
 
+## 2.3.11
+
+### Patch Changes
+
+- [#12559](https://github.com/langchain-ai/langchainjs/pull/12559) [`3a618ce`](https://github.com/langchain-ai/langchainjs/commit/3a618ce2926e13b34ab049d82c127935bbb245e1) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - `ChatGoogleGenerativeAI` now combines streamed chunks in linear time when `invoke()` runs on a model built with `streaming: true`, keeping one result per candidate. Responses with many parallel tool calls no longer block the event loop. The returned messages are unchanged.
+
+## 2.3.10
+
+### Patch Changes
+
+- [#12487](https://github.com/langchain-ai/langchainjs/pull/12487) [`3c80026`](https://github.com/langchain-ai/langchainjs/commit/3c800266a21f9ca9f3fd2bf90c16116faaec1ed0) Thanks [@markmcd](https://github.com/markmcd)! - fix(google,google-genai): send client telemetry headers on Gemini & Decisions API requests
+
+## 2.3.9
+
+### Patch Changes
+
+- [#12367](https://github.com/langchain-ai/langchainjs/pull/12367) [`50dd27d`](https://github.com/langchain-ai/langchainjs/commit/50dd27d0f3788a97b122a63f5118484421dea9a6) Thanks [@jacoblee93](https://github.com/jacoblee93)! - fix(google): drop Gemini `cache_read` when it exceeds the prompt token count
+
+  With grounding (for example `googleSearch`) enabled, Gemini can report a
+  `cachedContentTokenCount` far larger than `promptTokenCount`. Cached tokens are
+  a subset of the prompt, so that value is impossible; passing it through as
+  `input_token_details.cache_read` inflated cache-read counts and cost in
+  LangSmith. The count is now dropped when it exceeds the prompt, matching
+  `langchain-google-genai` in Python.
+
+- [#12477](https://github.com/langchain-ai/langchainjs/pull/12477) [`97c81c8`](https://github.com/langchain-ai/langchainjs/commit/97c81c8f6557c8fa9abc28574992625594722309) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - chore(google-genai): refresh model profiles from models.dev
+
+  Removes profiles for retired models that models.dev no longer lists: `gemini-1.5-flash`, `gemini-1.5-flash-8b`, `gemini-1.5-pro`, `gemini-2.0-flash`, `gemini-2.0-flash-lite`, `gemini-2.5-flash-image-preview`, `gemini-2.5-flash-lite-preview-06-17`, `gemini-2.5-flash-lite-preview-09-2025`, `gemini-2.5-flash-preview-04-17`, `gemini-2.5-flash-preview-05-20`, `gemini-2.5-flash-preview-09-2025`, `gemini-2.5-pro-preview-05-06`, `gemini-2.5-pro-preview-06-05`, `gemini-3-pro-preview`, `gemini-live-2.5-flash`, `gemini-live-2.5-flash-preview-native-audio`. Their `profile` is now empty, so features that need profile data, such as fractional limits in `summarizationMiddleware`, no longer work with them.
+
+## 2.3.8
+
+### Patch Changes
+
+- [#12354](https://github.com/langchain-ai/langchainjs/pull/12354) [`d1eb8dd`](https://github.com/langchain-ai/langchainjs/commit/d1eb8dd3d868442bccc66b247eb1e5a0c6d7fcb8) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - fix(google-genai): handle the Gemini 2.5 reroute to Gemini 3.x models by adding placeholder thought signatures for `gemini-2.5-flash` / `gemini-2.5-pro` and omitting `thinkingBudget: 0` for `gemini-2.5-flash`
+
 ## 2.3.7
 
 ### Patch Changes

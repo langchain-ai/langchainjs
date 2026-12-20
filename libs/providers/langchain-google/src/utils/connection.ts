@@ -144,6 +144,20 @@ export function resolveGoogleApiVersion(params: {
   }
 }
 
+/**
+ * Whether an endpoint the caller set is Google's own API. No endpoint means the
+ * default Google host or, when enabled, the LangSmith gateway, which proxies to
+ * Google.
+ */
+export function isGoogleApiEndpoint(endpoint: string | undefined): boolean {
+  if (endpoint === undefined) return true;
+  const afterScheme = endpoint.includes("://")
+    ? endpoint.slice(endpoint.indexOf("://") + 3)
+    : endpoint;
+  const host = afterScheme.split("/")[0].split(":")[0].toLowerCase();
+  return host === "googleapis.com" || host.endsWith(".googleapis.com");
+}
+
 export function resolveGoogleEndpoint(params: {
   platform: GooglePlatformType;
   endpoint?: string;

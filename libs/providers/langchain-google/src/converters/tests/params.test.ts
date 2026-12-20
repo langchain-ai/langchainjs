@@ -8,6 +8,7 @@ import {
   convertReasoningEffortToReasoningTokens,
   convertReasoningTokensToReasoningEffort,
   convertParamsToPlatformType,
+  requiresThoughtSignatures,
 } from "../shared/params.js";
 
 describe("convertReasoningEffortToReasoningTokens", () => {
@@ -122,13 +123,42 @@ describe("convertFieldsToThinkingConfig", () => {
   });
 
   test("turns off thoughts when budget is 0", () => {
-    const config = convertFieldsToThinkingConfig("gemini-2.5-flash", {
+    const config = convertFieldsToThinkingConfig("gemini-2.5-flash-lite", {
       thinkingBudget: 0,
     });
     expect(config).toEqual({
       includeThoughts: false,
       thinkingBudget: 0,
     });
+  });
+
+  test.each([
+    { thinkingBudget: 0 },
+    { maxReasoningTokens: 0 },
+    { reasoningEffort: "none" as const },
+    { reasoningEffort: "minimal" as const },
+  ])("omits zero budget for rerouted gemini-2.5-flash (%o)", (fields) => {
+    expect(
+      convertFieldsToThinkingConfig("gemini-2.5-flash", fields)
+    ).toBeUndefined();
+  });
+
+  test("keeps zero budget for gemini-2.5-flash on Vertex", () => {
+    expect(
+      convertFieldsToThinkingConfig(
+        "gemini-2.5-flash",
+        { thinkingBudget: 0 },
+        "gcp"
+      )
+    ).toEqual({ includeThoughts: false, thinkingBudget: 0 });
+  });
+
+  test("keeps non-zero budgets for gemini-2.5-flash", () => {
+    expect(
+      convertFieldsToThinkingConfig("gemini-2.5-flash", {
+        thinkingBudget: 1024,
+      })
+    ).toEqual({ includeThoughts: true, thinkingBudget: 1024 });
   });
 
   test.each([
@@ -169,6 +199,45 @@ describe("convertFieldsToThinkingConfig", () => {
     expect(
       convertFieldsToThinkingConfig(model, { reasoningEffort: "minimal" })
     ).toMatchObject({ thinkingLevel: "MINIMAL" });
+  });
+
+  test.each(["gemini-4-hydrogen", "gemini-4-neon", "models/gemini-4-neon"])(
+    "%s keeps xhigh because its profile lists it",
+    (model) => {
+      expect(
+        convertFieldsToThinkingConfig(model, { reasoningEffort: "xhigh" })
+      ).toMatchObject({ thinkingLevel: "XHIGH" });
+    }
+  );
+
+  test.each(["gemini-4-carbon", "gemini-3.5-flash", "gemini-4-unlisted"])(
+    "%s downgrades xhigh to high",
+    (model) => {
+      expect(
+        convertFieldsToThinkingConfig(model, { reasoningEffort: "xhigh" })
+      ).toMatchObject({ thinkingLevel: "HIGH" });
+    }
+  );
+
+  test("reads minimal support from the model profile", () => {
+    // Listed with "minimal" in its profile.
+    expect(
+      convertFieldsToThinkingConfig("gemini-3.5-flash-lite", {
+        reasoningEffort: "minimal",
+      })
+    ).toMatchObject({ thinkingLevel: "MINIMAL" });
+    // Has a profile, but its levels omit "minimal".
+    expect(
+      convertFieldsToThinkingConfig("gemini-3.1-pro-preview", {
+        reasoningEffort: "minimal",
+      })
+    ).toMatchObject({ thinkingLevel: "LOW" });
+    // No profile for this exact name, so it gets the safe fallback.
+    expect(
+      convertFieldsToThinkingConfig("gemini-3.5-flash-unlisted", {
+        reasoningEffort: "minimal",
+      })
+    ).toMatchObject({ thinkingLevel: "LOW" });
   });
 
   test("passes through future/unrecognized thinking levels on level-based models", () => {
@@ -254,5 +323,41 @@ describe("convertParamsToPlatformType", () => {
   test("returns undefined when unset", () => {
     expect(convertParamsToPlatformType(undefined)).toBeUndefined();
     expect(convertParamsToPlatformType({})).toBeUndefined();
+  });
+});
+
+describe("requiresThoughtSignatures", () => {
+  test.each([
+    ["gemini-3.5-flash-lite", true],
+    ["gemini-3.8-flash", true],
+    ["gemini-4-carbon", true],
+    ["gemini-2.5-flash", true],
+    ["gemini-2.5-pro", true],
+    ["models/gemini-2.5-pro", true],
+    ["GEMINI-2.5-FLASH", true],
+    ["gemini-2.5-flash-lite", false],
+    ["gemini-2.5-flash-image", false],
+    ["gemini-2.5-flash-preview-tts", false],
+    ["gemini-2.0-flash", false],
+    ["gemini-pro-latest", false],
+    ["gemma-3-27b-it", false],
+    ["", false],
+    [undefined, false],
+  ])("%s -> %s", (model, expected) => {
+    expect(requiresThoughtSignatures(model)).toBe(expected);
+  });
+
+  test("covers rerouted models on the Gemini API", () => {
+    expect(requiresThoughtSignatures("gemini-2.5-flash", "gai")).toBe(true);
+  });
+});
+
+describe("requiresThoughtSignatures on Vertex", () => {
+  test.each([
+    ["gemini-2.5-flash", false],
+    ["gemini-2.5-pro", false],
+    ["gemini-3.8-flash", true],
+  ])("%s -> %s", (model, expected) => {
+    expect(requiresThoughtSignatures(model, "gcp")).toBe(expected);
   });
 });

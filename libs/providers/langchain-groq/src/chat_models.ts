@@ -46,7 +46,6 @@ import type {
   ChatCompletionCreateParamsStreaming,
   ChatCompletionTool,
 } from "groq-sdk/resources/chat/completions";
-import type { RequestOptions } from "groq-sdk/core";
 import { Runnable } from "@langchain/core/runnables";
 import {
   BaseLanguageModelInput,
@@ -318,6 +317,14 @@ export interface ChatGroqInput extends BaseChatModelParams {
    * @see https://console.groq.com/docs/reasoning#options-for-reasoning-effort
    */
   reasoningEffort?: "none" | "default" | "low" | "medium" | "high" | null;
+
+  /**
+   * How the model outputs reasoning tokens: `"parsed"` returns them in a
+   * separate `reasoning` field, `"raw"` inline in `<think>` tags, and
+   * `"hidden"` not at all.
+   * @see https://console.groq.com/docs/reasoning
+   */
+  reasoningFormat?: ChatCompletionsAPI.ChatCompletionCreateParamsBase["reasoning_format"];
 }
 
 type GroqRoleEnum = "system" | "assistant" | "user" | "function";
@@ -1054,7 +1061,7 @@ export class ChatGroq extends BaseChatModel<
   );
   constructor(fields: ChatGroqInput);
   constructor(
-    modelOrFields?: string | ChatGroqInput,
+    modelOrFields: string | ChatGroqInput,
     fields?: Omit<ChatGroqInput, "model">
   ) {
     const params =
@@ -1080,7 +1087,6 @@ export class ChatGroq extends BaseChatModel<
       dangerouslyAllowBrowser: true,
       baseURL: params.baseUrl,
       timeout: params.timeout,
-      httpAgent: params.httpAgent,
       fetch: params.fetch,
       maxRetries: 0,
       defaultHeaders,
@@ -1104,6 +1110,7 @@ export class ChatGroq extends BaseChatModel<
     this.logitBias = params.logitBias;
     this.user = params.user;
     this.reasoningEffort = params.reasoningEffort;
+    this.reasoningFormat = params.reasoningFormat;
   }
 
   getLsParams(options: this["ParsedCallOptions"]): LangSmithParams {
@@ -1120,17 +1127,17 @@ export class ChatGroq extends BaseChatModel<
 
   async completionWithRetry(
     request: ChatCompletionCreateParamsStreaming,
-    options?: RequestOptions
+    options?: Groq.RequestOptions
   ): Promise<AsyncIterable<ChatCompletionsAPI.ChatCompletionChunk>>;
 
   async completionWithRetry(
     request: ChatCompletionCreateParamsNonStreaming,
-    options?: RequestOptions
+    options?: Groq.RequestOptions
   ): Promise<ChatCompletion>;
 
   async completionWithRetry(
     request: ChatCompletionCreateParams,
-    options?: RequestOptions
+    options?: Groq.RequestOptions
   ): Promise<
     AsyncIterable<ChatCompletionsAPI.ChatCompletionChunk> | ChatCompletion
   > {

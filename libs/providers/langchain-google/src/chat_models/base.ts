@@ -1,5 +1,6 @@
 import {
   BaseChatModel,
+  ChatGenerationChunkAggregator,
   type LangSmithParams,
 } from "@langchain/core/language_models/chat_models";
 import {
@@ -9,7 +10,6 @@ import {
 } from "@langchain/core/messages";
 import { CallbackManagerForLLMRun } from "@langchain/core/callbacks/manager";
 import type { ChatModelStreamEvent } from "@langchain/core/language_models/event";
-import { concat } from "@langchain/core/utils/stream";
 import { ChatGenerationChunk, type ChatResult } from "@langchain/core/outputs";
 import type { BindToolsInput } from "@langchain/core/language_models/chat_models";
 import type { ModelProfile } from "@langchain/core/language_models/profile";
@@ -46,11 +46,12 @@ import {
   applyGeminiGatewayParams,
   getPlatformType,
   hasVertexCredentials,
+  isGoogleApiEndpoint,
   resolveGoogleApiVersion,
   resolveGoogleEndpoint,
 } from "../utils/connection.js";
 
-export { applyGeminiGatewayParams, getPlatformType };
+export { applyGeminiGatewayParams, getPlatformType, isGoogleApiEndpoint };
 export type {
   BaseChatGoogleParams,
   BaseChatGoogleCallOptions,
@@ -80,6 +81,13 @@ export abstract class BaseChatGoogle<
 
   protected apiClient: ApiClient;
 
+  /**
+   * Whether requests go to Google's own API (Gemini API or Vertex AI),
+   * directly or through the LangSmith gateway.
+   * @internal
+   */
+  protected googleApiDefault: boolean;
+
   constructor(
     protected params: BaseChatGoogleParams & {
       credentials?: unknown;
@@ -99,6 +107,7 @@ export abstract class BaseChatGoogle<
     this.model = params.model;
     this._platform = convertParamsToPlatformType(params);
     this._endpoint = params.endpoint;
+    this.googleApiDefault = isGoogleApiEndpoint(params.endpoint);
     this._customHeaders = params.customHeaders;
     this._location = params.location;
     this._apiVersion = params.apiVersion;
@@ -248,6 +257,21 @@ export abstract class BaseChatGoogle<
     return this.apiHandler.getHeaders(options);
   }
 
+  /**
+   * Require a finish signal by default only on Google's own API.
+   *
+   * Gemini ends every complete `generateContent` stream with a candidate that
+   * carries a `finishReason`, and every complete Interactions stream with a
+   * terminal status. A custom endpoint may not, and neither may a custom
+   * `apiHandler` factory, which builds its own chunks.
+   */
+  protected override _requiresFinishSignal(): boolean {
+    return (
+      this.requireFinishSignal ??
+      (this.googleApiDefault && typeof this.params.apiHandler !== "function")
+    );
+  }
+
   async _generate(
     messages: BaseMessage[],
     options: this["ParsedCallOptions"],
@@ -259,10 +283,15 @@ export abstract class BaseChatGoogle<
         options,
         runManager
       );
-      let finalChunk: ChatGenerationChunk | null = null;
+      const aggregator = new ChatGenerationChunkAggregator();
       for await (const chunk of stream) {
-        finalChunk = !finalChunk ? chunk : concat(finalChunk, chunk);
+        aggregator.add(chunk);
       }
+      const finalChunk = aggregator.result();
+      // This path aggregates the stream itself, so run the checks that the
+      // base class runs on its own streaming paths.
+      options.signal?.throwIfAborted();
+      this._throwIfStreamIncomplete(finalChunk);
       if (
         typeof finalChunk?.message?.content === "string" &&
         typeof (

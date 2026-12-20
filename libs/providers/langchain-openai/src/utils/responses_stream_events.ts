@@ -24,6 +24,7 @@ type RawEvent = OpenAIClient.Responses.ResponseStreamEvent;
 type BlockKey =
   | `text:${number}:${number}`
   | `reasoning:${number}:${number}`
+  | `refusal:${number}:${number}`
   | `tool:${number}`;
 
 export async function* convertOpenAIResponsesStream(
@@ -125,6 +126,22 @@ export async function* convertOpenAIResponsesStream(
         index,
         delta: { type: "text-delta" as const, text: event.delta },
       };
+      continue;
+    }
+
+    if (event.type === "response.refusal.done") {
+      // Native stream messages skip the block translator, so the refusal
+      // block that `invoke` gets from the refusal part has to be emitted here.
+      yield* ensureMessageStart();
+      const key: BlockKey = `refusal:${event.output_index}:${event.content_index}`;
+      const content = { type: "refusal", refusal: event.refusal };
+      const { index } = getOrCreateBlockIndex(key, content);
+      yield {
+        event: "content-block-start" as const,
+        index,
+        content: content as ContentBlock,
+      };
+      yield* finalizeBlock(index);
       continue;
     }
 
