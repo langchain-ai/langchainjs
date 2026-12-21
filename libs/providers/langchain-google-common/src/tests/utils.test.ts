@@ -1010,6 +1010,67 @@ describe("gemini tool config formatting", () => {
   });
 });
 
+describe("gemini function response formatting", () => {
+  test("names each parallel tool result after the call it answers", async () => {
+    const names = ["tool_a", "tool_b", "tool_c", "tool_d"];
+    const messages = [
+      new HumanMessage("Use the tools."),
+      new AIMessage({
+        content: "",
+        tool_calls: names.map((name, i) => ({
+          name,
+          args: {},
+          id: `call-${i}`,
+        })),
+      }),
+      ...names.map(
+        (name, i) =>
+          new ToolMessage({
+            content: `answer of ${name}`,
+            tool_call_id: `call-${i}`,
+            name,
+          })
+      ),
+    ];
+
+    const request = (await getGeminiAPI().formatData(
+      messages,
+      {}
+    )) as GeminiRequest;
+    const responses = request.contents.flatMap((content) =>
+      content.parts.flatMap((part) =>
+        "functionResponse" in part ? [part.functionResponse] : []
+      )
+    );
+
+    expect(responses.map((response) => response?.name)).toEqual(names);
+    expect(responses.map((response) => response?.response)).toEqual(
+      names.map((name) => ({ content: `answer of ${name}` }))
+    );
+  });
+
+  test("falls back to the preceding tool call name when the result has no name", async () => {
+    const request = (await getGeminiAPI().formatData(
+      [
+        new HumanMessage("Use the tool."),
+        new AIMessage({
+          content: "",
+          tool_calls: [{ name: "tool_a", args: {}, id: "call-0" }],
+        }),
+        new ToolMessage({ content: "done", tool_call_id: "call-0" }),
+      ],
+      {}
+    )) as GeminiRequest;
+    const responses = request.contents.flatMap((content) =>
+      content.parts.flatMap((part) =>
+        "functionResponse" in part ? [part.functionResponse] : []
+      )
+    );
+
+    expect(responses.map((response) => response?.name)).toEqual(["tool_a"]);
+  });
+});
+
 describe("gemini image URL handling", () => {
   test("handles image_url with external URL and infers MIME type", async () => {
     const api = getGeminiAPI();
