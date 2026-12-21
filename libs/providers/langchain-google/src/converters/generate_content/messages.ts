@@ -864,12 +864,30 @@ function convertLegacyPartToGeminiPart(
         return { text: item.text };
       } else if (isDataContentBlock(item)) {
         return convertToProviderContentBlock(item, geminiContentBlockConverter);
+      } else if ("type" in item && item?.type === "inlineData") {
+        const { type, inlineData, ...etc } = item;
+        return {
+          ...etc,
+          inlineData,
+        } as Gemini.Part.InlineData;
+      } else if ("type" in item && item?.type === "fileData") {
+        const { type, fileData, ...etc } = item;
+        return {
+          ...etc,
+          fileData,
+        } as Gemini.Part.FileData;
       } else if ("type" in item && item?.type === "functionCall") {
         const { type, functionCall, ...etc } = item;
         return {
           ...etc,
           functionCall,
         } as Gemini.Part.FunctionCall;
+      } else if ("type" in item && item?.type === "functionResponse") {
+        const { type, functionResponse, ...etc } = item;
+        return {
+          ...etc,
+          functionResponse,
+        } as Gemini.Part.FunctionResponse;
       } else if ("type" in item && item?.type === "executableCode") {
         const { type, executableCode, ...etc } = item;
         return {

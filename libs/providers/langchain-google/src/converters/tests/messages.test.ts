@@ -2058,4 +2058,51 @@ describe("imageMetadata and Interactions image editing / image thoughts", () => 
       ])
     );
   });
+
+  test("strips LangChain type discriminator when round-tripping inlineData, fileData, and functionResponse parts", () => {
+    const aiMsg = new AIMessage({
+      content: [
+        { type: "text", text: "Here is your track." },
+        {
+          type: "inlineData",
+          inlineData: { mimeType: "audio/mpeg", data: "QVVESU8=" },
+          thoughtSignature: "sig-audio",
+        },
+        {
+          type: "fileData",
+          fileData: { mimeType: "audio/wav", fileUri: "gs://bucket/track.wav" },
+        },
+        {
+          type: "functionResponse",
+          functionResponse: { name: "play", response: { ok: true } },
+        },
+      ],
+    });
+
+    const contents = convertMessagesToGeminiContents([aiMsg]);
+    expect(contents).toEqual([
+      {
+        role: "model",
+        parts: [
+          { text: "Here is your track." },
+          {
+            inlineData: { mimeType: "audio/mpeg", data: "QVVESU8=" },
+            thoughtSignature: "sig-audio",
+          },
+          {
+            fileData: {
+              mimeType: "audio/wav",
+              fileUri: "gs://bucket/track.wav",
+            },
+          },
+          {
+            functionResponse: { name: "play", response: { ok: true } },
+          },
+        ],
+      },
+    ]);
+    for (const part of contents?.[0]?.parts ?? []) {
+      expect(part).not.toHaveProperty("type");
+    }
+  });
 });
