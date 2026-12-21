@@ -571,5 +571,16 @@ const PROFILES: Record<string, ModelProfile> = {
     toolCalling: false,
     structuredOutput: false,
   },
+  "lyria-3.5": {
+    reasoningOutput: false,
+    audioOutputs: true,
+    imageInputs: true,
+  },
+  "lyria-4": {
+    reasoningOutput: false,
+    audioInputs: true,
+    audioOutputs: true,
+    imageInputs: true,
+  },
 };
 export default PROFILES;

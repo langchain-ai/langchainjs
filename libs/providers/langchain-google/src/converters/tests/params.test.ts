@@ -442,6 +442,8 @@ describe("requiresThoughtSignatures", () => {
     ["gemini-embedding-001", false],
     ["gemini-embedding-2", false],
     ["gemma-3-27b-it", false],
+    ["lyria-3.5", false],
+    ["lyria-4", false],
     ["", false],
     [undefined, false],
   ])("%s -> %s", (model, expected) => {
@@ -450,6 +452,15 @@ describe("requiresThoughtSignatures", () => {
 
   test("covers rerouted models on the Gemini API", () => {
     expect(requiresThoughtSignatures("gemini-2.5-flash", "gai")).toBe(true);
+  });
+
+  test("suppresses thinkingConfig for Lyria models (reasoningOutput: false)", () => {
+    expect(
+      convertFieldsToThinkingConfig("lyria-3.5", { reasoningEffort: "medium" })
+    ).toBeUndefined();
+    expect(
+      convertFieldsToThinkingConfig("lyria-4", { reasoningEffort: "high" })
+    ).toBeUndefined();
   });
 });
 

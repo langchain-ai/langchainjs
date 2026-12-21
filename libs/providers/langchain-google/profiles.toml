@@ -82,3 +82,15 @@ reasoningOutput = true
 imageOutputs = true
 reasoningEffortLevels = ["minimal", "medium", "high"]
 reasoningEffortDefault = "medium"
+
+[overrides."lyria-3.5"]
+reasoningOutput = false
+audioInputs = false
+audioOutputs = true
+imageInputs = true
+
+[overrides."lyria-4"]
+reasoningOutput = false
+audioInputs = true
+audioOutputs = true
+imageInputs = false
