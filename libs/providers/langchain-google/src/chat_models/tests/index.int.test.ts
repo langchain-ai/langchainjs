@@ -88,6 +88,7 @@ type ModelInfoConfig = {
   hasImageEditFeatures?: boolean; // Supports transparent background, upscale, and masked editing?
   isTts?: boolean; // Is this a TTS model?
   isAudio?: boolean; // Is this an audio generation model?
+  hasAudioEditFeatures?: boolean; // Supports instrumental audio reference inputs and multi-turn audio editing?
 };
 
 type DefaultGoogleParams = Omit<
@@ -259,6 +260,19 @@ const allModelInfo: ModelInfo[] = [
     testConfig: {
       isAudio: true,
       skip: true,
+    },
+  },
+  {
+    model: "lyria-3.5",
+    testConfig: {
+      isAudio: true,
+    },
+  },
+  {
+    model: "lyria-4",
+    testConfig: {
+      isAudio: true,
+      hasAudioEditFeatures: true,
     },
   },
 ];
@@ -2858,17 +2872,103 @@ describe.each(audioModelInfo)(
       }
     }
 
+    function expectAudioBlock(blocks: ContentBlock.Standard[]) {
+      const audioBlock = blocks.find(
+        (b): b is ContentBlock.Multimodal.File => b.type === "file"
+      );
+      expect(audioBlock).toBeDefined();
+      expect(audioBlock?.mimeType).toMatch(/^audio\//);
+    }
+
     test("music", async () => {
-      const model = newChatGoogle();
+      const llm = newChatGoogle();
       const prompt = `
         Create a song about LangChainJS and Gemini that includes
         references to a parrot.
         Style: salsa
       `;
-      const res = await model.invoke(prompt);
+      const res = await llm.invoke(prompt);
       const content = res?.contentBlocks;
       await handleResult(content);
+      expectAudioBlock(content);
     });
+
+    test("music - from image", async () => {
+      const dataPath = "src/chat_models/tests/data/pattern-1024.png";
+      const data64 = (await fs.readFile(dataPath)).toString("base64");
+      const llm = newChatGoogle();
+      const message = new HumanMessage({
+        content: [
+          {
+            type: "image",
+            mimeType: "image/png",
+            data: data64,
+          },
+          {
+            type: "text",
+            text: "Compose an upbeat instrumental synthwave track inspired by the colors and geometric patterns in this image, featuring pulsing analog basslines and atmospheric pads. Instrumental only, no vocals.",
+          },
+        ],
+        response_metadata: { output_version: "v1" },
+      });
+      const res = await llm.invoke([message]);
+      const content = res?.contentBlocks;
+      await handleResult(content);
+      expectAudioBlock(content);
+    });
+
+    describe.runIf(Boolean(testConfig?.hasAudioEditFeatures))(
+      "audio reference and editing features",
+      () => {
+        test("music - from instrumental audio reference", async () => {
+          // Lyria 4 requires uploaded audio references to be purely instrumental
+          // (vocals or speech trigger PROHIBITED_CONTENT).
+          const dataPath = "src/chat_models/tests/data/instrumental-riff.wav";
+          const data64 = (await fs.readFile(dataPath)).toString("base64");
+          const llm = newChatGoogle();
+          const message = new HumanMessage({
+            content: [
+              {
+                type: "audio",
+                mimeType: "audio/wav",
+                data: data64,
+              },
+              {
+                type: "text",
+                text: "Use this instrumental riff's tempo and harmonic feel as inspiration to compose a warm lo-fi chillhop instrumental track with mellow Rhodes chords and a relaxed brush drum beat. Instrumental only, no vocals.",
+              },
+            ],
+            response_metadata: { output_version: "v1" },
+          });
+          const res = await llm.invoke([message]);
+          const content = res?.contentBlocks;
+          await handleResult(content);
+          expectAudioBlock(content);
+        });
+
+        test("music - multi-turn editing", async () => {
+          const llm = newChatGoogle();
+
+          const messages = [];
+          const turn1Prompt = new HumanMessage(
+            "A 45-second retro-futuristic electro-funk instrumental groove with an analog synth bass, electric piano chords, and crisp drums. Instrumental only, no vocals."
+          );
+          messages.push(turn1Prompt);
+          const turn1 = await llm.invoke(messages);
+          messages.push(turn1);
+          await handleResult(turn1.contentBlocks);
+          expectAudioBlock(turn1.contentBlocks);
+
+          const turn2Prompt = new HumanMessage(
+            "Replace the analog synth bass with a punchy slap-played electric bass and add a bright brass horn section while keeping the drums and groove."
+          );
+          messages.push(turn2Prompt);
+          const turn2 = await llm.invoke(messages);
+          await handleResult(turn2.contentBlocks);
+          expectAudioBlock(turn2.contentBlocks);
+        }, 240_000);
+      }
+    );
   }
 );
 
