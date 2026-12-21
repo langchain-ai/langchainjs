@@ -19,6 +19,7 @@ const STOP_REASON_MAP: Record<string, AnthropicNormalizedFinishReason> = {
   refusal: "refusal",
   model_context_window_exceeded: "context_exceeded",
   pause_turn: "other",
+  schema_enforcement_failed: "error",
 };
 
 export interface AnthropicFinishReasonInfo {

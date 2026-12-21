@@ -31,6 +31,7 @@ import {
 import { isLangChainTool } from "@langchain/core/utils/function_calling";
 import { AnthropicToolsOutputParser } from "./output_parsers.js";
 import { findRefusal } from "./utils/refusal.js";
+import { SchemaEnforcementCheck } from "./utils/schema_enforcement.js";
 import {
   ANTHROPIC_TOOL_BETAS,
   AnthropicToolExtrasSchema,
@@ -1976,9 +1977,15 @@ export class ChatAnthropicMessages<
       );
     }
 
+    // Check `stop_reason` before parsing: a response that failed schema
+    // enforcement can still hold JSON or tool calls that look valid. Without
+    // `includeRaw`, the check goes after the model so the flat sequence keeps
+    // streaming partial output; with it, the check goes before the parser so
+    // the failure becomes a null parse next to the raw message.
+    const schemaCheck = new SchemaEnforcementCheck<AIMessageChunk>();
     return assembleStructuredOutputPipeline(
-      llm,
-      outputParser,
+      includeRaw ? llm : llm.pipe(schemaCheck),
+      includeRaw ? schemaCheck.pipe(outputParser) : outputParser,
       includeRaw,
       includeRaw ? "StructuredOutputRunnable" : "ChatAnthropicStructuredOutput"
     );
