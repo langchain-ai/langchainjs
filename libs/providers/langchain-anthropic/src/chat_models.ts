@@ -31,7 +31,10 @@ import {
 import { isLangChainTool } from "@langchain/core/utils/function_calling";
 import { AnthropicToolsOutputParser } from "./output_parsers.js";
 import { findRefusal } from "./utils/refusal.js";
-import { SchemaEnforcementCheck } from "./utils/schema_enforcement.js";
+import {
+  createAnthropicContentParser,
+  isSchemaEnforcementFailure,
+} from "./utils/schema_enforcement.js";
 import {
   ANTHROPIC_TOOL_BETAS,
   AnthropicToolExtrasSchema,
@@ -79,7 +82,6 @@ import {
 } from "@langchain/core/utils/standard_schema";
 import {
   assembleStructuredOutputPipeline,
-  createContentParser,
   createFunctionCallingParser,
 } from "@langchain/core/language_models/structured_output";
 
@@ -1869,7 +1871,7 @@ export class ChatAnthropicMessages<
     }
     if (method === "jsonSchema") {
       // https://docs.claude.com/en/docs/build-with-claude/structured-outputs
-      outputParser = createContentParser(schema);
+      outputParser = createAnthropicContentParser(schema);
       const jsonSchema = transformJSONSchema(toJsonSchema(schema));
       llm = this.withConfig({
         outputVersion: "v0",
@@ -1946,13 +1948,12 @@ export class ChatAnthropicMessages<
         } as Partial<CallOptions>);
 
         const raiseIfNoToolCalls = (message: AIMessageChunk) => {
-          // Schema enforcement failures are reported by `SchemaEnforcementCheck`,
+          // Schema enforcement failures are reported by the output parser,
           // which also keeps `includeRaw` from throwing.
           if (
             (!message.tool_calls || message.tool_calls.length === 0) &&
             !findRefusal(message) &&
-            message.response_metadata?.finish_reason !==
-              "schema_enforcement_failed"
+            !isSchemaEnforcementFailure(message)
           ) {
             throw new Error(thinkingAdmonition);
           }
@@ -1981,17 +1982,9 @@ export class ChatAnthropicMessages<
       );
     }
 
-    // Check `stop_reason` before parsing: a response that failed schema
-    // enforcement can still hold JSON or tool calls that look valid. The stop
-    // reason arrives on the last chunk, so `stream()` can yield partial or
-    // complete output before it throws. Without
-    // `includeRaw`, the check goes after the model so the flat sequence keeps
-    // streaming partial output; with it, the check goes before the parser so
-    // the failure becomes a null parse next to the raw message.
-    const schemaCheck = new SchemaEnforcementCheck<AIMessageChunk>();
     return assembleStructuredOutputPipeline(
-      includeRaw ? llm : llm.pipe(schemaCheck),
-      includeRaw ? schemaCheck.pipe(outputParser) : outputParser,
+      llm,
+      outputParser,
       includeRaw,
       includeRaw ? "StructuredOutputRunnable" : "ChatAnthropicStructuredOutput"
     );
