@@ -1,5 +1,5 @@
 /* oxlint-disable @typescript-eslint/no-explicit-any */
-import { beforeEach, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { InMemoryStore } from "@langchain/core/stores";
 import { SerializedConstructor } from "@langchain/core/load/serializable";
 import { load } from "@langchain/core/load";
@@ -865,6 +865,28 @@ describe("media core", () => {
       expect(canonicalBlob).toBeDefined();
       expect(canonicalBlob?.path).toEqual(curi);
       expect(await canonicalBlob?.asString()).toEqual("fooing");
+    });
+
+    test("default resolvers do not fetch web URLs", async () => {
+      const fetchSpy = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValue(new Response("internal"));
+      try {
+        const manager = new MediaManager({ store: mediaManager.store });
+        await manager.getMediaBlob("http://127.0.0.1/internal");
+        expect(fetchSpy).not.toHaveBeenCalled();
+        expect(canonicalMemory.length).toEqual(0);
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    });
+
+    test("default resolvers still resolve data URIs", async () => {
+      const manager = new MediaManager({ store: mediaManager.store });
+      const blob = await manager.getMediaBlob(
+        "data:text/plain;base64,aGVsbG8="
+      );
+      expect(await blob?.asString()).toEqual("hello");
     });
   });
 });
