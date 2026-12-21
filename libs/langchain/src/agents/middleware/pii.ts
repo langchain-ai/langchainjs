@@ -1,6 +1,12 @@
 import { z } from "zod/v3";
 import { sha256 } from "@langchain/core/utils/hash";
-import { AIMessage, HumanMessage, ToolMessage } from "@langchain/core/messages";
+import {
+  AIMessage,
+  HumanMessage,
+  ToolMessage,
+  type ContentBlock,
+  type MessageContent,
+} from "@langchain/core/messages";
 import type { InferInteropZodInput } from "@langchain/core/utils/types";
 
 import { createMiddleware } from "../middleware.js";
@@ -461,6 +467,42 @@ function processContent(
 }
 
 /**
+ * Process message content for PII detection and apply strategy, handling both
+ * plain string content and content-block arrays. For arrays, each text-bearing
+ * segment is processed individually so the block structure is preserved and
+ * non-text blocks are left untouched.
+ */
+function processMessageContent(
+  content: MessageContent,
+  rule: ResolvedRedactionRule
+): { content: MessageContent; modified: boolean } {
+  if (typeof content === "string") {
+    const { content: newContent, matches } = processContent(content, rule);
+    return { content: newContent, modified: matches.length > 0 };
+  }
+
+  if (!Array.isArray(content)) {
+    return { content, modified: false };
+  }
+
+  let modified = false;
+  const newContent = content.map((block): ContentBlock => {
+    const text = (block as { text?: unknown } | null)?.text;
+    if (typeof text !== "string") {
+      return block;
+    }
+    const { content: newText, matches } = processContent(text, rule);
+    if (matches.length === 0) {
+      return block;
+    }
+    modified = true;
+    return { ...block, text: newText };
+  });
+
+  return { content: newContent, modified };
+}
+
+/**
  * Creates a middleware that detects and handles personally identifiable information (PII)
  * in conversations.
  *
@@ -599,13 +641,12 @@ export function piiMiddleware(
         if (lastUserIdx !== null) {
           const lastUserMsg = messages[lastUserIdx];
           if (lastUserMsg && lastUserMsg.content) {
-            const content = String(lastUserMsg.content);
-            const { content: newContent, matches } = processContent(
-              content,
+            const { content: newContent, modified } = processMessageContent(
+              lastUserMsg.content,
               resolvedRule
             );
 
-            if (matches.length > 0) {
+            if (modified) {
               newMessages[lastUserIdx] = new HumanMessage({
                 content: newContent,
                 id: lastUserMsg.id,
@@ -637,13 +678,12 @@ export function piiMiddleware(
                 continue;
               }
 
-              const content = String(msg.content);
-              const { content: newContent, matches } = processContent(
-                content,
+              const { content: newContent, modified } = processMessageContent(
+                msg.content,
                 resolvedRule
               );
 
-              if (matches.length > 0) {
+              if (modified) {
                 newMessages[i] = new ToolMessage({
                   content: newContent,
                   id: msg.id,
@@ -693,13 +733,12 @@ export function piiMiddleware(
       }
 
       // Detect PII in message content
-      const content = String(lastAiMsg.content);
-      const { content: newContent, matches } = processContent(
-        content,
+      const { content: newContent, modified } = processMessageContent(
+        lastAiMsg.content,
         resolvedRule
       );
 
-      if (matches.length === 0) {
+      if (!modified) {
         return;
       }
 
