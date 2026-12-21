@@ -13,10 +13,18 @@ reasoningEffortDefault = "high"
 reasoningEffortLevels = ["minimal", "low", "medium", "high"]
 reasoningEffortDefault = "high"
 
+[overrides."gemini-3-pro-preview"]
+reasoningEffortLevels = ["low", "high"]
+reasoningEffortDefault = "high"
+
 [overrides."gemini-3-pro-image"]
 reasoningEffortLevels = ["low", "high"]
 
 [overrides."gemini-3.1-flash-image-preview"]
+reasoningEffortLevels = ["minimal", "high"]
+reasoningEffortDefault = "minimal"
+
+[overrides."gemini-3.1-flash-image"]
 reasoningEffortLevels = ["minimal", "high"]
 reasoningEffortDefault = "minimal"
 
@@ -26,6 +34,10 @@ reasoningEffortDefault = "minimal"
 
 [overrides."gemini-3.1-flash-lite-preview"]
 reasoningEffortLevels = ["minimal", "low", "medium", "high"]
+reasoningEffortDefault = "minimal"
+
+[overrides."gemini-3.1-flash-lite-image"]
+reasoningEffortLevels = ["minimal", "high"]
 reasoningEffortDefault = "minimal"
 
 [overrides."gemini-3.1-pro-preview"]
