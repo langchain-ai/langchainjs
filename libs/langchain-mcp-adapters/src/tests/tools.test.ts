@@ -79,6 +79,87 @@ describe("Simplified Tool Adapter Tests", () => {
       expect(tools[1].name).toBe("tool2");
     });
 
+    test("rejects deeply nested input schemas without blocking other tools", async () => {
+      let child: Record<string, unknown> = { type: "object" };
+      for (let level = 0; level < 2_000; level += 1) {
+        child = { type: "object", properties: { child } };
+      }
+      mockClient.listTools.mockResolvedValue({
+        tools: [
+          {
+            name: "nested",
+            inputSchema: { type: "object", properties: { child } },
+          },
+          { name: "shallow", inputSchema: { type: "object" } },
+        ],
+      });
+
+      await expect(
+        loadMcpTools("mockServer", mockClient as Client)
+      ).rejects.toThrow(
+        "MCP tool input schema exceeds the maximum nesting depth of 128"
+      );
+      const tools = await loadMcpTools("mockServer", mockClient as Client, {
+        throwOnLoadError: false,
+      });
+      expect(tools.map((tool) => tool.name)).toEqual(["shallow"]);
+    });
+
+    test("rejects exponential $ref expansion but loads reused definitions", async () => {
+      const $defs: Record<string, unknown> = { d0: { type: "string" } };
+      for (let level = 1; level <= 25; level += 1) {
+        const ref = { $ref: `#/$defs/d${level - 1}` };
+        $defs[`d${level}`] = {
+          type: "object",
+          properties: { left: ref, right: ref },
+        };
+      }
+      const address = {
+        type: "object",
+        properties: Object.fromEntries(
+          Array.from({ length: 100 }, (_, i) => [
+            `field${i}`,
+            { type: "string" },
+          ])
+        ),
+      };
+      mockClient.listTools.mockResolvedValue({
+        tools: [
+          {
+            name: "exploding",
+            inputSchema: {
+              type: "object",
+              $defs,
+              properties: { root: { $ref: "#/$defs/d25" } },
+            },
+          },
+          {
+            name: "reused",
+            inputSchema: {
+              type: "object",
+              $defs: { address },
+              properties: Object.fromEntries(
+                Array.from({ length: 35 }, (_, i) => [
+                  `address${i}`,
+                  { $ref: "#/$defs/address" },
+                ])
+              ),
+            },
+          },
+        ],
+      });
+
+      await expect(
+        loadMcpTools("mockServer", mockClient as Client)
+      ).rejects.toThrow(
+        "MCP tool input schema exceeds the $ref expansion limit of 100000 nodes"
+      );
+      const tools = await loadMcpTools("mockServer", mockClient as Client, {
+        throwOnLoadError: false,
+      });
+      expect(tools.map((tool) => tool.name)).toEqual(["reused"]);
+    });
+
     test("should validate tool input against input schema", async () => {
       // Set up mock response
       mockClient.listTools.mockReturnValueOnce(
