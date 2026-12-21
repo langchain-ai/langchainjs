@@ -1,5 +1,5 @@
 ---
-"@langchain/anthropic": minor
+"@langchain/anthropic": patch
 ---
 
 feat(anthropic): accept `maxTokens` as a call option

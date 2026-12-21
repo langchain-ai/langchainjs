@@ -1,5 +1,5 @@
 ---
-"@langchain/openai": minor
+"@langchain/openai": patch
 ---
 
 feat(openai): accept `maxTokens` as a call option
