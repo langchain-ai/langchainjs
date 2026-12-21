@@ -245,6 +245,11 @@ function _constructMessageFromParams(
       className === "ToolMessageChunk"
     ) {
       type = "tool";
+    } else if (
+      className === "ChatMessage" ||
+      className === "ChatMessageChunk"
+    ) {
+      type = "generic";
     } else {
       type = "unknown";
     }
@@ -282,6 +287,18 @@ function _constructMessageFromParams(
     });
   } else if (type === "remove" && "id" in rest && typeof rest.id === "string") {
     return new RemoveMessage({ ...rest, id: rest.id });
+  } else if (type === "generic") {
+    if (typeof rest.role !== "string" || rest.role.length === 0) {
+      throw addLangChainErrorFields(
+        new Error("Chat messages must include a role when they are coerced."),
+        "MESSAGE_COERCION_FAILURE"
+      );
+    }
+    return new ChatMessage({
+      ...rest,
+      content: rest.content,
+      role: rest.role,
+    });
   } else {
     const error = addLangChainErrorFields(
       new Error(
@@ -309,8 +326,19 @@ export function coerceMessageLikeToMessage(
     const [type, content] = messageLike;
     return _constructMessageFromParams({ type, content });
   } else if (_isMessageFieldWithRole(messageLike)) {
-    const { role: type, ...rest } = messageLike;
-    return _constructMessageFromParams({ ...rest, type });
+    const { role, ...rest } = messageLike;
+    // ChatMessage carries both `type: "generic"` and a custom `role`.
+    // Prefer an explicit type so the role is not mistaken for the message type.
+    // Role-only objects still use `role` as the message type and do not
+    // store that role as an extra field.
+    if (typeof messageLike.type === "string") {
+      return _constructMessageFromParams({
+        ...rest,
+        role,
+        type: messageLike.type,
+      });
+    }
+    return _constructMessageFromParams({ ...rest, type: role });
   } else {
     return _constructMessageFromParams(messageLike);
   }
