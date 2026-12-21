@@ -1260,6 +1260,40 @@ describe("Message like coercion", () => {
     const deserialized = serialized.map(coerceMessageLikeToMessage);
     expect(deserialized).toEqual(originalMessages);
   });
+
+  it("should coerce serialized FunctionMessage and FunctionMessageChunk", () => {
+    const original = new FunctionMessage({
+      name: "lookup",
+      content: "42",
+      id: "fn-1",
+    });
+    const deserialized = coerceMessageLikeToMessage(
+      JSON.parse(JSON.stringify(original))
+    );
+    expect(deserialized).toEqual(original);
+
+    const chunk = new FunctionMessageChunk({
+      name: "lookup",
+      content: "42",
+    });
+    const coercedChunk = coerceMessageLikeToMessage(
+      JSON.parse(JSON.stringify(chunk))
+    );
+    expect(coercedChunk).toBeInstanceOf(FunctionMessage);
+    expect(coercedChunk.name).toBe("lookup");
+    expect(coercedChunk.content).toBe("42");
+  });
+
+  it("should coerce a function role message", () => {
+    const coerced = coerceMessageLikeToMessage({
+      role: "function",
+      name: "lookup",
+      content: "42",
+    });
+    expect(coerced).toBeInstanceOf(FunctionMessage);
+    expect(coerced.name).toBe("lookup");
+    expect(coerced.content).toBe("42");
+  });
 });
 
 describe("usage_metadata serialized", () => {
