@@ -353,4 +353,87 @@ describe("ChatBedrockConverseTranslator", () => {
       expectedContent
     );
   });
+
+  const toolCall = {
+    id: "tooluse_1",
+    name: "get_weather",
+    args: { city: "SF" },
+    type: "tool_call" as const,
+  };
+  const toolCallBlock = {
+    type: "tool_call" as const,
+    id: toolCall.id,
+    name: toolCall.name,
+    args: toolCall.args,
+  };
+
+  it.each([
+    { name: "AIMessage", MessageClass: AIMessage },
+    { name: "AIMessageChunk", MessageClass: AIMessageChunk },
+  ])(
+    "should include tool_call blocks alongside text for $name",
+    ({ MessageClass }) => {
+      const message = new MessageClass({
+        content: [{ type: "text", text: "Let me check." }],
+        tool_calls: [toolCall],
+        response_metadata: { model_provider: "bedrock-converse" },
+      });
+
+      expect(message.contentBlocks).toEqual([
+        { type: "text", text: "Let me check." },
+        toolCallBlock,
+      ]);
+    }
+  );
+
+  it.each([
+    { name: "AIMessage", MessageClass: AIMessage },
+    { name: "AIMessageChunk", MessageClass: AIMessageChunk },
+  ])(
+    "should include tool_call blocks for a tool-only $name and omit empty text",
+    ({ MessageClass }) => {
+      const message = new MessageClass({
+        content: "",
+        tool_calls: [toolCall],
+        response_metadata: { model_provider: "bedrock-converse" },
+      });
+
+      expect(message.contentBlocks).toEqual([toolCallBlock]);
+    }
+  );
+
+  it("should not duplicate a tool_call already present in content", () => {
+    const message = new AIMessage({
+      content: [
+        { type: "text", text: "Let me check." },
+        {
+          type: "tool_call",
+          id: "tooluse_1",
+          name: "get_weather",
+          args: { city: "SF" },
+        },
+      ],
+      tool_calls: [
+        toolCall,
+        {
+          id: "tooluse_2",
+          name: "get_time",
+          args: { tz: "UTC" },
+          type: "tool_call",
+        },
+      ],
+      response_metadata: { model_provider: "bedrock-converse" },
+    });
+
+    expect(message.contentBlocks).toEqual([
+      { type: "text", text: "Let me check." },
+      toolCallBlock,
+      {
+        type: "tool_call",
+        id: "tooluse_2",
+        name: "get_time",
+        args: { tz: "UTC" },
+      },
+    ]);
+  });
 });
