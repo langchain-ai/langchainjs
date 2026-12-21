@@ -83,7 +83,8 @@ function prepareGenerations<G extends Generation | ChatGeneration>(
     block !== null &&
     block.type === "text" &&
     "text" in block &&
-    typeof block.text === "string"
+    typeof block.text === "string" &&
+    block.text.trim() !== ""
       ? [block.text]
       : []
   );

@@ -218,6 +218,7 @@ describe("jsonSchema structured output with several text blocks", () => {
           },
           { type: "web_search_tool_result", tool_use_id: "srvtoolu_1" },
           { type: "text", text: '{"answer": "42"}' },
+          { type: "text", text: "" },
         ],
         response_metadata: {
           model_provider: "anthropic",

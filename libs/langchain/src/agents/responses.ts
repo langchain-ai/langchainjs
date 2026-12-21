@@ -237,19 +237,20 @@ export class ProviderStrategy<T = unknown> {
    */
   parse(response: AIMessage) {
     /**
-     * Extract text content from the response.
+     * Collect candidate text content from the response.
      * Handles both string content and array content (e.g., from thinking models).
      */
-    let textContent: string | undefined;
+    const candidates: string[] = [];
 
     if (typeof response.content === "string") {
-      textContent = response.content;
+      candidates.push(response.content);
     } else if (Array.isArray(response.content)) {
       /**
-       * For thinking models, content is an array with thinking blocks and text blocks.
-       * The structured response is the last text block: with server tools, some
-       * models (e.g. Claude Opus 5.6 and Sonnet 5.6) write text or stale JSON in
-       * earlier text blocks.
+       * For thinking models, content is an array with thinking blocks and text
+       * blocks. Try text blocks from last to first: with server tools, some
+       * models (e.g. Claude Opus 5.6 and Sonnet 5.6) write text or stale JSON
+       * in earlier text blocks, while other providers can end with an empty or
+       * non-JSON text block after the structured response.
        */
       for (const block of [...response.content].reverse()) {
         if (
@@ -262,31 +263,26 @@ export class ProviderStrategy<T = unknown> {
           // response and would otherwise fail JSON parsing.
           !("thought" in block && block.thought === true) &&
           "text" in block &&
-          typeof block.text === "string"
+          typeof block.text === "string" &&
+          block.text.trim() !== ""
         ) {
-          textContent = block.text;
-          break; // Use the last non-thought text block found
+          candidates.push(block.text);
         }
       }
     }
 
-    // Return if no valid text content found
-    if (!textContent || textContent === "") {
-      return;
-    }
-
-    try {
-      const content = JSON.parse(textContent);
-      const validator = new Validator(this.schema);
-      const result = validator.validate(content);
-      if (!result.valid) {
-        return;
+    const validator = new Validator(this.schema);
+    for (const text of candidates) {
+      try {
+        const content = JSON.parse(text);
+        if (validator.validate(content).valid) {
+          return content;
+        }
+      } catch {
+        // Not JSON: try the next candidate.
       }
-
-      return content;
-    } catch {
-      // no-op
     }
+    return undefined;
   }
 }
 

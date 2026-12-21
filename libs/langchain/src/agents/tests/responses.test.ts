@@ -775,6 +775,23 @@ describe("structured output handling", () => {
         );
         expect(parsed).toEqual({ result: "ok" });
       });
+
+      it.each([
+        ["an empty", ""],
+        ["a non-JSON", "Done."],
+        ["a schema-invalid", JSON.stringify({ other: 1 })],
+      ])("should skip %s trailing text block", (_, trailing) => {
+        const strategy = providerStrategy(parseSchema);
+        const parsed = strategy.parse(
+          new AIMessage({
+            content: [
+              { type: "text", text: JSON.stringify({ result: "ok" }) },
+              { type: "text", text: trailing },
+            ],
+          })
+        );
+        expect(parsed).toEqual({ result: "ok" });
+      });
     });
 
     describe("ToolStrategy.fromSchema with Standard Schema", () => {
