@@ -256,6 +256,58 @@ class FakeUsageStreamModel extends BaseChatModel {
   }
 }
 
+/**
+ * A model whose chunks report usage with token details (e.g. Gemini, which
+ * reports zeros until the last chunk has the cache reads & reasoning tokens).
+ */
+class FakeUsageDetailsStreamModel extends BaseChatModel {
+  _llmType() {
+    return "fake-usage-details-stream";
+  }
+
+  async _generate(
+    _messages: BaseMessage[],
+    _options: this["ParsedCallOptions"],
+    _runManager?: CallbackManagerForLLMRun
+  ): Promise<ChatResult> {
+    return { generations: [] };
+  }
+
+  async *_streamResponseChunks(
+    _messages: BaseMessage[],
+    _options: this["ParsedCallOptions"],
+    _runManager?: CallbackManagerForLLMRun
+  ): AsyncGenerator<ChatGenerationChunk> {
+    yield new ChatGenerationChunk({
+      message: new AIMessageChunk({
+        content: "Hi",
+        id: "msg_usage_details",
+        usage_metadata: {
+          input_tokens: 0,
+          output_tokens: 0,
+          total_tokens: 0,
+          input_token_details: { cache_read: 0 },
+          output_token_details: { reasoning: 0 },
+        },
+      }),
+      text: "Hi",
+    });
+    yield new ChatGenerationChunk({
+      message: new AIMessageChunk({
+        content: " there",
+        usage_metadata: {
+          input_tokens: 100,
+          output_tokens: 12,
+          total_tokens: 112,
+          input_token_details: { cache_read: 80 },
+          output_token_details: { reasoning: 7 },
+        },
+      }),
+      text: " there",
+    });
+  }
+}
+
 class FakeAudioAdditionalKwargsStreamModel extends BaseChatModel {
   _llmType() {
     return "fake-audio-additional-kwargs-stream";
@@ -661,6 +713,41 @@ describe("_streamChatModelEvents bridge", () => {
       };
       expect(msgStart.event).toBe("message-start");
       expect(msgStart.usage?.input_tokens).toBe(100);
+    });
+    test("keeps token details when adding up chunks' usage", async () => {
+      const model = new FakeUsageDetailsStreamModel({});
+      const events: ChatModelStreamEvent[] = [];
+      for await (const event of model._streamChatModelEvents(
+        [],
+        {} as BaseChatModelCallOptions
+      )) {
+        events.push(event);
+      }
+
+      const expected = {
+        input_tokens: 100,
+        output_tokens: 12,
+        total_tokens: 112,
+        input_token_details: { cache_read: 80 },
+        output_token_details: { reasoning: 7 },
+      };
+      const usageEvents = events.filter((e) => e.event === "usage");
+      expect(usageEvents.at(-1)).toEqual({ event: "usage", usage: expected });
+      const finish = events.at(-1) as { event: string; usage?: unknown };
+      expect(finish.event).toBe("message-finish");
+      expect(finish.usage).toEqual(expected);
+    });
+
+    test("keeps token details on the message", async () => {
+      const model = new FakeUsageDetailsStreamModel({});
+      const message = await model.streamEvents("Hello");
+      expect(message.usage_metadata).toEqual({
+        input_tokens: 100,
+        output_tokens: 12,
+        total_tokens: 112,
+        input_token_details: { cache_read: 80 },
+        output_token_details: { reasoning: 7 },
+      });
     });
   });
 

@@ -7,6 +7,10 @@
  */
 
 import { AIMessageChunk } from "../messages/ai.js";
+import {
+  mergeUsageMetadata,
+  type UsageMetadata,
+} from "../messages/metadata.js";
 import type { ContentBlock } from "../messages/content/index.js";
 import type { ChatGenerationChunk } from "../outputs.js";
 import type { ChatModelStreamEvent, ContentBlockDelta } from "./event.js";
@@ -143,6 +147,24 @@ function getAudioPayload(message: unknown):
 }
 
 /**
+ * Add a chunk's usage to the usage so far, keeping the input & output token
+ * details (e.g. cache reads & reasoning tokens) when either has them.
+ */
+function addUsage(a: UsageMetadata, b: UsageMetadata): UsageMetadata {
+  const { input_token_details, output_token_details, ...totals } =
+    mergeUsageMetadata(a, b);
+  return {
+    ...totals,
+    ...(a.input_token_details || b.input_token_details
+      ? { input_token_details }
+      : {}),
+    ...(a.output_token_details || b.output_token_details
+      ? { output_token_details }
+      : {}),
+  };
+}
+
+/**
  * Convert an async iterable of legacy `ChatGenerationChunk`s into
  * `ChatModelStreamEvent`s with typed deltas.
  */
@@ -155,9 +177,7 @@ export async function* convertChunksToEvents(
     { type: string; accumulated: ContentBlock }
   >();
   let messageStarted = false;
-  let lastUsage:
-    | { input_tokens: number; output_tokens: number; total_tokens: number }
-    | undefined;
+  let lastUsage: UsageMetadata | undefined;
   let audioStream: AudioStreamState | undefined;
   const emittedImageKeys = new Set<string>();
   let finishFields: FinishFields = {};
@@ -413,11 +433,7 @@ export async function* convertChunksToEvents(
       if (!lastUsage) {
         lastUsage = { ...chunkUsage };
       } else {
-        lastUsage = {
-          input_tokens: lastUsage.input_tokens + chunkUsage.input_tokens,
-          output_tokens: lastUsage.output_tokens + chunkUsage.output_tokens,
-          total_tokens: lastUsage.total_tokens + chunkUsage.total_tokens,
-        };
+        lastUsage = addUsage(lastUsage, chunkUsage);
       }
       yield { event: "usage" as const, usage: { ...lastUsage } };
     }

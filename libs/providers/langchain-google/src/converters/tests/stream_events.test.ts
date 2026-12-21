@@ -3,6 +3,8 @@ import { ModelRefusalError } from "@langchain/core/errors";
 import { ChatModelStream } from "@langchain/core/language_models/stream";
 import type { ChatModelStreamEvent } from "@langchain/core/language_models/event";
 import { convertGoogleGeminiStream } from "../generate_content/stream_events.js";
+import { convertGeminiGenerateContentResponseToUsageMetadata } from "../generate_content/messages.js";
+import type { Gemini } from "../../chat_models/types.js";
 
 async function collectEvents(
   chunks: Record<string, unknown>[]
@@ -193,6 +195,46 @@ describe("convertGoogleGeminiStream", () => {
     ]);
 
     expect(events.filter((e) => e.event === "usage").length).toBe(1);
+  });
+
+  test("usage snapshots match the usage of a response", async () => {
+    const usageMetadata = {
+      promptTokenCount: 9349,
+      cachedContentTokenCount: 7301,
+      candidatesTokenCount: 16,
+      thoughtsTokenCount: 53,
+      totalTokenCount: 9418,
+      promptTokensDetails: [{ modality: "TEXT", tokenCount: 9349 }],
+      candidatesTokensDetails: [{ modality: "TEXT", tokenCount: 16 }],
+    } as Gemini.UsageMetadata;
+    const events = await collectEvents([
+      { candidates: [{ content: { parts: [{ text: "Hi" }] } }] },
+      {
+        usageMetadata,
+        candidates: [
+          { content: { parts: [{ text: "!" }] }, finishReason: "STOP" },
+        ],
+      },
+    ]);
+
+    const expected = convertGeminiGenerateContentResponseToUsageMetadata({
+      usageMetadata,
+    });
+    expect(expected).toEqual({
+      input_tokens: 9349,
+      output_tokens: 69,
+      total_tokens: 9418,
+      input_token_details: { text: 9349, cache_read: 7301 },
+      output_token_details: { text: 16, reasoning: 53 },
+    });
+    expect(events.filter((e) => e.event === "usage").at(-1)).toEqual({
+      event: "usage",
+      usage: expected,
+    });
+    expect(events.at(-1)).toMatchObject({
+      event: "message-finish",
+      usage: expected,
+    });
   });
 
   test("threads a model-provided tool call id through start, delta, and finish", async () => {
