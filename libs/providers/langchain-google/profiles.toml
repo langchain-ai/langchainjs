@@ -90,8 +90,20 @@ reasoningEffortLevels = ["minimal", "low", "medium", "high", "xhigh"]
 reasoningEffortDefault = "high"
 
 [overrides."gemini-nano-banana-3"]
+# models.dev lists this model only in its v2 data, which the generator does not
+# read yet, so the full profile is defined here.
+maxInputTokens = 131072
+maxOutputTokens = 65536
+imageInputs = true
+audioInputs = false
+pdfInputs = false
+videoInputs = true
 reasoningOutput = true
 imageOutputs = true
+audioOutputs = false
+videoOutputs = false
+toolCalling = false
+structuredOutput = false
 reasoningEffortLevels = ["minimal", "medium", "high"]
 reasoningEffortDefault = "medium"
 
