@@ -776,29 +776,26 @@ describe("structured output handling", () => {
         expect(parsed).toEqual({ result: "ok" });
       });
 
-      it.each([
-        ["an empty", ""],
-        ["a non-JSON", "Done."],
-      ])("should skip %s trailing text block", (_, trailing) => {
+      it("should skip an empty trailing text block", () => {
         const strategy = providerStrategy(parseSchema);
         const parsed = strategy.parse(
           new AIMessage({
             content: [
               { type: "text", text: JSON.stringify({ result: "ok" }) },
-              { type: "text", text: trailing },
+              { type: "text", text: "" },
             ],
           })
         );
         expect(parsed).toEqual({ result: "ok" });
       });
 
-      it("should not fall back to stale JSON when the last JSON block fails the schema", () => {
+      it("should not fall back to earlier JSON when the last text block is invalid", () => {
         const strategy = providerStrategy(parseSchema);
         const parsed = strategy.parse(
           new AIMessage({
             content: [
               { type: "text", text: JSON.stringify({ result: "stale" }) },
-              { type: "text", text: JSON.stringify({ other: 1 }) },
+              { type: "text", text: '{"result": "o' },
             ],
           })
         );

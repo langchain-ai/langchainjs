@@ -237,20 +237,19 @@ export class ProviderStrategy<T = unknown> {
    */
   parse(response: AIMessage) {
     /**
-     * Collect candidate text content from the response.
+     * Extract text content from the response.
      * Handles both string content and array content (e.g., from thinking models).
      */
-    const candidates: string[] = [];
+    let textContent: string | undefined;
 
     if (typeof response.content === "string") {
-      candidates.push(response.content);
+      textContent = response.content;
     } else if (Array.isArray(response.content)) {
       /**
-       * For thinking models, content is an array with thinking blocks and text
-       * blocks. Try text blocks from last to first: with server tools, some
-       * models (e.g. Claude Opus 5.6 and Sonnet 5.6) write text or stale JSON
-       * in earlier text blocks, while other providers can end with an empty or
-       * prose text block after the structured response.
+       * For thinking models, content is an array with thinking blocks and text blocks.
+       * The structured response is the last text block: with server tools, some
+       * models (e.g. Claude Opus 5.6 and Sonnet 5.6) write text or stale JSON in
+       * earlier text blocks.
        */
       for (const block of [...response.content].reverse()) {
         if (
@@ -266,26 +265,29 @@ export class ProviderStrategy<T = unknown> {
           typeof block.text === "string" &&
           block.text.trim() !== ""
         ) {
-          candidates.push(block.text);
+          textContent = block.text;
+          break; // Use the last non-empty, non-thought text block found
         }
       }
     }
 
-    // Use the last block that is JSON. If it fails the schema, don't fall
-    // back to an earlier block, which could be stale output.
-    for (const text of candidates) {
-      let content: unknown;
-      try {
-        content = JSON.parse(text);
-      } catch {
-        // Not JSON (e.g. trailing prose): try the previous block.
-        continue;
-      }
-      return new Validator(this.schema).validate(content).valid
-        ? content
-        : undefined;
+    // Return if no valid text content found
+    if (!textContent || textContent === "") {
+      return;
     }
-    return undefined;
+
+    try {
+      const content = JSON.parse(textContent);
+      const validator = new Validator(this.schema);
+      const result = validator.validate(content);
+      if (!result.valid) {
+        return;
+      }
+
+      return content;
+    } catch {
+      // no-op
+    }
   }
 }
 
