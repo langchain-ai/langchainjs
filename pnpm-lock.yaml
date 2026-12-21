@@ -1788,7 +1788,7 @@ importers:
   libs/providers/langchain-mongodb:
     dependencies:
       mongodb:
-        specifier: ^7.8.0
+        specifier: ^7.9.0
         version: 7.9.1(@aws-sdk/credential-providers@3.1034.0)(socks@2.8.10)
     devDependencies:
       '@langchain/core':
