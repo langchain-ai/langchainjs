@@ -725,7 +725,7 @@ describe("structured output handling", () => {
         expect(parsed).toEqual({ result: "ok" });
       });
 
-      it("should parse structured output from the first text block in array content", () => {
+      it("should parse structured output from a text block in array content", () => {
         const strategy = providerStrategy(parseSchema);
         const parsed = strategy.parse(
           new AIMessage({
@@ -747,6 +747,27 @@ describe("structured output handling", () => {
                 type: "text",
                 thought: true,
                 text: "A returned thought summary.",
+              },
+              { type: "text", text: JSON.stringify({ result: "ok" }) },
+            ],
+          })
+        );
+        expect(parsed).toEqual({ result: "ok" });
+      });
+
+      it("should parse the last text block when earlier ones hold stale output", () => {
+        // With server tools, Claude can write text or stale JSON before the
+        // tool call; the structured output is the last text block.
+        const strategy = providerStrategy(parseSchema);
+        const parsed = strategy.parse(
+          new AIMessage({
+            content: [
+              { type: "text", text: JSON.stringify({ result: "stale" }) },
+              {
+                type: "server_tool_use",
+                id: "srvtoolu_1",
+                name: "web_search",
+                input: { query: "weather" },
               },
               { type: "text", text: JSON.stringify({ result: "ok" }) },
             ],

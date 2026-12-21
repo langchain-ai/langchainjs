@@ -189,3 +189,85 @@ describe("schema_enforcement_failed", () => {
     }
   );
 });
+
+describe("jsonSchema structured output with several text blocks", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const jsonSchema = {
+    type: "object",
+    properties: { answer: { type: "string" } },
+    required: ["answer"],
+  };
+
+  it.each([
+    ["zod", z.object({ answer: z.string() })],
+    ["JSON schema", jsonSchema],
+  ])("parses the last text block (%s)", async (_, schema) => {
+    // With server tools, Claude can write stale JSON before the tool call.
+    mockGenerate(
+      new AIMessage({
+        content: [
+          { type: "text", text: '{"answer": "stale"}' },
+          {
+            type: "server_tool_use",
+            id: "srvtoolu_1",
+            name: "web_search",
+            input: { query: "6 x 7" },
+          },
+          { type: "web_search_tool_result", tool_use_id: "srvtoolu_1" },
+          { type: "text", text: '{"answer": "42"}' },
+        ],
+        response_metadata: {
+          model_provider: "anthropic",
+          ...finishReasonResponseMetadata("end_turn"),
+        },
+      })
+    );
+    const model = new ChatAnthropic({
+      model: "claude-sonnet-5-6",
+      apiKey: "test",
+    });
+    const structured = model.withStructuredOutput(schema, {
+      method: "jsonSchema",
+    });
+
+    expect(await structured.invoke("Hi")).toEqual({ answer: "42" });
+  });
+
+  it("streams the last text block", async () => {
+    vi.spyOn(
+      ChatAnthropic.prototype as any,
+      "_streamResponseChunks"
+    ).mockImplementation(async function* () {
+      const blocks = [
+        { type: "text", text: '{"answer": "stale"}', index: 0 },
+        { type: "text", text: '{"answer": "4', index: 1 },
+        { type: "text", text: '2"}', index: 1 },
+      ];
+      for (const block of blocks) {
+        const message = new AIMessageChunk({ content: [block] });
+        yield new ChatGenerationChunk({ text: message.text, message });
+      }
+      const message = new AIMessageChunk({
+        content: "",
+        response_metadata: finishReasonResponseMetadata("end_turn"),
+      });
+      yield new ChatGenerationChunk({ text: "", message });
+    });
+    const model = new ChatAnthropic({
+      model: "claude-sonnet-5-6",
+      apiKey: "test",
+    });
+    const structured = model.withStructuredOutput(jsonSchema, {
+      method: "jsonSchema",
+    });
+    const outputs: unknown[] = [];
+    for await (const output of await structured.stream("Hi")) {
+      outputs.push(output);
+    }
+
+    expect(outputs.at(-1)).toEqual({ answer: "42" });
+  });
+});
