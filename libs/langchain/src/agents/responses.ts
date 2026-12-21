@@ -250,7 +250,7 @@ export class ProviderStrategy<T = unknown> {
        * blocks. Try text blocks from last to first: with server tools, some
        * models (e.g. Claude Opus 5.6 and Sonnet 5.6) write text or stale JSON
        * in earlier text blocks, while other providers can end with an empty or
-       * non-JSON text block after the structured response.
+       * prose text block after the structured response.
        */
       for (const block of [...response.content].reverse()) {
         if (
@@ -271,16 +271,19 @@ export class ProviderStrategy<T = unknown> {
       }
     }
 
-    const validator = new Validator(this.schema);
+    // Use the last block that is JSON. If it fails the schema, don't fall
+    // back to an earlier block, which could be stale output.
     for (const text of candidates) {
+      let content: unknown;
       try {
-        const content = JSON.parse(text);
-        if (validator.validate(content).valid) {
-          return content;
-        }
+        content = JSON.parse(text);
       } catch {
-        // Not JSON: try the next candidate.
+        // Not JSON (e.g. trailing prose): try the previous block.
+        continue;
       }
+      return new Validator(this.schema).validate(content).valid
+        ? content
+        : undefined;
     }
     return undefined;
   }

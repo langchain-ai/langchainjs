@@ -779,7 +779,6 @@ describe("structured output handling", () => {
       it.each([
         ["an empty", ""],
         ["a non-JSON", "Done."],
-        ["a schema-invalid", JSON.stringify({ other: 1 })],
       ])("should skip %s trailing text block", (_, trailing) => {
         const strategy = providerStrategy(parseSchema);
         const parsed = strategy.parse(
@@ -791,6 +790,19 @@ describe("structured output handling", () => {
           })
         );
         expect(parsed).toEqual({ result: "ok" });
+      });
+
+      it("should not fall back to stale JSON when the last JSON block fails the schema", () => {
+        const strategy = providerStrategy(parseSchema);
+        const parsed = strategy.parse(
+          new AIMessage({
+            content: [
+              { type: "text", text: JSON.stringify({ result: "stale" }) },
+              { type: "text", text: JSON.stringify({ other: 1 }) },
+            ],
+          })
+        );
+        expect(parsed).toBeUndefined();
       });
     });
 
