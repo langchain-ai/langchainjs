@@ -873,7 +873,9 @@ describe("media core", () => {
         .mockResolvedValue(new Response("internal"));
       try {
         const manager = new MediaManager({ store: mediaManager.store });
-        await manager.getMediaBlob("http://127.0.0.1/internal");
+        await expect(
+          manager.getMediaBlob("http://127.0.0.1/internal")
+        ).rejects.toThrow("Unable to resolve media URI");
         expect(fetchSpy).not.toHaveBeenCalled();
         expect(canonicalMemory.length).toEqual(0);
       } finally {

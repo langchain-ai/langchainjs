@@ -652,11 +652,12 @@ export class MediaManager {
       }
     }
 
-    if (resolvedBlob) {
-      return await this.store.store(resolvedBlob);
-    } else {
-      return new MediaBlob({});
+    if (!resolvedBlob) {
+      throw new Error(
+        `Unable to resolve media URI: ${uri}. Add a resolver that handles it to the MediaManager's resolvers.`
+      );
     }
+    return await this.store.store(resolvedBlob);
   }
 
   async getMediaBlob(uri: string): Promise<MediaBlob | undefined> {
