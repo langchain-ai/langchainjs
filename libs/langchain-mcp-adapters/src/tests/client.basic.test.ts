@@ -1576,6 +1576,99 @@ describe("MultiServerMCPClient", () => {
       expect(workingClient1).toBeDefined();
       expect(workingClient2).toBeDefined();
     });
+
+    test("does not retain identities after a retryable auth failure with per-request headers", async () => {
+      let manager: ConnectionManager | undefined;
+      const createClient = ConnectionManager.prototype.createClient;
+      vi.spyOn(ConnectionManager.prototype, "createClient").mockImplementation(
+        function (
+          this: ConnectionManager,
+          ...args: Parameters<ConnectionManager["createClient"]>
+        ) {
+          manager = this;
+          return createClient.apply(this, args);
+        }
+      );
+
+      vi.mocked(Client.prototype.connect).mockRejectedValue({ status: 401 });
+
+      const adapter = new MCPAdapter({
+        servers: {
+          remote: {
+            mode: "legacy",
+            transport: "http",
+            url: "https://example.com/mcp",
+            automaticSSEFallback: false,
+          },
+        },
+        onConnectionError: "ignore",
+      });
+      const headers = { Authorization: "Bearer tenant-auth-jwt" };
+      const options = { serverName: "remote", headers };
+
+      try {
+        expect(await adapter.listTools([], { headers })).toEqual([]);
+        expect(manager?.findIdentity(options)).toBeUndefined();
+
+        vi.mocked(Client.prototype.connect).mockResolvedValue(undefined);
+        expect(await adapter.listTools([], { headers })).toHaveLength(2);
+        expect(Client.prototype.connect).toHaveBeenCalledTimes(2);
+      } finally {
+        vi.mocked(ConnectionManager.prototype.createClient).mockRestore();
+        vi.mocked(Client.prototype.connect).mockResolvedValue(undefined);
+        await adapter.close();
+      }
+    });
+
+    test("skips a non-auth failed server on later calls without retaining its identity", async () => {
+      let manager: ConnectionManager | undefined;
+      const createClient = ConnectionManager.prototype.createClient;
+      vi.spyOn(ConnectionManager.prototype, "createClient").mockImplementation(
+        function (
+          this: ConnectionManager,
+          ...args: Parameters<ConnectionManager["createClient"]>
+        ) {
+          manager = this;
+          return createClient.apply(this, args);
+        }
+      );
+
+      vi.mocked(Client.prototype.connect).mockRejectedValue(
+        new Error("Connection failed")
+      );
+
+      const adapter = new MCPAdapter({
+        servers: {
+          remote: {
+            mode: "legacy",
+            transport: "http",
+            url: "https://example.com/mcp",
+            automaticSSEFallback: false,
+          },
+        },
+        onConnectionError: "ignore",
+      });
+      const headers = { Authorization: "Bearer tenant-fail-jwt" };
+      const options = { serverName: "remote", headers };
+
+      try {
+        expect(await adapter.listTools([], { headers })).toEqual([]);
+        expect(Client.prototype.connect).toHaveBeenCalledTimes(1);
+        expect(manager?.findIdentity(options)).toBeUndefined();
+
+        expect(await adapter.listTools([], { headers })).toEqual([]);
+        expect(Client.prototype.connect).toHaveBeenCalledTimes(1);
+        expect(manager?.findIdentity(options)).toBeUndefined();
+
+        await adapter.close();
+        vi.mocked(Client.prototype.connect).mockResolvedValue(undefined);
+        expect(await adapter.listTools([], { headers })).toHaveLength(2);
+      } finally {
+        vi.mocked(ConnectionManager.prototype.createClient).mockRestore();
+        vi.mocked(Client.prototype.connect).mockResolvedValue(undefined);
+        await adapter.close();
+      }
+    });
   });
 
   // ---- merged from client.comprehensive.test.ts ----
