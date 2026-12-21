@@ -31,6 +31,9 @@ export function throwIfSchemaEnforcementFailed<T extends BaseMessage>(
  * Passes messages through unchanged, throwing on a schema enforcement failure.
  *
  * Streams chunk by chunk so a downstream parser still emits partial output.
+ * The stop reason is on the last chunk, so a stream can yield partial or
+ * complete objects before this throws: treat streamed values as unverified
+ * until the stream ends, or use `invoke()`.
  */
 export class SchemaEnforcementCheck<
   T extends BaseMessage = BaseMessage,

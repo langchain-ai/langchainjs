@@ -1946,9 +1946,13 @@ export class ChatAnthropicMessages<
         } as Partial<CallOptions>);
 
         const raiseIfNoToolCalls = (message: AIMessageChunk) => {
+          // Schema enforcement failures are reported by `SchemaEnforcementCheck`,
+          // which also keeps `includeRaw` from throwing.
           if (
             (!message.tool_calls || message.tool_calls.length === 0) &&
-            !findRefusal(message)
+            !findRefusal(message) &&
+            message.response_metadata?.finish_reason !==
+              "schema_enforcement_failed"
           ) {
             throw new Error(thinkingAdmonition);
           }
@@ -1978,7 +1982,9 @@ export class ChatAnthropicMessages<
     }
 
     // Check `stop_reason` before parsing: a response that failed schema
-    // enforcement can still hold JSON or tool calls that look valid. Without
+    // enforcement can still hold JSON or tool calls that look valid. The stop
+    // reason arrives on the last chunk, so `stream()` can yield partial or
+    // complete output before it throws. Without
     // `includeRaw`, the check goes after the model so the flat sequence keeps
     // streaming partial output; with it, the check goes before the parser so
     // the failure becomes a null parse next to the raw message.

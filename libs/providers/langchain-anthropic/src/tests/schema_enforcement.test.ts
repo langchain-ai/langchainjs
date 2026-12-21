@@ -87,6 +87,38 @@ describe("schema_enforcement_failed", () => {
     expect(error).toBeInstanceOf(OutputParserException);
   });
 
+  it.each([false, true])(
+    "reports a failure with no tool call as a schema failure (includeRaw: %s)",
+    async (includeRaw) => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      mockGenerate(
+        new AIMessage({ content: "", response_metadata: failedMetadata })
+      );
+      const model = new ChatAnthropic({
+        model: "claude-sonnet-5-6",
+        apiKey: "test",
+      });
+      const schema = z.object({ answer: z.string() });
+
+      if (includeRaw) {
+        const result = await model
+          .withStructuredOutput(schema, { includeRaw: true })
+          .invoke("Hi");
+        expect(result.parsed).toBeNull();
+        expect(result.raw.response_metadata.finish_reason).toBe(
+          "schema_enforcement_failed"
+        );
+      } else {
+        const error = await model
+          .withStructuredOutput(schema)
+          .invoke("Hi")
+          .catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(OutputParserException);
+        expect((error as Error).message).toContain("schema_enforcement_failed");
+      }
+    }
+  );
+
   it("reports the failure as a null parse with includeRaw", async () => {
     mockGenerate(
       new AIMessage({
@@ -144,9 +176,12 @@ describe("schema_enforcement_failed", () => {
         }
       })().catch((e: unknown) => e);
 
+      // Partial output streams before the last chunk carries the stop
+      // reason, so streamed values are unverified until the stream ends.
       expect(outputs.length).toBeGreaterThan(1);
       if (shouldThrow) {
         expect(error).toBeInstanceOf(OutputParserException);
+        expect(outputs[outputs.length - 1]).toEqual({ answer: "42" });
       } else {
         expect(error).toBeUndefined();
         expect(outputs[outputs.length - 1]).toEqual({ answer: "42" });
