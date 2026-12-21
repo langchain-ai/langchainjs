@@ -66,6 +66,9 @@ const allModelInfo: ModelInfo[] = [
   {
     model: "gemini-decision-1",
   },
+  {
+    model: "gemini-decision-2",
+  },
 ];
 
 // These are added to every element in `allModelInfo`
@@ -80,7 +83,6 @@ const expansionInfo: Partial<ModelInfo>[] = [
     testConfig: {
       desc: "Vertex - Decisions",
       node: true,
-      skip: true, // Google Cloud does not yet support decision model
     },
   },
   {
@@ -214,7 +216,7 @@ const sequentialTest = Object.assign(wrapSequentialCallable(test), {
 
 const decisionModelInfo: ModelInfo[] = filterTestableModels();
 
-describe.concurrent.each(decisionModelInfo)(
+describe.each(decisionModelInfo)(
   "Google Decisions ($model) $testConfig.desc",
   ({ model, defaultGoogleParams, testConfig }: ModelInfo) => {
     const test = sequentialTest;
