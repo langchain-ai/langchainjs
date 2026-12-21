@@ -84,6 +84,7 @@ export async function* convertInteractionsStreamToChunks(
     text: string;
     annotations?: Gemini.Interactions.Annotation[];
   }> = [];
+  const imageAnnotations: Gemini.Interactions.ImageAnnotation[] = [];
   const builtInToolSteps: Gemini.Interactions.Step[] = [];
 
   let interactionId: string | undefined;
@@ -282,34 +283,51 @@ export async function* convertInteractionsStreamToChunks(
             break;
           }
 
+          case "image_annotation_delta": {
+            if (delta.annotations?.length) {
+              imageAnnotations.push(...delta.annotations);
+            }
+            break;
+          }
+
           case "thought_summary": {
             hasEmittedStepDelta = true;
             state.hasThoughtSummary = true;
-            const summaryText =
-              delta.content?.type === "text" ? delta.content.text : "";
-            if (summaryText) {
+            // Thought summaries may be text or non-text (e.g. intermediate thought images);
+            // skip empty text deltas so we don't emit empty reasoning blocks.
+            const summaryContent = delta.content;
+            if (
+              !summaryContent ||
+              (summaryContent.type === "text" && !summaryContent.text)
+            ) {
+              break;
+            }
+            const converted = convertInteractionsContentToGeminiPart(
+              summaryContent,
+              state.thoughtSignature
+            );
+            if (converted) {
               const part: Gemini.Part = {
-                text: summaryText,
+                ...converted,
                 thought: true,
-                ...(state.thoughtSignature
-                  ? { thoughtSignature: state.thoughtSignature }
-                  : {}),
               };
-              const block = convertGeminiPartToContentBlock(part)!;
+              const block = convertGeminiPartToContentBlock(part);
               state.thoughtSignature = undefined;
-
-              const chunk = new ChatGenerationChunk({
-                text: "",
-                message: new AIMessageChunk({
-                  content: [block],
-                  response_metadata: {
-                    model_provider: "google",
-                    ...(modelName ? { model_name: modelName } : {}),
-                  },
-                }),
-              });
-              yield chunk;
-              await runManager?.handleLLMNewToken(summaryText);
+              if (block) {
+                yield new ChatGenerationChunk({
+                  text: "",
+                  message: new AIMessageChunk({
+                    content: [block],
+                    response_metadata: {
+                      model_provider: "google",
+                      ...(modelName ? { model_name: modelName } : {}),
+                    },
+                  }),
+                });
+                await runManager?.handleLLMNewToken(
+                  summaryContent.type === "text" ? summaryContent.text : ""
+                );
+              }
             }
             break;
           }
@@ -418,10 +436,13 @@ export async function* convertInteractionsStreamToChunks(
             hasEmittedStepDelta = true;
             const sig = delta.signature ?? pendingThoughtSignature;
             pendingThoughtSignature = undefined;
+            const language = (
+              delta.arguments?.language ?? "python"
+            ).toUpperCase() as Gemini.GenContent.ExecutableCode["language"];
             const part: Gemini.Part = {
               executableCode: {
                 code: delta.arguments?.code ?? "",
-                language: "PYTHON",
+                language,
               },
               ...(sig ? { thoughtSignature: sig } : {}),
             };
@@ -446,9 +467,19 @@ export async function* convertInteractionsStreamToChunks(
             hasEmittedStepDelta = true;
             const sig = delta.signature ?? pendingThoughtSignature;
             pendingThoughtSignature = undefined;
+            const output =
+              typeof delta.result === "string"
+                ? delta.result
+                : Array.isArray(delta.result)
+                  ? delta.result
+                      .map((item) =>
+                        item.type === "text" ? item.text : JSON.stringify(item)
+                      )
+                      .join("\n")
+                  : "";
             const part: Gemini.Part = {
               codeExecutionResult: {
-                output: delta.result ?? "",
+                output,
                 outcome: delta.is_error ? "OUTCOME_FAILED" : "OUTCOME_OK",
               },
               ...(sig ? { thoughtSignature: sig } : {}),
@@ -481,7 +512,9 @@ export async function* convertInteractionsStreamToChunks(
           case "mcp_server_tool_call":
           case "mcp_server_tool_result":
           case "processing_call":
-          case "processing_result": {
+          case "processing_result":
+          case "tool_search_call":
+          case "tool_search_result": {
             builtInToolSteps.push(delta as unknown as Gemini.Interactions.Step);
             break;
           }
@@ -539,22 +572,28 @@ export async function* convertInteractionsStreamToChunks(
             const parts: Gemini.Part[] = [];
             for (const step of steps) {
               if (step.type === "thought") {
-                const summaries = (step.summary ?? []).filter(
-                  (c): c is Gemini.Interactions.TextContent =>
-                    c.type === "text" &&
-                    typeof c.text === "string" &&
-                    c.text.length > 0
-                );
-                if (summaries.length > 0) {
-                  for (let i = 0; i < summaries.length; i++) {
-                    parts.push({
-                      text: summaries[i].text,
+                // Thought summaries may contain text and non-text items (e.g. thought images);
+                // skip empty text items so signature-only/empty thoughts don't emit empty blocks.
+                const thoughtParts: Gemini.Part[] = [];
+                for (const item of step.summary ?? []) {
+                  if (item.type === "text" && !item.text) {
+                    continue;
+                  }
+                  const converted =
+                    convertInteractionsContentToGeminiPart(item);
+                  if (converted) {
+                    thoughtParts.push({
+                      ...converted,
                       thought: true,
-                      ...(i === summaries.length - 1 && step.signature
-                        ? { thoughtSignature: step.signature }
-                        : {}),
                     });
                   }
+                }
+                if (thoughtParts.length > 0) {
+                  if (step.signature) {
+                    thoughtParts[thoughtParts.length - 1].thoughtSignature =
+                      step.signature;
+                  }
+                  parts.push(...thoughtParts);
                   pendingThoughtSignature = undefined;
                   pendingFunctionCallSignature = step.signature;
                 } else if (step.signature) {
@@ -572,6 +611,8 @@ export async function* convertInteractionsStreamToChunks(
                       text: c.text,
                       annotations: c.annotations,
                     });
+                  } else if (c.type === "image" && c.annotations?.length) {
+                    imageAnnotations.push(...c.annotations);
                   }
                   const p = convertInteractionsContentToGeminiPart(
                     c,
@@ -604,7 +645,13 @@ export async function* convertInteractionsStreamToChunks(
                 step.type === "file_search_call" ||
                 step.type === "file_search_result" ||
                 step.type === "url_context_call" ||
-                step.type === "url_context_result"
+                step.type === "url_context_result" ||
+                step.type === "mcp_server_tool_call" ||
+                step.type === "mcp_server_tool_result" ||
+                step.type === "processing_call" ||
+                step.type === "processing_result" ||
+                step.type === "tool_search_call" ||
+                step.type === "tool_search_result"
               ) {
                 builtInToolSteps.push(step);
               }
@@ -681,6 +728,7 @@ export async function* convertInteractionsStreamToChunks(
   const synthesized = synthesizeMetadataFromInteractions({
     textSegments,
     builtInToolSteps,
+    imageAnnotations,
   });
 
   let finishReason: string | undefined;
@@ -758,6 +806,47 @@ export async function* convertInteractionsStreamToChunks(
 type BlockKey = "text" | "reasoning" | `tool:${number}`;
 
 /**
+ * Converts a non-text `Gemini.Part` (such as an intermediate thought image)
+ * into a standard LangChain `ContentBlock.Standard` matching
+ * `@langchain/core`'s Google block translator (`block_translators/google.ts`),
+ * so `reasoningContentBlock` emitted by `convertInteractionsStream` has the
+ * same standard shape as `AIMessage.contentBlocks` and can round-trip back
+ * through `convertStandardReasoningBlockToGeminiPart`.
+ */
+function convertMediaGeminiPartToStandardBlock(
+  part: Gemini.Part
+): ContentBlock.Standard {
+  if (
+    "inlineData" in part &&
+    part.inlineData &&
+    typeof part.inlineData.mimeType === "string" &&
+    typeof part.inlineData.data === "string"
+  ) {
+    return {
+      type: "file",
+      mimeType: part.inlineData.mimeType,
+      data: part.inlineData.data,
+    };
+  }
+  if (
+    "fileData" in part &&
+    part.fileData &&
+    typeof part.fileData.mimeType === "string" &&
+    typeof part.fileData.fileUri === "string"
+  ) {
+    return {
+      type: "file",
+      mimeType: part.fileData.mimeType,
+      fileId: part.fileData.fileUri,
+    };
+  }
+  return {
+    type: "non_standard",
+    value: convertGeminiPartToContentBlock(part),
+  };
+}
+
+/**
  * Converts a stream of Interactions API SSE events (`InteractionSseEvent`) into
  * LangChain `ChatModelStreamEvent`s for `streamChatModelEvents`.
  */
@@ -783,7 +872,7 @@ export async function* convertInteractionsStream(
   const stepStates = new Map<
     number,
     {
-      hasThoughtSummary?: boolean;
+      lastReasoningBlockIndex?: number;
       toolIdx?: number;
       toolId?: string;
       toolName?: string;
@@ -794,6 +883,7 @@ export async function* convertInteractionsStream(
     text: string;
     annotations?: Gemini.Interactions.Annotation[];
   }> = [];
+  const imageAnnotations: Gemini.Interactions.ImageAnnotation[] = [];
   const builtInToolSteps: Gemini.Interactions.Step[] = [];
 
   const getOrCreateBlockIndex = (
@@ -908,16 +998,28 @@ export async function* convertInteractionsStream(
           ...(seg.annotations ?? []),
           ...(delta.annotations ?? []),
         ];
+      } else if (delta.type === "image_annotation_delta") {
+        if (delta.annotations?.length) {
+          imageAnnotations.push(...delta.annotations);
+        }
       } else if (delta.type === "thought_summary") {
-        state.hasThoughtSummary = true;
-        const summaryText =
-          delta.content?.type === "text" ? delta.content.text : "";
-        if (summaryText) {
+        // Unlike `convertInteractionToAIMessage`, `convertInteractionsStream` emits
+        // LangChain's incremental `ChatModelStreamEvent` protocol, where text and
+        // non-text thought summaries behave differently:
+        // - Text summaries stream token-by-token and append into a single shared
+        //   `"reasoning"` block via `reasoning-delta` events.
+        // - Non-text summaries (e.g. intermediate thought images) arrive as complete
+        //   media payloads that cannot be concatenated onto `reasoning: string` or
+        //   sent as `reasoning-delta`, so each gets its own standalone `reasoning`
+        //   block carrying a standard `reasoningContentBlock`.
+        if (delta.content?.type === "text" && delta.content.text) {
+          const summaryText = delta.content.text;
           const key: BlockKey = "reasoning";
           const { index, isNew } = getOrCreateBlockIndex(key, {
             type: "reasoning",
             reasoning: "",
           });
+          state.lastReasoningBlockIndex = index;
           if (isNew) {
             yield {
               event: "content-block-start" as const,
@@ -932,14 +1034,37 @@ export async function* convertInteractionsStream(
             index,
             delta: { type: "reasoning-delta" as const, reasoning: summaryText },
           };
+        } else if (delta.content && delta.content.type !== "text") {
+          const converted = convertInteractionsContentToGeminiPart(
+            delta.content
+          );
+          if (converted) {
+            const mediaBlock = convertMediaGeminiPartToStandardBlock(converted);
+            const reasoningBlock: ContentBlock = {
+              type: "reasoning",
+              reasoning: "",
+              reasoningContentBlock: mediaBlock,
+            };
+            const index = nextBlockIndex++;
+            state.lastReasoningBlockIndex = index;
+            blockAccumulators.set(index, reasoningBlock);
+            yield {
+              event: "content-block-start" as const,
+              index,
+              content: reasoningBlock,
+            };
+          }
         }
       } else if (delta.type === "thought_signature") {
         if (delta.signature) {
           pendingFunctionCallSignature = delta.signature;
-          if (state.hasThoughtSummary) {
-            const existingIdx = blockKeyToIndex.get("reasoning");
-            if (existingIdx !== undefined) {
-              const acc = blockAccumulators.get(existingIdx)!;
+          // Attach the signature to the most recent reasoning block emitted by this
+          // thought step (whether text or non-text, e.g. an image-only thought).
+          // If no reasoning block was created (signature-only thought), defer it to
+          // the next text or tool-call block.
+          if (state.lastReasoningBlockIndex !== undefined) {
+            const acc = blockAccumulators.get(state.lastReasoningBlockIndex);
+            if (acc) {
               acc.thoughtSignature = delta.signature;
             }
           } else {
@@ -1023,7 +1148,13 @@ export async function* convertInteractionsStream(
         delta.type === "file_search_call" ||
         delta.type === "file_search_result" ||
         delta.type === "url_context_call" ||
-        delta.type === "url_context_result"
+        delta.type === "url_context_result" ||
+        delta.type === "mcp_server_tool_call" ||
+        delta.type === "mcp_server_tool_result" ||
+        delta.type === "processing_call" ||
+        delta.type === "processing_result" ||
+        delta.type === "tool_search_call" ||
+        delta.type === "tool_search_result"
       ) {
         builtInToolSteps.push(delta as unknown as Gemini.Interactions.Step);
       }
@@ -1070,6 +1201,7 @@ export async function* convertInteractionsStream(
   const synthesized = synthesizeMetadataFromInteractions({
     textSegments,
     builtInToolSteps,
+    imageAnnotations,
   });
 
   yield {

@@ -335,7 +335,7 @@ describe("Google Mock", () => {
       await llm.invoke("What is 1+1?");
 
       expect(apiClient.request.url).toBe(
-        `https://aiplatform.${location}.rep.googleapis.com/v1/projects/unknown-project-id/locations/${location}/publishers/google/models/gemini-2.5-flash:generateContent`
+        `https://aiplatform.${location}.rep.googleapis.com/v1beta1/projects/unknown-project-id/locations/${location}/publishers/google/models/gemini-2.5-flash:generateContent`
       );
     }
   );
@@ -796,61 +796,61 @@ describe("Google Mock", () => {
   ];
   const testReasoning3Tokens: TestReasoning[] = [
     {
-      model: "gemini-3-pro",
+      model: "gemini-3-pro-image",
       maxReasoningTokens: -1,
       expectIncludeThoughts: true,
       expectThinkingLevel: "HIGH",
     },
     {
-      model: "gemini-3-pro",
+      model: "gemini-3-pro-image",
       maxReasoningTokens: 0,
       expectIncludeThoughts: false,
       expectThinkingLevel: "LOW",
     },
     {
-      model: "gemini-3-pro",
+      model: "gemini-3-pro-image",
       maxReasoningTokens: 1000,
       expectIncludeThoughts: true,
       expectThinkingLevel: "LOW",
     },
     {
-      model: "gemini-3-pro",
+      model: "gemini-3-pro-image",
       maxReasoningTokens: 8000,
       expectIncludeThoughts: true,
       expectThinkingLevel: "LOW",
     },
     {
-      model: "gemini-3-pro",
+      model: "gemini-3-pro-image",
       maxReasoningTokens: 20000,
       expectIncludeThoughts: true,
       expectThinkingLevel: "HIGH",
     },
     {
-      model: "gemini-3.1-pro",
+      model: "gemini-3.1-pro-preview",
       maxReasoningTokens: -1,
       expectIncludeThoughts: true,
       expectThinkingLevel: "HIGH",
     },
     {
-      model: "gemini-3.1-pro",
+      model: "gemini-3.1-pro-preview",
       maxReasoningTokens: 0,
       expectIncludeThoughts: false,
       expectThinkingLevel: "LOW",
     },
     {
-      model: "gemini-3.1-pro",
+      model: "gemini-3.1-pro-preview",
       maxReasoningTokens: 1000,
       expectIncludeThoughts: true,
       expectThinkingLevel: "LOW",
     },
     {
-      model: "gemini-3.1-pro",
+      model: "gemini-3.1-pro-preview",
       maxReasoningTokens: 8000,
       expectIncludeThoughts: true,
       expectThinkingLevel: "MEDIUM",
     },
     {
-      model: "gemini-3.1-pro",
+      model: "gemini-3.1-pro-preview",
       maxReasoningTokens: 20000,
       expectIncludeThoughts: true,
       expectThinkingLevel: "HIGH",
@@ -1022,49 +1022,49 @@ describe("Google Mock", () => {
   ];
   const testReasoning3Effort: TestReasoning[] = [
     {
-      model: "gemini-3-pro",
+      model: "gemini-3-pro-image",
       reasoningEffort: "minimal",
       expectIncludeThoughts: false,
       expectThinkingLevel: "LOW",
     },
     {
-      model: "gemini-3-pro",
+      model: "gemini-3-pro-image",
       reasoningEffort: "low",
       expectIncludeThoughts: true,
       expectThinkingLevel: "LOW",
     },
     {
-      model: "gemini-3-pro",
+      model: "gemini-3-pro-image",
       reasoningEffort: "medium",
       expectIncludeThoughts: true,
-      expectThinkingLevel: "HIGH",
+      expectThinkingLevel: "LOW",
     },
     {
-      model: "gemini-3-pro",
+      model: "gemini-3-pro-image",
       reasoningEffort: "high",
       expectIncludeThoughts: true,
       expectThinkingLevel: "HIGH",
     },
     {
-      model: "gemini-3.1-pro",
+      model: "gemini-3.1-pro-preview",
       reasoningEffort: "minimal",
       expectIncludeThoughts: false,
       expectThinkingLevel: "LOW",
     },
     {
-      model: "gemini-3.1-pro",
+      model: "gemini-3.1-pro-preview",
       reasoningEffort: "low",
       expectIncludeThoughts: true,
       expectThinkingLevel: "LOW",
     },
     {
-      model: "gemini-3.1-pro",
+      model: "gemini-3.1-pro-preview",
       reasoningEffort: "medium",
       expectIncludeThoughts: true,
       expectThinkingLevel: "MEDIUM",
     },
     {
-      model: "gemini-3.1-pro",
+      model: "gemini-3.1-pro-preview",
       reasoningEffort: "high",
       expectIncludeThoughts: true,
       expectThinkingLevel: "HIGH",
@@ -1146,6 +1146,18 @@ describe("Google Mock", () => {
     },
     {
       model: "gemini-4-neon",
+      reasoningEffort: "xhigh",
+      expectIncludeThoughts: true,
+      expectThinkingLevel: "XHIGH",
+    },
+    {
+      model: "gemini-helium",
+      reasoningEffort: "minimal",
+      expectIncludeThoughts: false,
+      expectThinkingLevel: "MINIMAL",
+    },
+    {
+      model: "gemini-helium",
       reasoningEffort: "xhigh",
       expectIncludeThoughts: true,
       expectThinkingLevel: "XHIGH",
@@ -1930,3 +1942,126 @@ test.each([true, false])(
     }
   }
 );
+
+describe("Section 3 handler invocationParams & response metadata", () => {
+  test("GenerateContentApiHandler nests imageConfig and passes new GenContent parameters", () => {
+    const llm = new ChatGoogle({
+      model: "gemini-nano-banana-3",
+      apiKey: "test-key",
+      imageConfig: {
+        aspect_ratio: "16:9",
+        image_size: "4K",
+        background: "transparent",
+        task: "upscale",
+        delivery: "inline",
+        mime_type: "image/png",
+      },
+      responseMimeType: "text/plain",
+      responseFormat: {
+        image: {
+          aspectRatio: "16:9",
+          imageSize: "2k",
+          mimeType: "image/png",
+          background: "transparent",
+        },
+      },
+      thinkingConfig: { includeThoughts: true, thinkingLevel: "HIGH" },
+      audioTranscriptionConfig: { mode: "SMART", diarization: false },
+      enableAffectiveDialog: true,
+      translationConfig: {
+        sourceLanguageCode: "en",
+        targetLanguageCode: "es",
+      },
+      labels: { env: "test" },
+      cacheControl: { mode: "OFF" },
+      store: false,
+    });
+
+    const params = llm.invocationParams();
+    expect(params).toMatchObject({
+      labels: { env: "test" },
+      cacheControl: { mode: "OFF" },
+      store: false,
+      generationConfig: {
+        responseMimeType: "text/plain",
+        responseFormat: {
+          image: {
+            aspectRatio: "ASPECT_RATIO_SIXTEEN_BY_NINE",
+            imageSize: "IMAGE_SIZE_TWO_K",
+            mimeType: "IMAGE_PNG",
+          },
+        },
+        thinkingConfig: { includeThoughts: true, thinkingLevel: "HIGH" },
+        audioTranscriptionConfig: { mode: "SMART", diarization: false },
+        enableAffectiveDialog: true,
+        translationConfig: {
+          sourceLanguageCode: "en",
+          targetLanguageCode: "es",
+        },
+        imageConfig: {
+          aspectRatio: "16:9",
+          imageSize: "4K",
+          background: "TRANSPARENT",
+          task: "UPSCALE",
+        },
+      },
+    });
+    // Ensure imageConfig fields are nested under generationConfig.imageConfig, not top-level generationConfig
+    expect(params.generationConfig).not.toHaveProperty("aspectRatio");
+    expect(params.generationConfig).not.toHaveProperty("background");
+  });
+
+  test("InteractionsApiHandler sends structured_speech_config and new Interactions parameters", () => {
+    const llm = new ChatGoogle({
+      model: "gemini-nano-banana-3",
+      apiKey: "test-key",
+      apiHandler: "interactions",
+      speechConfig: {
+        languageCode: "en-US",
+        textNormalization: "ENABLED",
+        voiceConfig: { voice: "Kore" },
+      },
+      responseFormat: {
+        image: {
+          aspectRatio: "1:1",
+          imageSize: "2k",
+          mimeType: "IMAGE/PNG",
+          background: "TRANSPARENT",
+        },
+      },
+      imageConfig: { task: "UPSCALE" },
+      streamFunctionCallArguments: true,
+      transcriptionConfig: { mode: "smart" },
+      videoConfig: { task: "text_to_video" },
+      labels: { team: "ml" },
+      maxTotalTokens: "10000",
+      store: true,
+    });
+
+    const params = llm.invocationParams();
+    expect(params).toMatchObject({
+      model: "gemini-nano-banana-3",
+      labels: { team: "ml" },
+      max_total_tokens: "10000",
+      store: true,
+      response_format: {
+        type: "image",
+        aspect_ratio: "1:1",
+        image_size: "2K",
+        mime_type: "image/png",
+        background: "transparent",
+      },
+      generation_config: {
+        image_config: { task: "upscale" },
+        structured_speech_config: {
+          speakers: [{ voice: "Kore", language: "en-US" }],
+          text_normalization: "enabled",
+        },
+        stream_function_call_arguments: true,
+        transcription_config: { mode: "smart" },
+        video_config: { task: "text_to_video" },
+      },
+    });
+    expect(params.generation_config).not.toHaveProperty("speech_config");
+  });
+});

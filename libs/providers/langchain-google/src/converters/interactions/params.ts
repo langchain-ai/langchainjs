@@ -13,7 +13,10 @@ import {
   convertFieldsToThinkingConfig,
   mapDetailToMediaResolution,
 } from "../generate_content/params.js";
-import { convertReasoningTokensToReasoningEffort } from "../shared/params.js";
+import {
+  convertReasoningTokensToReasoningEffort,
+  parseSharedResponseFormat,
+} from "../shared/params.js";
 
 /**
  * Merges constructor parameters and per-call options for the Interactions API,
@@ -51,10 +54,16 @@ export function combineInteractionsFields(
     responseFormat: b.responseFormat ?? a.responseFormat,
     previousInteractionId: b.previousInteractionId ?? a.previousInteractionId,
     store: b.store ?? a.store,
+    labels: b.labels ?? a.labels,
     background: b.background ?? a.background,
     agent: b.agent ?? a.agent,
     agentConfig: b.agentConfig ?? a.agentConfig,
     webhookConfig: b.webhookConfig ?? a.webhookConfig,
+    streamFunctionCallArguments:
+      b.streamFunctionCallArguments ?? a.streamFunctionCallArguments,
+    transcriptionConfig: b.transcriptionConfig ?? a.transcriptionConfig,
+    videoConfig: b.videoConfig ?? a.videoConfig,
+    maxTotalTokens: b.maxTotalTokens ?? a.maxTotalTokens,
   };
   if (rest.length > 0) {
     return combineInteractionsFields(combined, rest[0], ...rest.slice(1));
@@ -112,27 +121,43 @@ export function convertFieldsToInteractionsThinking(
 }
 
 /**
- * Converts `speechConfig` (either simplified or GenerateContent `SpeechConfig`)
- * into the Interactions API `Array<Gemini.Interactions.SpeechConfig>` format.
+ * Converts `speechConfig` (simplified, GenerateContent `SpeechConfig`, Interactions
+ * `SpeakerConfig`, or `Array<Interactions.SpeechConfig>`) into the Interactions API
+ * `structured_speech_config` format (`SpeakerConfig | Array<SpeechConfig>`).
  */
 export function convertFieldsToInteractionsSpeechConfig(
   fields: ChatGoogleFields
-): Array<Gemini.Interactions.SpeechConfig> | undefined {
-  if (typeof fields.speechConfig === "undefined") {
+):
+  | Gemini.Interactions.SpeakerConfig
+  | Array<Gemini.Interactions.SpeechConfig>
+  | undefined {
+  const rawConfig = fields.speechConfig;
+  if (typeof rawConfig === "undefined") {
     return undefined;
+  }
+
+  // If already passed as an Interactions SpeakerConfig (`{ speakers?, text_normalization? }`), return as-is
+  if (
+    typeof rawConfig === "object" &&
+    rawConfig !== null &&
+    !Array.isArray(rawConfig) &&
+    ("speakers" in rawConfig || "text_normalization" in rawConfig)
+  ) {
+    return rawConfig as Gemini.Interactions.SpeakerConfig;
   }
 
   // If already passed as an array of Interactions SpeechConfig objects, return as-is
   if (
-    Array.isArray(fields.speechConfig) &&
-    fields.speechConfig.every(
+    Array.isArray(rawConfig) &&
+    rawConfig.every(
       (item) =>
         typeof item === "object" &&
         item !== null &&
+        !("name" in item) &&
         ("voice" in item || "language" in item || "speaker" in item)
     )
   ) {
-    return fields.speechConfig as unknown as Array<Gemini.Interactions.SpeechConfig>;
+    return rawConfig as Array<Gemini.Interactions.SpeechConfig>;
   }
 
   const genSpeechConfig = convertFieldsToSpeechConfig(fields);
@@ -141,30 +166,49 @@ export function convertFieldsToInteractionsSpeechConfig(
   }
 
   const language = genSpeechConfig.languageCode;
+  const rawNorm = genSpeechConfig.textNormalization?.toLowerCase();
+  const textNormalization =
+    rawNorm && rawNorm !== "text_normalization_unspecified"
+      ? (rawNorm as Gemini.Interactions.SpeakerConfig["text_normalization"])
+      : undefined;
+
+  let speakers: Array<Gemini.Interactions.SpeechConfig> | undefined;
 
   if (genSpeechConfig.multiSpeakerVoiceConfig?.speakerVoiceConfigs) {
-    return genSpeechConfig.multiSpeakerVoiceConfig.speakerVoiceConfigs.map(
-      (speakerConfig): Gemini.Interactions.SpeechConfig => ({
-        ...(speakerConfig.speaker ? { speaker: speakerConfig.speaker } : {}),
-        ...(speakerConfig.voiceConfig?.prebuiltVoiceConfig?.voiceName
-          ? { voice: speakerConfig.voiceConfig.prebuiltVoiceConfig.voiceName }
-          : {}),
-        ...(language ? { language } : {}),
-      })
+    speakers = genSpeechConfig.multiSpeakerVoiceConfig.speakerVoiceConfigs.map(
+      (speakerConfig): Gemini.Interactions.SpeechConfig => {
+        const voice =
+          speakerConfig.voiceConfig?.prebuiltVoiceConfig?.voiceName ??
+          speakerConfig.voiceConfig?.voice;
+        return {
+          ...(speakerConfig.speaker ? { speaker: speakerConfig.speaker } : {}),
+          ...(voice ? { voice } : {}),
+          ...(language ? { language } : {}),
+        };
+      }
     );
+  } else {
+    const voice =
+      genSpeechConfig.voiceConfig?.prebuiltVoiceConfig?.voiceName ??
+      genSpeechConfig.voiceConfig?.voice;
+    if (voice || language) {
+      speakers = [
+        {
+          ...(voice ? { voice } : {}),
+          ...(language ? { language } : {}),
+        },
+      ];
+    }
   }
 
-  const voice = genSpeechConfig.voiceConfig?.prebuiltVoiceConfig?.voiceName;
-  if (voice || language) {
-    return [
-      {
-        ...(voice ? { voice } : {}),
-        ...(language ? { language } : {}),
-      },
-    ];
+  if (textNormalization) {
+    return {
+      ...(speakers && speakers.length > 0 ? { speakers } : {}),
+      text_normalization: textNormalization,
+    };
   }
 
-  return undefined;
+  return speakers;
 }
 
 /**
@@ -172,22 +216,25 @@ export function convertFieldsToInteractionsSpeechConfig(
  * (snake_case) into an Interactions `ImageResponseFormat` (omitting `type`).
  */
 export function convertFieldsToInteractionsImageConfig(
-  imageConfig?:
-    | Gemini.GenContent.ImageConfig
-    | Partial<Gemini.Interactions.ImageResponseFormat>
+  imageConfig?: ChatGoogleFields["imageConfig"]
 ): Omit<Gemini.Interactions.ImageResponseFormat, "type"> | undefined {
   if (!imageConfig) {
     return undefined;
   }
 
-  const raw = imageConfig as Gemini.GenContent.ImageConfig &
-    Partial<Gemini.Interactions.ImageResponseFormat>;
-  const aspectRatio = raw.aspect_ratio ?? raw.aspectRatio;
-  const imageSize = raw.image_size ?? raw.imageSize;
-  const mimeType = raw.mime_type;
-  const delivery = raw.delivery;
+  const aspectRatio = imageConfig.aspectRatio ?? imageConfig.aspect_ratio;
+  const imageSize = imageConfig.imageSize ?? imageConfig.image_size;
+  const mimeType = imageConfig.mimeType ?? imageConfig.mime_type;
+  const delivery = imageConfig.delivery;
 
-  if (!aspectRatio && !imageSize && !mimeType && !delivery) {
+  const rawBackground = imageConfig.background;
+  const normalizedBackground = rawBackground?.toLowerCase();
+  const background =
+    normalizedBackground && normalizedBackground !== "background_unspecified"
+      ? (normalizedBackground as Gemini.Interactions.ImageResponseFormat["background"])
+      : undefined;
+
+  if (!aspectRatio && !imageSize && !mimeType && !delivery && !background) {
     return undefined;
   }
 
@@ -198,6 +245,7 @@ export function convertFieldsToInteractionsImageConfig(
             aspectRatio as Gemini.Interactions.ImageResponseFormat["aspect_ratio"],
         }
       : {}),
+    ...(background ? { background } : {}),
     ...(imageSize
       ? {
           image_size:
@@ -206,6 +254,29 @@ export function convertFieldsToInteractionsImageConfig(
       : {}),
     ...(mimeType ? { mime_type: mimeType } : {}),
     ...(delivery ? { delivery } : {}),
+  };
+}
+
+/**
+ * Extracts `imageConfig.task` (e.g. `"UPSCALE"` / `"upscale"`, `"SVG_LAYERING"` / `"svg_layering"`)
+ * into `generation_config.image_config` for the Interactions API, where `task` lives on
+ * `ImageConfig` alongside `ImageResponseFormat` in `response_format`.
+ */
+export function convertFieldsToInteractionsImageTask(
+  imageConfig?: ChatGoogleFields["imageConfig"]
+): Gemini.Interactions.ImageConfig | undefined {
+  const rawTask = imageConfig?.task;
+  if (!rawTask) {
+    return undefined;
+  }
+
+  const normalizedTask = rawTask.toLowerCase();
+  if (normalizedTask === "task_unspecified") {
+    return undefined;
+  }
+
+  return {
+    task: normalizedTask as Gemini.Interactions.ImageConfig["task"],
   };
 }
 
@@ -408,11 +479,176 @@ function convertModalityFieldsToFormat(
  * - Standalone `responseMimeType` or `imageConfig` maps to the corresponding typed
  *   `ResponseFormat` object (`TextResponseFormat`, `ImageResponseFormat`, etc.).
  */
+function convertTextResponseFormatToInteractions(
+  entry: Gemini.Shared.TextResponseFormat
+): Gemini.Interactions.TextResponseFormat {
+  const mimeType = (entry.mimeType ?? entry.mime_type)?.toLowerCase();
+  return {
+    type: "text",
+    ...(mimeType
+      ? {
+          mime_type:
+            mimeType as Gemini.Interactions.TextResponseFormat["mime_type"],
+        }
+      : {}),
+    ...(entry.schema !== undefined ? { schema: entry.schema } : {}),
+  };
+}
+
+function convertImageResponseFormatToInteractions(
+  entry: Gemini.Shared.ImageResponseFormat
+): Gemini.Interactions.ImageResponseFormat {
+  const aspectRatio = entry.aspectRatio ?? entry.aspect_ratio;
+  // Interactions expects uppercase K for image_size ("1K", "2K", "4K", "8K", "512").
+  const imageSize = (entry.imageSize ?? entry.image_size)?.toUpperCase();
+  const mimeType = (entry.mimeType ?? entry.mime_type)?.toLowerCase();
+  const delivery = entry.delivery?.toLowerCase();
+  const background = entry.background?.toLowerCase();
+  return {
+    type: "image",
+    ...(aspectRatio
+      ? {
+          aspect_ratio:
+            aspectRatio as Gemini.Interactions.ImageResponseFormat["aspect_ratio"],
+        }
+      : {}),
+    ...(background
+      ? {
+          background:
+            background as Gemini.Interactions.ImageResponseFormat["background"],
+        }
+      : {}),
+    ...(imageSize
+      ? {
+          image_size:
+            imageSize as Gemini.Interactions.ImageResponseFormat["image_size"],
+        }
+      : {}),
+    ...(mimeType
+      ? {
+          mime_type:
+            mimeType as Gemini.Interactions.ImageResponseFormat["mime_type"],
+        }
+      : {}),
+    ...(delivery
+      ? {
+          delivery:
+            delivery as Gemini.Interactions.ImageResponseFormat["delivery"],
+        }
+      : {}),
+  };
+}
+
+function convertAudioResponseFormatToInteractions(
+  entry: Gemini.Shared.AudioResponseFormat
+): Gemini.Interactions.AudioResponseFormat {
+  const bitRate = entry.bitRate ?? entry.bit_rate;
+  const sampleRate = entry.sampleRate ?? entry.sample_rate;
+  const mimeType = (entry.mimeType ?? entry.mime_type)?.toLowerCase();
+  const delivery = entry.delivery?.toLowerCase();
+  return {
+    type: "audio",
+    ...(typeof bitRate === "number" ? { bit_rate: bitRate } : {}),
+    ...(typeof sampleRate === "number" ? { sample_rate: sampleRate } : {}),
+    ...(mimeType
+      ? {
+          mime_type:
+            mimeType as Gemini.Interactions.AudioResponseFormat["mime_type"],
+        }
+      : {}),
+    ...(delivery
+      ? {
+          delivery:
+            delivery as Gemini.Interactions.AudioResponseFormat["delivery"],
+        }
+      : {}),
+  };
+}
+
+function convertVideoResponseFormatToInteractions(
+  entry: Gemini.Shared.VideoResponseFormat
+): Gemini.Interactions.VideoResponseFormat {
+  const aspectRatio = entry.aspectRatio ?? entry.aspect_ratio;
+  const delivery = entry.delivery?.toLowerCase();
+  const resolution = entry.resolution?.toLowerCase();
+  const mimeType = (entry.mimeType ?? entry.mime_type)?.toLowerCase();
+  return {
+    type: "video",
+    ...(aspectRatio
+      ? {
+          aspect_ratio:
+            aspectRatio as Gemini.Interactions.VideoResponseFormat["aspect_ratio"],
+        }
+      : {}),
+    ...(delivery
+      ? {
+          delivery:
+            delivery as Gemini.Interactions.VideoResponseFormat["delivery"],
+        }
+      : {}),
+    ...(entry.duration ? { duration: entry.duration } : {}),
+    ...(resolution
+      ? {
+          resolution:
+            resolution as Gemini.Interactions.VideoResponseFormat["resolution"],
+        }
+      : {}),
+    ...(mimeType ? { mime_type: mimeType } : {}),
+  };
+}
+
+/**
+ * Converts a unified `fields.responseFormat` (flat modality map, Interactions-style
+ * typed entry/array, or raw JSON Schema) into the Interactions API `response_format`
+ * wire format.
+ *
+ * - Prefers camelCase fields, falling back to snake_case when camelCase is unset.
+ * - Lowercases string fields (`mime_type`, `delivery`, `background`, `resolution`),
+ *   except `image_size` which Interactions defines in uppercase (`"1K"`, `"2K"`,
+ *   `"4K"`, `"8K"`, `"512"`).
+ */
+function convertSharedResponseFormatToInteractions(
+  responseFormat: NonNullable<ChatGoogleFields["responseFormat"]>
+): Gemini.Interactions.CreateInteractionParameters["response_format"] {
+  const parsed = parseSharedResponseFormat(responseFormat);
+  if (!parsed) {
+    return undefined;
+  }
+
+  if (parsed.kind === "json_schema") {
+    return parsed.schema;
+  }
+
+  const formats: Gemini.Interactions.ResponseFormat[] = [];
+
+  for (const entry of parsed.entries) {
+    switch (entry.type) {
+      case "text":
+        formats.push(convertTextResponseFormatToInteractions(entry));
+        break;
+      case "image":
+        formats.push(convertImageResponseFormatToInteractions(entry));
+        break;
+      case "audio":
+        formats.push(convertAudioResponseFormatToInteractions(entry));
+        break;
+      case "video":
+        formats.push(convertVideoResponseFormatToInteractions(entry));
+        break;
+      default:
+        break;
+    }
+  }
+
+  if (formats.length === 0) return undefined;
+  return parsed.wasArray || formats.length > 1 ? formats : formats[0];
+}
+
 export function convertFieldsToInteractionsResponseFormat(
   fields: ChatGoogleFields
 ): Gemini.Interactions.CreateInteractionParameters["response_format"] {
   if (fields.responseFormat) {
-    return fields.responseFormat;
+    return convertSharedResponseFormatToInteractions(fields.responseFormat);
   }
 
   if (fields.responseModalities && fields.responseModalities.length > 0) {

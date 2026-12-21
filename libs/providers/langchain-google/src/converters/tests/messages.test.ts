@@ -7,6 +7,10 @@ import {
   convertGeminiPartsToToolCalls,
   convertMessagesToGeminiContents,
 } from "../generate_content/messages.js";
+import {
+  convertInteractionToAIMessage,
+  convertMessagesToInteractionsInput,
+} from "../interactions/messages.js";
 
 describe("convertGeminiPartsToToolCalls", () => {
   test("uses native functionCall.id when present", () => {
@@ -1623,5 +1627,482 @@ describe("addMissingThoughtSignatures", () => {
     const parts = functionCallParts(contents);
     expect(parts[0].thoughtSignature).toBeUndefined();
     expect(parts[2].thoughtSignature).toBe("skip_thought_signature_validator");
+  });
+});
+
+describe("imageMetadata and Interactions image editing / image thoughts", () => {
+  test("preserves imageMetadata (BASE_IMAGE / MASK) on v1 standard image blocks", () => {
+    const msg = new HumanMessage({
+      contentBlocks: [
+        { type: "text", text: "Replace the masked area with a red circle." },
+        {
+          type: "image",
+          mimeType: "image/png",
+          data: "BASE_DATA",
+          metadata: { imageMetadata: { referenceType: "BASE_IMAGE" } },
+        },
+        {
+          type: "image",
+          mimeType: "image/png",
+          data: "MASK_DATA",
+          metadata: { imageMetadata: { referenceType: "mask" } },
+        },
+      ],
+    });
+
+    const contents = convertMessagesToGeminiContents([msg]);
+    expect(contents).toHaveLength(1);
+    expect(contents[0].parts).toEqual([
+      { text: "Replace the masked area with a red circle." },
+      {
+        inlineData: { mimeType: "image/png", data: "BASE_DATA" },
+        imageMetadata: { referenceType: "BASE_IMAGE" },
+      },
+      {
+        inlineData: { mimeType: "image/png", data: "MASK_DATA" },
+        imageMetadata: { referenceType: "MASK" },
+      },
+    ]);
+
+    const steps = convertMessagesToInteractionsInput([msg]);
+    expect(steps).toEqual([
+      {
+        type: "user_input",
+        content: [
+          { type: "text", text: "Replace the masked area with a red circle." },
+          {
+            type: "image",
+            mime_type: "image/png",
+            data: "BASE_DATA",
+            annotations: [
+              { type: "image_metadata", reference_type: "base_image" },
+            ],
+          },
+          {
+            type: "image",
+            mime_type: "image/png",
+            data: "MASK_DATA",
+            annotations: [{ type: "image_metadata", reference_type: "mask" }],
+          },
+        ],
+      },
+    ]);
+  });
+
+  test("preserves imageMetadata on legacy image_url, media, and Data.StandardImageBlock blocks", () => {
+    const msg = new HumanMessage({
+      content: [
+        {
+          type: "image_url",
+          image_url: "data:image/png;base64,iVBORw0KGgo=",
+          imageMetadata: { referenceType: "BASE_IMAGE" },
+        },
+        {
+          type: "media",
+          mimeType: "image/png",
+          data: "LEGACY_MASK",
+          imageMetadata: { referenceType: "MASK" },
+        },
+        {
+          type: "image",
+          source_type: "base64",
+          mime_type: "image/png",
+          data: "DATA_BLOCK_MASK",
+          metadata: { imageMetadata: { referenceType: "mask" } },
+        },
+      ],
+    });
+
+    const contents = convertMessagesToGeminiContents([msg]);
+    expect(contents[0].parts).toEqual([
+      {
+        inlineData: { mimeType: "image/png", data: "iVBORw0KGgo=" },
+        imageMetadata: { referenceType: "BASE_IMAGE" },
+      },
+      {
+        inlineData: { mimeType: "image/png", data: "LEGACY_MASK" },
+        imageMetadata: { referenceType: "MASK" },
+      },
+      {
+        inlineData: { mimeType: "image/png", data: "DATA_BLOCK_MASK" },
+        imageMetadata: { referenceType: "MASK" },
+      },
+    ]);
+  });
+
+  test("preserves Interactions image thought summaries and ImageUrlCitation annotations", () => {
+    const { message } = convertInteractionToAIMessage({
+      id: "int-1",
+      status: "completed",
+      created: "2026-12-10T00:00:00Z",
+      updated: "2026-12-10T00:00:01Z",
+      steps: [
+        {
+          type: "thought",
+          signature: "sig-img",
+          summary: [
+            { type: "text", text: "Sketching composition..." },
+            {
+              type: "image",
+              mime_type: "image/png",
+              data: "THOUGHT_IMG",
+            },
+          ],
+        },
+        {
+          type: "model_output",
+          content: [
+            {
+              type: "image",
+              mime_type: "image/png",
+              data: "FINAL_IMG",
+              annotations: [
+                {
+                  type: "url_citation",
+                  url: "https://example.com/ref",
+                  title: "Reference",
+                  image_url: "https://example.com/ref.png",
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(message.contentBlocks).toEqual([
+      expect.objectContaining({
+        type: "reasoning",
+        reasoning: "Sketching composition...",
+      }),
+      expect.objectContaining({
+        type: "reasoning",
+        thoughtSignature: "sig-img",
+        reasoningContentBlock: {
+          type: "file",
+          mimeType: "image/png",
+          data: "THOUGHT_IMG",
+        },
+      }),
+      expect.objectContaining({
+        type: "file",
+        mimeType: "image/png",
+        data: "FINAL_IMG",
+      }),
+    ]);
+
+    expect(message.response_metadata?.citationMetadata).toEqual({
+      citationSources: [{ uri: "https://example.com/ref" }],
+    });
+
+    // Round-trip back into Interactions steps
+    const roundTripped = convertMessagesToInteractionsInput([message]);
+    expect(roundTripped).toEqual([
+      {
+        type: "thought",
+        summary: [{ type: "text", text: "Sketching composition..." }],
+      },
+      {
+        type: "thought",
+        signature: "sig-img",
+        summary: [
+          { type: "image", mime_type: "image/png", data: "THOUGHT_IMG" },
+        ],
+      },
+      {
+        type: "model_output",
+        content: [{ type: "image", mime_type: "image/png", data: "FINAL_IMG" }],
+      },
+    ]);
+  });
+
+  test("forwards audio, document, spreadsheet, and video processing metadata to Interactions content", () => {
+    const msg = new HumanMessage({
+      content: [
+        {
+          type: "audio",
+          mimeType: "audio/mp3",
+          data: "QVVESU8=",
+          metadata: {
+            audioMetadata: { startOffset: "5s", endOffset: "15s" },
+          },
+        },
+        {
+          type: "file",
+          mimeType: "application/pdf",
+          url: "gs://bucket/report.pdf",
+          metadata: {
+            mediaResolution: "MEDIA_RESOLUTION_HIGH",
+            documentMetadata: {
+              startPage: 1,
+              endPage: 3,
+              contentLayers: ["PAGE_IMAGE", "PAGE_TEXT"],
+            },
+          },
+        },
+        {
+          type: "file",
+          mimeType:
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          url: "gs://bucket/data.xlsx",
+          metadata: {
+            spreadsheetMetadata: {
+              sheetIndex: 1,
+              visibleCells: "A1:C10",
+              contentLayers: ["DATA", "FORMULAS"],
+            },
+          },
+        },
+        {
+          type: "video",
+          mimeType: "video/mp4",
+          url: "gs://bucket/clip.mp4",
+          metadata: {
+            videoMetadata: {
+              startOffset: "0s",
+              endOffset: "10s",
+              fps: 2,
+              contentLayers: ["FRAMES", "TRANSCRIPT"],
+            },
+          },
+        },
+        {
+          type: "video",
+          mimeType: "video/mp4",
+          url: "gs://bucket/agentic.mp4",
+          metadata: {
+            mediaProcessing: "AGENTIC",
+          },
+        },
+        {
+          type: "video",
+          mimeType: "video/mp4",
+          url: "gs://bucket/auto-upper.mp4",
+          metadata: {
+            mediaProcessing: "AUTO",
+          },
+        },
+        {
+          type: "video",
+          mimeType: "video/mp4",
+          url: "gs://bucket/auto-lower.mp4",
+          metadata: {
+            mediaProcessing: "auto",
+          },
+        },
+        {
+          type: "video",
+          mimeType: "video/mp4",
+          url: "gs://bucket/default.mp4",
+        },
+      ],
+      response_metadata: { output_version: "v1" },
+    });
+
+    const contents = convertMessagesToGeminiContents([msg]);
+    const videoParts = contents[0].parts.slice(4);
+    expect(videoParts[0]).toMatchObject({ mediaProcessing: "AGENTIC" });
+    expect(videoParts[1]).toMatchObject({ mediaProcessing: "AUTO" });
+    expect(videoParts[2]).toMatchObject({ mediaProcessing: "AUTO" });
+    expect(videoParts[3]).not.toHaveProperty("mediaProcessing");
+
+    const input = convertMessagesToInteractionsInput([msg]);
+    expect(input).toEqual([
+      {
+        type: "user_input",
+        content: [
+          {
+            type: "audio",
+            mime_type: "audio/mp3",
+            data: "QVVESU8=",
+            processing: {
+              type: "static",
+              start_offset: "5s",
+              end_offset: "15s",
+            },
+          },
+          {
+            type: "document",
+            mime_type: "application/pdf",
+            uri: "gs://bucket/report.pdf",
+            resolution: "high",
+            processing: {
+              type: "static",
+              page_options: {
+                start_page: 1,
+                end_page: 3,
+                content_layers: ["page_image", "page_text"],
+              },
+            },
+          },
+          {
+            type: "document",
+            mime_type:
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            uri: "gs://bucket/data.xlsx",
+            processing: {
+              type: "static",
+              spreadsheet_options: {
+                sheet_index: 1,
+                visible_cells: "A1:C10",
+                content_layers: ["data", "formulas"],
+              },
+            },
+          },
+          {
+            type: "video",
+            mime_type: "video/mp4",
+            uri: "gs://bucket/clip.mp4",
+            processing: {
+              type: "static",
+              start_offset: "0s",
+              end_offset: "10s",
+              fps: 2,
+              content_layers: ["frames", "transcript"],
+            },
+          },
+          {
+            type: "video",
+            mime_type: "video/mp4",
+            uri: "gs://bucket/agentic.mp4",
+            processing: "agentic",
+          },
+          {
+            type: "video",
+            mime_type: "video/mp4",
+            uri: "gs://bucket/auto-upper.mp4",
+            processing: "auto",
+          },
+          {
+            type: "video",
+            mime_type: "video/mp4",
+            uri: "gs://bucket/auto-lower.mp4",
+            processing: "auto",
+          },
+          {
+            type: "video",
+            mime_type: "video/mp4",
+            uri: "gs://bucket/default.mp4",
+          },
+        ],
+      },
+    ]);
+  });
+
+  test("handles bash code_execution_call, array code_execution_result, and tool_search steps", () => {
+    const { message } = convertInteractionToAIMessage({
+      id: "int-section3",
+      status: "completed",
+      created: "2026-12-10T00:00:00Z",
+      updated: "2026-12-10T00:00:01Z",
+      steps: [
+        {
+          type: "tool_search_call",
+          id: "ts-1",
+          arguments: { query: "invoice" },
+        },
+        {
+          type: "tool_search_result",
+          call_id: "ts-1",
+          result: [
+            {
+              type: "function",
+              name: "lookup_invoice",
+              description: "Lookup invoice",
+            },
+          ],
+        },
+        {
+          type: "code_execution_call",
+          id: "ce-1",
+          arguments: { language: "bash", code: "echo hello" },
+        },
+        {
+          type: "code_execution_result",
+          call_id: "ce-1",
+          is_error: false,
+          result: [{ type: "text", text: "hello" }],
+        },
+      ],
+    });
+
+    expect(message.content).toEqual([
+      expect.objectContaining({
+        type: "executableCode",
+        executableCode: { code: "echo hello", language: "BASH" },
+      }),
+      expect.objectContaining({
+        type: "codeExecutionResult",
+        codeExecutionResult: { output: "hello", outcome: "OUTCOME_OK" },
+      }),
+    ]);
+    expect(message.response_metadata?.interaction).toMatchObject({
+      id: "int-section3",
+      status: "completed",
+    });
+    expect(message.response_metadata?.interactionSteps).toHaveLength(2);
+    expect(
+      (
+        message.response_metadata?.interactionSteps as Array<{ type: string }>
+      ).map((s) => s.type)
+    ).toEqual(["tool_search_call", "tool_search_result"]);
+
+    // Echoing bash executableCode back preserves language: "bash"
+    const roundTripped = convertMessagesToInteractionsInput([message]);
+    expect(roundTripped).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: "code_execution_call",
+          arguments: { code: "echo hello", language: "bash" },
+        }),
+      ])
+    );
+  });
+
+  test("strips LangChain type discriminator when round-tripping inlineData, fileData, and functionResponse parts", () => {
+    const aiMsg = new AIMessage({
+      content: [
+        { type: "text", text: "Here is your track." },
+        {
+          type: "inlineData",
+          inlineData: { mimeType: "audio/mpeg", data: "QVVESU8=" },
+          thoughtSignature: "sig-audio",
+        },
+        {
+          type: "fileData",
+          fileData: { mimeType: "audio/wav", fileUri: "gs://bucket/track.wav" },
+        },
+        {
+          type: "functionResponse",
+          functionResponse: { name: "play", response: { ok: true } },
+        },
+      ],
+    });
+
+    const contents = convertMessagesToGeminiContents([aiMsg]);
+    expect(contents).toEqual([
+      {
+        role: "model",
+        parts: [
+          { text: "Here is your track." },
+          {
+            inlineData: { mimeType: "audio/mpeg", data: "QVVESU8=" },
+            thoughtSignature: "sig-audio",
+          },
+          {
+            fileData: {
+              mimeType: "audio/wav",
+              fileUri: "gs://bucket/track.wav",
+            },
+          },
+          {
+            functionResponse: { name: "play", response: { ok: true } },
+          },
+        ],
+      },
+    ]);
+    for (const part of contents?.[0]?.parts ?? []) {
+      expect(part).not.toHaveProperty("type");
+    }
   });
 });
