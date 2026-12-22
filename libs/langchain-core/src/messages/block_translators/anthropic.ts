@@ -623,15 +623,16 @@ function _isAIMessageChunk(message: unknown): message is AIMessageChunk {
   );
 }
 
-const ANTHROPIC_FINISH_REASONS: Readonly<Record<string, FinishReason>> = {
-  end_turn: "stop",
-  stop_sequence: "stop",
-  max_tokens: "length",
-  tool_use: "tool_call",
-  refusal: "refusal",
-  model_context_window_exceeded: "context_exceeded",
-  schema_enforcement_failed: "error",
-};
+export const ANTHROPIC_FINISH_REASONS: Readonly<Record<string, FinishReason>> =
+  {
+    end_turn: "stop",
+    stop_sequence: "stop",
+    max_tokens: "length",
+    tool_use: "tool_call",
+    refusal: "refusal",
+    model_context_window_exceeded: "context_exceeded",
+    schema_enforcement_failed: "error",
+  };
 
 /**
  * Maps Anthropic's `stop_reason` onto the standard finish reason.

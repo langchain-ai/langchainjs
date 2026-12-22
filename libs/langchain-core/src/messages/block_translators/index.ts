@@ -3,6 +3,7 @@ import type { ContentBlock } from "../content/index.js";
 import type { FinishReason } from "../../language_models/event.js";
 
 import {
+  ANTHROPIC_FINISH_REASONS,
   ChatAnthropicTranslator,
   translateAnthropicFinishReason,
 } from "./anthropic.js";
@@ -89,6 +90,11 @@ function translateFinishReasonFallback(
     raw !== raw.toLowerCase()
   ) {
     return translateGeminiFinishReason(metadata);
+  }
+  // Claude on Vertex (`@langchain/google-common`) stores Anthropic's
+  // `stop_reason` as `finish_reason`.
+  if (typeof raw === "string" && Object.hasOwn(ANTHROPIC_FINISH_REASONS, raw)) {
+    return ANTHROPIC_FINISH_REASONS[raw];
   }
   return (
     translateChatCompletionsFinishReason(metadata) ??
