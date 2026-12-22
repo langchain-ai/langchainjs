@@ -510,6 +510,208 @@ describe("AsyncCaller honors marks applied inside the callable", () => {
   });
 });
 
+describe("Gemini 429 classification (issue #12539)", () => {
+  const GEMINI_PER_MINUTE_MESSAGE =
+    "You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 10, model: gemini-flash-latest. Please retry in 30.5s.";
+
+  /**
+   * Mirror the error shape thrown by `@google/generative-ai`'s
+   * `GoogleGenerativeAIFetchError`: a direct `status`, a message that embeds
+   * the body's error message plus its stringified details, and an
+   * `errorDetails` array carrying the structured Google RPC details.
+   */
+  function makeGeminiFetchError(
+    options: {
+      message?: string;
+      details?: Record<string, unknown>[];
+      retryAfterHeader?: string;
+    } = {}
+  ): Error & Record<string, unknown> {
+    const details = options.details;
+    const message = options.message ?? GEMINI_PER_MINUTE_MESSAGE;
+    const fullMessage = `[GoogleGenerativeAI Error]: Error fetching from https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent: [429 Too Many Requests] ${message}${details ? ` ${JSON.stringify(details)}` : ""}`;
+    const error = Object.assign(new Error(fullMessage), {
+      name: "Error",
+      status: 429,
+      statusText: "Too Many Requests",
+    }) as unknown as Error & Record<string, unknown>;
+    if (details) {
+      error.errorDetails = details;
+    }
+    if (options.retryAfterHeader !== undefined) {
+      error.headers = { "retry-after": options.retryAfterHeader };
+    }
+    return error;
+  }
+
+  const retryInfo = (delay: string) => ({
+    "@type": "type.googleapis.com/google.rpc.RetryInfo",
+    retryDelay: delay,
+  });
+
+  describe("classifyRateLimitError", () => {
+    test("per-minute 429 with RetryInfo is a transient wait", () => {
+      const error = makeGeminiFetchError({ details: [retryInfo("30s")] });
+
+      expect(classifyRateLimitError(error)).toEqual({
+        action: "wait",
+        retryAfterMs: 30_000,
+        reason: "retry_after_hint",
+      });
+    });
+
+    test("'retry in Ns' text is recognised without structured details", () => {
+      const error = makeGeminiFetchError();
+
+      expect(classifyRateLimitError(error)).toEqual({
+        action: "wait",
+        retryAfterMs: 30_500,
+        reason: "retry_after_hint",
+      });
+    });
+
+    test("RetryInfo nested under error.details is recognised", () => {
+      const error = Object.assign(new Error("Too Many Requests"), {
+        status: 429,
+        error: { details: [retryInfo("0.5s")] },
+      });
+
+      expect(classifyRateLimitError(error)).toMatchObject({
+        action: "wait",
+        retryAfterMs: 500,
+        reason: "retry_after_hint",
+      });
+    });
+
+    test("Retry-After header takes precedence over RetryInfo", () => {
+      const error = makeGeminiFetchError({
+        details: [retryInfo("30s")],
+        retryAfterHeader: "5",
+      });
+
+      expect(classifyRateLimitError(error)).toEqual({
+        action: "wait",
+        retryAfterMs: 5_000,
+        reason: "retry_after_hint",
+      });
+    });
+
+    test("a long retry hint with quota wording is still terminal", () => {
+      const error = makeGeminiFetchError({
+        message: "Quota exhausted",
+        retryAfterHeader: "120",
+      });
+
+      expect(classifyRateLimitError(error)).toMatchObject({
+        action: "stop",
+        reason: "quota_message",
+      });
+    });
+
+    test("structured ErrorInfo quota reason is terminal with no retry hint", () => {
+      const error = Object.assign(new Error("Too Many Requests"), {
+        status: 429,
+        errorDetails: [
+          {
+            "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+            reason: "QUOTA_EXHAUSTED",
+            domain: "generativelanguage.googleapis.com",
+          },
+        ],
+      });
+
+      expect(classifyRateLimitError(error)).toEqual({
+        action: "stop",
+        reason: "quota_details",
+      });
+    });
+
+    test("exhausted daily/billing quota message with no retry hint is terminal", () => {
+      const error = makeGeminiFetchError({
+        message:
+          "You have exhausted your daily quota. Please check your plan and billing details.",
+      });
+
+      expect(classifyRateLimitError(error)).toEqual({
+        action: "stop",
+        reason: "quota_message",
+      });
+    });
+
+    test("a 429 with no retry hint and no quota signal is capacity pressure", () => {
+      const error = Object.assign(new Error("Too Many Requests"), {
+        status: 429,
+      });
+
+      expect(classifyRateLimitError(error)).toEqual({
+        action: "capacity",
+        reason: "headerless_429",
+      });
+    });
+  });
+
+  describe("AsyncCaller retry behaviour", () => {
+    test("retries a transient Gemini 429 and succeeds on the next attempt", async () => {
+      const caller = new AsyncCaller({ maxRetries: 2 });
+      const transient = makeGeminiFetchError({
+        details: [retryInfo("0.1s")],
+      });
+      const callable = vi
+        .fn<() => Promise<string>>()
+        .mockRejectedValueOnce(transient)
+        .mockResolvedValueOnce("ok");
+
+      await expect(caller.call(callable)).resolves.toBe("ok");
+      expect(callable).toHaveBeenCalledTimes(2);
+      expect(getRetryable(transient)).toBe(true);
+      expect(transient.rateLimitType).toBe("wait");
+      expect(transient.retryAfterMs).toBe(100);
+    });
+
+    test("does not retry a terminal quota 429", async () => {
+      const caller = new AsyncCaller({ maxRetries: 3 });
+      const terminal = makeGeminiFetchError({
+        message:
+          "You exceeded your current quota, please check your plan and billing details.",
+      });
+      const callable = vi.fn(async () => Promise.reject(terminal));
+
+      const rejection = await caller.call(callable).catch((e: unknown) => e);
+
+      expect(callable).toHaveBeenCalledTimes(1);
+      expect(rejection).toMatchObject({
+        name: "RateLimitQuotaExhaustedError",
+        rateLimitType: "stop",
+        rateLimitReason: "quota_message",
+      });
+      expect(getRetryable(rejection)).toBe(false);
+    });
+
+    test("does not retry a structured terminal quota 429", async () => {
+      const caller = new AsyncCaller({ maxRetries: 3 });
+      const terminal = Object.assign(new Error("Too Many Requests"), {
+        status: 429,
+        errorDetails: [
+          {
+            "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+            reason: "BILLING_DISABLED",
+          },
+        ],
+      });
+      const callable = vi.fn(async () => Promise.reject(terminal));
+
+      const rejection = await caller.call(callable).catch((e: unknown) => e);
+
+      expect(callable).toHaveBeenCalledTimes(1);
+      expect(rejection).toMatchObject({
+        rateLimitType: "stop",
+        rateLimitReason: "quota_details",
+      });
+      expect(getRetryable(rejection)).toBe(false);
+    });
+  });
+});
+
 describe("AsyncCaller per-call maxRetries override", () => {
   test("honors a per-call override of 0", async () => {
     const caller = new AsyncCaller({ maxRetries: 5 });
