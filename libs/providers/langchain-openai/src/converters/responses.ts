@@ -882,7 +882,6 @@ export const convertResponsesDeltaToChatGenerationChunk: Converter<
   ) {
     id = event.response.id;
     const msg = convertResponsesMessageToAIMessage(event.response);
-    response_metadata.model_name = event.response.model;
 
     usage_metadata = convertResponsesUsageToUsageMetadata(event.response.usage);
 
@@ -897,21 +896,7 @@ export const convertResponsesDeltaToChatGenerationChunk: Converter<
         // and let the caller fall back to msg.text or retry. See #10894.
       }
     }
-    for (const [key, value] of Object.entries(event.response)) {
-      if (key === "id") continue;
-      // Use the cleaned output from the converted message so that
-      // SDK-only fields like parsed_arguments are not persisted.
-      if (key === "output") {
-        response_metadata[key] = msg.response_metadata.output;
-      } else {
-        response_metadata[key] = value;
-      }
-    }
-    for (const key of ["finish_reason", "normalized_finish_reason"]) {
-      if (msg.response_metadata[key] !== undefined) {
-        response_metadata[key] = msg.response_metadata[key];
-      }
-    }
+    Object.assign(response_metadata, msg.response_metadata);
   } else if (
     event.type === "response.function_call_arguments.delta" ||
     event.type === "response.custom_tool_call_input.delta"
