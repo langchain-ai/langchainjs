@@ -1,5 +1,12 @@
 # @langchain/google-gauth
 
+## 2.3.12
+
+### Patch Changes
+
+- Updated dependencies [[`881c362`](https://github.com/langchain-ai/langchainjs/commit/881c362af7124eecb46c414ea9587c0e894f22f2)]:
+  - @langchain/google-common@2.3.12
+
 ## 2.3.11
 
 ### Patch Changes
