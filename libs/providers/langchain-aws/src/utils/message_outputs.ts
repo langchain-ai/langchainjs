@@ -304,6 +304,7 @@ export function bedrockReasoningDeltaToLangchainPartialReasoningBlock(
     return {
       type: "reasoning_content",
       redactedContent: Buffer.from(redactedContent).toString("base64"),
+      ...(index !== undefined ? { index } : {}),
     };
   }
   throw new Error("Invalid reasoning content");
