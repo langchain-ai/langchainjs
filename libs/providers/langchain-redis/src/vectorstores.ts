@@ -351,7 +351,7 @@ export class RedisVectorStore extends VectorStore {
                 pageContent: (document[this.contentKey] ?? "") as string,
                 metadata: JSON.parse(
                   this.unEscapeSpecialChars(
-                    (document.metadata ?? "{}") as string
+                    (document[this.metadataKey] ?? "{}") as string
                   )
                 ),
               }),
@@ -393,7 +393,9 @@ export class RedisVectorStore extends VectorStore {
             let metadata: Record<string, unknown> = {};
             try {
               metadata = JSON.parse(
-                this.unEscapeSpecialChars((document.metadata ?? "{}") as string)
+                this.unEscapeSpecialChars(
+                  (document[this.metadataKey] ?? "{}") as string
+                )
               );
             } catch {
               // If JSON parsing fails, construct from individual fields
