@@ -160,6 +160,62 @@ test("ChatDeepSeek should handle multiple think blocks and content before/after"
   expect(fullReasoning).toBe("Reason 1Reason 2");
 });
 
+test.each([
+  ["coalesced", ["A<think>one</think>B<think>two</think>C"]],
+  [
+    "partial tag with a tool call",
+    ["<thi", "nk>one</think>AB<think>two</think>C"],
+  ],
+  [
+    "split after a closing tag",
+    ["A<think>one</think>B<th", "ink>two</think>C"],
+  ],
+] as const)("ChatDeepSeek handles %s inline blocks", async (_, parts) => {
+  const call = {
+    index: 0,
+    id: "call_1",
+    type: "function",
+    function: { name: "lookup", arguments: "{}" },
+  };
+  const events = parts.map((content, i) => ({
+    choices: [
+      {
+        index: 0,
+        delta: {
+          role: "assistant",
+          content,
+          tool_calls: i === 0 ? [call] : undefined,
+        },
+      },
+    ],
+  }));
+  const model = new ChatDeepSeek({
+    apiKey: "test",
+    configuration: {
+      fetch: async () =>
+        new Response(
+          [
+            ...events.map((event) => `data: ${JSON.stringify(event)}\n\n`),
+            "data: [DONE]\n\n",
+          ].join(""),
+          { headers: { "Content-Type": "text/event-stream" } }
+        ),
+    },
+  });
+
+  const chunks: AIMessageChunk[] = [];
+  for await (const chunk of await model.stream("hi")) {
+    chunks.push(chunk);
+  }
+  expect(chunks.map((chunk) => chunk.content).join("")).toBe("ABC");
+  expect(
+    chunks.map((chunk) => chunk.additional_kwargs.reasoning_content).join("")
+  ).toBe("onetwo");
+  expect(chunks.flatMap((chunk) => chunk.tool_call_chunks ?? [])).toHaveLength(
+    1
+  );
+});
+
 test("ChatDeepSeek should handle unclosed think tags (flush at end)", async () => {
   const stream = new ReadableStream({
     start(controller) {
