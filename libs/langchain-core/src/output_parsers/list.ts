@@ -11,18 +11,17 @@ export abstract class ListOutputParser extends BaseTransformOutputParser<
 > {
   re?: RegExp;
 
+  protected override _baseMessageToString(message: BaseMessage): string {
+    return message.text;
+  }
+
   async *_transform(
     inputGenerator: AsyncGenerator<string | BaseMessage>
   ): AsyncGenerator<string[]> {
     let buffer = "";
     for await (const input of inputGenerator) {
-      if (typeof input === "string") {
-        // add current chunk to buffer
-        buffer += input;
-      } else {
-        // extract message content and add to buffer
-        buffer += input.content;
-      }
+      buffer +=
+        typeof input === "string" ? input : this._baseMessageToString(input);
       // get parts in buffer
       if (!this.re) {
         const parts = await this.parse(buffer);

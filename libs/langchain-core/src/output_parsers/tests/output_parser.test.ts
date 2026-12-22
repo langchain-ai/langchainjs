@@ -1,4 +1,5 @@
 import { test, expect } from "vitest";
+import { AIMessage, AIMessageChunk } from "../../messages/index.js";
 import { FakeStreamingLLM } from "../../utils/testing/index.js";
 import { BytesOutputParser } from "../bytes.js";
 import {
@@ -83,3 +84,31 @@ for (const [Parser, input, output] of listTestCases) {
     await expect(parser.parse(input)).resolves.toEqual(output);
   });
 }
+
+test("list parsers read text blocks from messages", async () => {
+  const parser = new CommaSeparatedListOutputParser();
+  const message = new AIMessage({
+    content: [
+      { type: "reasoning", reasoning: "ignore, this" },
+      { type: "text", text: "apple, ban" },
+      { type: "text", text: "ana" },
+    ],
+  });
+  await expect(parser.invoke(message)).resolves.toEqual(["apple", "banana"]);
+});
+
+test("list parsers join text across streamed message blocks", async () => {
+  async function* generator() {
+    yield new AIMessageChunk({
+      content: [{ type: "text", text: "apple, ban" }],
+    });
+    yield new AIMessageChunk({
+      content: [{ type: "text", text: "ana" }],
+    });
+  }
+  const parser = new CommaSeparatedListOutputParser();
+  expect(await acc(parser.transform(generator(), {}))).toEqual([
+    ["apple"],
+    ["banana"],
+  ]);
+});
