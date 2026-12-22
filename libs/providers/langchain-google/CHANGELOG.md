@@ -1,5 +1,30 @@
 # @langchain/google
 
+## 0.2.23
+
+### Patch Changes
+
+- [#12576](https://github.com/langchain-ai/langchainjs/pull/12576) [`49479cb`](https://github.com/langchain-ai/langchainjs/commit/49479cba944434cdcae54746f56aff9be7e40a5d) Thanks [@afirstenberg](https://github.com/afirstenberg)! - Add `gemini-helium` model support, `mediaProcessing: "auto"` and other `20261218` API spec
+  updates, and internal changes about how thinking levels and thought signatures
+  are validated:
+
+  - **Model profiles**: Add `gemini-helium` (supporting `minimal`, `low`, `medium`, `high`, and `xhigh` thinking levels) along with `reasoningEffortLevels` overrides for `gemini-3-pro-image`, `gemini-3.7-flash`, `gemini-3.8-flash`, and `gemini-nano-banana-3`.
+  - **API specs & `mediaProcessing`**: Update GenerateContent and Interactions OpenAPI definitions to `20261218` (adding `"AUTO"` / `"auto"` video `mediaProcessing` and `lyria-4`) and forward arbitrary `mediaProcessing` string values cleanly between GenerateContent and Interactions.
+  - **Versionless Gemini model support**: Update `requiresThoughtSignatures` to handle unnumbered Gemini model names (including `gemini-helium`) without parsing numeric model versions, and resolve unsupported thinking levels using profile `reasoningEffortLevels` (passing through requested levels when a model does not declare supported levels).
+
+- [#12576](https://github.com/langchain-ai/langchainjs/pull/12576) [`49479cb`](https://github.com/langchain-ai/langchainjs/commit/49479cba944434cdcae54746f56aff9be7e40a5d) Thanks [@afirstenberg](https://github.com/afirstenberg)! - Update GenerateContent and Interactions API specs and add support for `gemini-nano-banana-3` and new API features:
+
+  - **Image generation & editing (`gemini-nano-banana-3`)**: Support `imageConfig` options (`background`, `"8K"`, `mimeType`, `task` such as `"UPSCALE"` / `"SVG_LAYERING"`), `imageMetadata` (`BASE_IMAGE` / `MASK`) for masked editing, image thought summaries and `ImageUrlCitation` / `image_annotation_delta` annotations in the Interactions API, and `gemini-nano-banana-3` thinking levels (mapping `"low"` to `"minimal"`).
+  - **Unified `responseFormat`**: Accept a shared `responseFormat` across both GenerateContent and Interactions APIs using friendly, case-insensitive strings (e.g. `"1:1"`, `"1K"`, `"image/png"`, `"inline"`), translating automatically to each API's wire format.
+  - **New API parameters & tools**: Add support for `store`, `labels`, `cacheControl`, `audioTranscriptionConfig`, `enableAffectiveDialog`, `translationConfig`, `structured_speech_config` / `SpeakerConfig`, `streamFunctionCallArguments`, `transcriptionConfig`, `videoConfig`, `maxTotalTokens`, `tool_search` tools, `bash` code execution, `ComputerUse` `mobile`/`desktop` environments, audio/document/spreadsheet/video processing metadata, and `ESCALATION` / `PUP_LIMITED_DISABLED` finish reasons.
+  - **GCP / Vertex AI default `apiVersion`**: Default GCP connections to `"v1beta1"` (previously `"v1"`) so `gemini-nano-banana-3` and newer API features work out of the box. Set `apiVersion: "v1"` to keep the previous behavior.
+
+- [#12576](https://github.com/langchain-ai/langchainjs/pull/12576) [`49479cb`](https://github.com/langchain-ai/langchainjs/commit/49479cba944434cdcae54746f56aff9be7e40a5d) Thanks [@afirstenberg](https://github.com/afirstenberg)! - Add `lyria-3.5` and `lyria-4` model profiles and fix multi-turn media part round-tripping on the GenerateContent API:
+
+  - **Model profiles**: Add profiles for `lyria-3.5` (`audioOutputs`, `imageInputs`, `reasoningOutput: false`) and `lyria-4` (`audioInputs`, `audioOutputs`, `imageInputs`, `reasoningOutput: false`), preventing unsupported `thinkingConfig` payloads from being sent to Lyria models.
+  - **Tests**: Add tests for new Lyria models, including new tests for latest features.
+  - **Multi-turn `inlineData` / `fileData` / `functionResponse` round-tripping**: Strip the LangChain `type` discriminator when converting prior `AIMessage` `inlineData`, `fileData`, and `functionResponse` blocks back into GenerateContent `Part` objects, fixing `Unknown name "type"` errors during multi-turn audio and image editing.
+
 ## 0.2.22
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @langchain/google-common
 
+## 2.3.12
+
+### Patch Changes
+
+- [#12617](https://github.com/langchain-ai/langchainjs/pull/12617) [`881c362`](https://github.com/langchain-ai/langchainjs/commit/881c362af7124eecb46c414ea9587c0e894f22f2) Thanks [@byhow](https://github.com/byhow)! - The experimental `MediaManager` no longer fetches web URLs by default and throws when no resolver can load a URI; add a `SimpleWebBlobStore` to its `resolvers` to opt in.
+
 ## 2.3.11
 
 No changes in this release.

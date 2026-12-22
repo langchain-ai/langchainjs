@@ -1,5 +1,27 @@
 # @langchain/anthropic
 
+## 1.6.11
+
+### Patch Changes
+
+- [#12621](https://github.com/langchain-ai/langchainjs/pull/12621) [`5db6123`](https://github.com/langchain-ai/langchainjs/commit/5db6123b99c0aa74d5e26ca40f22be1407928627) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - fix(anthropic): parse structured output from the last text block, so text or stale JSON written before a server tool call is ignored, and stream `jsonSchema` structured output when Claude streams content blocks
+
+- [#12619](https://github.com/langchain-ai/langchainjs/pull/12619) [`7a9f61a`](https://github.com/langchain-ai/langchainjs/commit/7a9f61a5f8d72985fd65065f44668db844d2036b) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - feat(anthropic): support Claude Opus 5.6 and Sonnet 5.6, and throw `OutputParserException` from structured output when the API stops with `schema_enforcement_failed` (`stream()` can yield values before it throws)
+
+- [#12591](https://github.com/langchain-ai/langchainjs/pull/12591) [`7638b17`](https://github.com/langchain-ai/langchainjs/commit/7638b17c5a99d49aa1201205b5161ab7e8f97493) Thanks [@byhow](https://github.com/byhow)! - feat(anthropic): accept `maxTokens` as a call option
+
+  `ChatAnthropic` now sends a `maxTokens` passed to `invoke`, `stream`, `withConfig`, or `bindTools` as the request's `max_tokens`, in place of the value set on the model. A call that leaves it unset sends the model's value, as before. With extended thinking, the call's `maxTokens` must still exceed `thinking.budget_tokens`.
+
+- [#12561](https://github.com/langchain-ai/langchainjs/pull/12561) [`a0e1669`](https://github.com/langchain-ai/langchainjs/commit/a0e1669cada3558eb9946d11ddc05eca07252a1a) Thanks [@sera-wi](https://github.com/sera-wi)! - fix(anthropic): keep code execution and MCP blocks when streaming and in history
+
+  `ChatAnthropic` streaming no longer drops `code_execution_tool_result`, `bash_code_execution_tool_result`, `text_editor_code_execution_tool_result`, `mcp_tool_use` and `mcp_tool_result` blocks. When replaying history, `web_fetch_tool_result`, `code_execution_tool_result`, `mcp_tool_use` and `mcp_tool_result` blocks are sent back to Anthropic, and streamed `mcp_tool_use` input is rebuilt from its JSON deltas.
+
+- [#12561](https://github.com/langchain-ai/langchainjs/pull/12561) [`a0e1669`](https://github.com/langchain-ai/langchainjs/commit/a0e1669cada3558eb9946d11ddc05eca07252a1a) Thanks [@sera-wi](https://github.com/sera-wi)! - fix(anthropic): translate web fetch server tool calls and results
+
+  The Anthropic block translator turns `web_fetch` `server_tool_use` blocks into `server_tool_call` blocks with the URL in `args`, and `web_fetch_tool_result` blocks into `server_tool_call_result` blocks, with `status: "error"` on failure. `ChatAnthropic` streaming keeps `web_fetch_tool_result` blocks, and v1 history sends web fetch calls and results back to Anthropic.
+
+- [#12561](https://github.com/langchain-ai/langchainjs/pull/12561) [`a0e1669`](https://github.com/langchain-ai/langchainjs/commit/a0e1669cada3558eb9946d11ddc05eca07252a1a) Thanks [@sera-wi](https://github.com/sera-wi)! - fix(anthropic): send failed web search results back to Anthropic when replaying `output_version: "v1"` history
+
 ## 1.6.10
 
 ### Patch Changes
