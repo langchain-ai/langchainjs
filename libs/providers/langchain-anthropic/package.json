@@ -27,7 +27,7 @@
     "typegen:profiles": "pnpm --filter @langchain/model-profiles make --config profiles.toml"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.7.0",
+    "@anthropic-ai/sdk": "^1.24.0",
     "zod": "^4.6.6"
   },
   "peerDependencies": {

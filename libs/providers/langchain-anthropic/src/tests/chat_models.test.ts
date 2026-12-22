@@ -2999,7 +2999,7 @@ test.each(["claude-fable-5-2", "claude-mythos-5-2"])(
   }
 );
 
-describe("Opus 5.5 and Sonnet 5.5", () => {
+describe("Opus and Sonnet 5.5 and 5.6", () => {
   test("ChatAnthropic defaults to claude-sonnet-4-6", () => {
     const llm = new ChatAnthropic({ apiKey: "testing" });
     expect(llm.model).toBe("claude-sonnet-4-6");
@@ -3009,29 +3009,63 @@ describe("Opus 5.5 and Sonnet 5.5", () => {
     expect(params.temperature).toBeUndefined();
   });
 
-  test.each(["claude-opus-5-5", "claude-sonnet-5-5"])(
-    "withStructuredOutput does not force a tool call for %s",
-    (model) => {
-      const llm = new ChatAnthropic({ model, apiKey: "testing" });
-      const bind = vi.spyOn(llm, "withConfig");
-      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-      llm.withStructuredOutput(z.object({ answer: z.string() }));
-      expect(bind.mock.calls[0][0]).not.toHaveProperty("tool_choice");
-      warn.mockRestore();
-    }
-  );
+  test.each([
+    "claude-opus-5-5",
+    "claude-sonnet-5-5",
+    "claude-opus-5-6",
+    "claude-sonnet-5-6",
+  ])("withStructuredOutput does not force a tool call for %s", (model) => {
+    const llm = new ChatAnthropic({ model, apiKey: "testing" });
+    const bind = vi.spyOn(llm, "withConfig");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    llm.withStructuredOutput(z.object({ answer: z.string() }));
+    expect(bind.mock.calls[0][0]).not.toHaveProperty("tool_choice");
+    warn.mockRestore();
+  });
 
-  test.each(["claude-opus-5-5", "claude-sonnet-5-5"])(
-    "rejects explicitly disabled thinking for %s",
+  test.each([
+    "claude-opus-5-5",
+    "claude-sonnet-5-5",
+    "claude-opus-5-6",
+    "claude-sonnet-5-6",
+  ])("rejects explicitly disabled thinking for %s", (model) => {
+    const llm = new ChatAnthropic({
+      model,
+      apiKey: "testing",
+      thinking: { type: "disabled" },
+    });
+    expect(() => llm.invocationParams({})).toThrow(
+      `thinking.type="disabled" is not supported for ${model}; omit thinking to use adaptive thinking instead`
+    );
+  });
+
+  test.each(["claude-opus-5-6", "claude-sonnet-5-6"])(
+    "rejects disabled thinking for %s at low effort",
     (model) => {
       const llm = new ChatAnthropic({
         model,
         apiKey: "testing",
         thinking: { type: "disabled" },
+        outputConfig: { effort: "low" },
       });
       expect(() => llm.invocationParams({})).toThrow(
-        `thinking.type="disabled" is not supported for ${model}; omit thinking to use adaptive thinking instead`
+        `thinking.type="disabled" is not supported for ${model}`
       );
+    }
+  );
+
+  test.each(["claude-opus-5-6", "claude-sonnet-5-6"])(
+    "%s has a profile without forced tool choice",
+    (model) => {
+      const llm = new ChatAnthropic({ model, apiKey: "testing" });
+      expect(llm.profile).toMatchObject({
+        maxInputTokens: 1000000,
+        maxOutputTokens: 128000,
+        structuredOutput: true,
+        toolChoice: false,
+        midConversationSystemMessages: true,
+        midConversationTools: true,
+      });
     }
   );
 });

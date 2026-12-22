@@ -16,6 +16,7 @@ import {
 } from "@langchain/core/utils/types";
 import { SerializableSchema } from "@langchain/core/utils/standard_schema";
 import { findRefusal } from "./utils/refusal.js";
+import { throwIfSchemaEnforcementFailed } from "./utils/schema_enforcement.js";
 
 interface AnthropicToolsOutputParserParams<
   // oxlint-disable-next-line @typescript-eslint/no-explicit-any
@@ -114,9 +115,12 @@ export class AnthropicToolsOutputParser<
 
   /**
    * @throws {ModelRefusalError} If the model refused instead of answering.
+   * @throws {OutputParserException} If the API stopped with
+   * `schema_enforcement_failed`.
    */
   async parseResult(generations: ChatGeneration[]): Promise<T> {
     const message = generations[0]?.message;
+    throwIfSchemaEnforcementFailed(message);
     const refusal = message ? findRefusal(message) : undefined;
     if (refusal) {
       throw ModelRefusalError.fromRefusal(refusal, message);

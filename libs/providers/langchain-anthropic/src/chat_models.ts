@@ -32,6 +32,10 @@ import { isLangChainTool } from "@langchain/core/utils/function_calling";
 import { AnthropicToolsOutputParser } from "./output_parsers.js";
 import { findRefusal } from "./utils/refusal.js";
 import {
+  createAnthropicContentParser,
+  isSchemaEnforcementFailure,
+} from "./utils/schema_enforcement.js";
+import {
   ANTHROPIC_TOOL_BETAS,
   AnthropicToolExtrasSchema,
   getTopLevelSchemaCompositionKeys,
@@ -78,7 +82,6 @@ import {
 } from "@langchain/core/utils/standard_schema";
 import {
   assembleStructuredOutputPipeline,
-  createContentParser,
   createFunctionCallingParser,
 } from "@langchain/core/language_models/structured_output";
 
@@ -1870,7 +1873,7 @@ export class ChatAnthropicMessages<
     }
     if (method === "jsonSchema") {
       // https://docs.claude.com/en/docs/build-with-claude/structured-outputs
-      outputParser = createContentParser(schema);
+      outputParser = createAnthropicContentParser(schema);
       const jsonSchema = transformJSONSchema(toJsonSchema(schema));
       llm = this.withConfig({
         outputVersion: "v0",
@@ -1947,9 +1950,12 @@ export class ChatAnthropicMessages<
         } as Partial<CallOptions>);
 
         const raiseIfNoToolCalls = (message: AIMessageChunk) => {
+          // Schema enforcement failures are reported by the output parser,
+          // which also keeps `includeRaw` from throwing.
           if (
             (!message.tool_calls || message.tool_calls.length === 0) &&
-            !findRefusal(message)
+            !findRefusal(message) &&
+            !isSchemaEnforcementFailure(message)
           ) {
             throw new Error(thinkingAdmonition);
           }
