@@ -63,8 +63,8 @@ describe("convertGeminiPartsToToolCalls", () => {
     const secondCallToolCalls = convertGeminiPartsToToolCalls(parts);
 
     expect(firstCallToolCalls[0].id).not.toBe(secondCallToolCalls[0].id);
-    expect(firstCallToolCalls[0].id!.startsWith("lc-tool-call-"));
-    expect(secondCallToolCalls[0].id!.startsWith("lc-tool-call-"));
+    expect(firstCallToolCalls[0].id!.startsWith("lc-tool-call-")).toBe(true);
+    expect(secondCallToolCalls[0].id!.startsWith("lc-tool-call-")).toBe(true);
   });
 
   test("generates unique IDs for multiple tool calls in the same response", () => {
