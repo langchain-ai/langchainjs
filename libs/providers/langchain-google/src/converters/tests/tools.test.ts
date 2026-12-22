@@ -4,6 +4,7 @@ import {
   convertToolChoiceToGeminiConfig,
   schemaToGeminiParameters,
 } from "../generate_content/tools.js";
+import { convertToolsToInteractionsTools } from "../interactions/tools.js";
 
 describe("convertToolChoiceToGeminiConfig", () => {
   test("returns undefined when toolChoice is undefined", () => {
@@ -265,5 +266,69 @@ describe("schemaToGeminiParameters", () => {
       type: "string",
       nullable: true,
     });
+  });
+});
+
+describe("convertToolsToInteractionsTools", () => {
+  test("passes through tool_search tools", () => {
+    const tools = convertToolsToInteractionsTools([{ type: "tool_search" }]);
+    expect(tools).toEqual([{ type: "tool_search" }]);
+  });
+
+  test("preserves defer_loading and short_description on function declarations", () => {
+    const tools = convertToolsToInteractionsTools([
+      {
+        functionDeclarations: [
+          {
+            name: "lookup_invoice",
+            description: "Look up an invoice by ID",
+            parameters: { type: "object", properties: {} },
+            deferLoading: true,
+            shortDescription: "Lookup invoice",
+          },
+        ],
+      },
+    ]);
+    expect(tools).toEqual([
+      {
+        type: "function",
+        name: "lookup_invoice",
+        description: "Look up an invoice by ID",
+        parameters: { type: "object", properties: {} },
+        defer_loading: true,
+        short_description: "Lookup invoice",
+      },
+    ]);
+  });
+
+  test("maps ComputerUse mobile and desktop environments and safety options", () => {
+    const tools = convertToolsToInteractionsTools([
+      {
+        computerUse: {
+          environment: "ENVIRONMENT_MOBILE",
+          excludedPredefinedFunctions: ["drag_and_drop"],
+          enablePromptInjectionDetection: true,
+          disabledSafetyPolicies: ["financial_transactions"],
+        },
+      },
+      {
+        computerUse: {
+          environment: "ENVIRONMENT_DESKTOP",
+        },
+      },
+    ]);
+    expect(tools).toEqual([
+      {
+        type: "computer_use",
+        environment: "mobile",
+        excluded_predefined_functions: ["drag_and_drop"],
+        enable_prompt_injection_detection: true,
+        disabled_safety_policies: ["financial_transactions"],
+      },
+      {
+        type: "computer_use",
+        environment: "desktop",
+      },
+    ]);
   });
 });

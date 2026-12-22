@@ -17,6 +17,8 @@ describe("mapGeminiFinishReason", () => {
     ["BLOCKLIST", false, "refusal", "content_filter"],
     ["RECITATION", false, "content_filter", "content_filter"],
     ["IMAGE_SAFETY", false, "content_filter", "content_filter"],
+    ["ESCALATION", false, "content_filter", "content_filter"],
+    ["PUP_LIMITED_DISABLED", false, "content_filter", "content_filter"],
     ["MALFORMED_FUNCTION_CALL", false, "error", undefined],
     ["malformed_response", false, "error", undefined],
     ["SOMETHING_NEW", false, "other", undefined],

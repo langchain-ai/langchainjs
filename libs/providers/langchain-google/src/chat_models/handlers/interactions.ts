@@ -15,11 +15,7 @@ import { EventSourceParserStream } from "eventsource-parser/stream";
 import { GoogleChatApiHandler } from "./base.js";
 import { SafeJsonEventParserStream } from "../../utils/stream.js";
 import { usageMetadataToTokenUsage } from "../../utils/metadata.js";
-import {
-  getModelFamily,
-  getModelVersion,
-  normalizeModelName,
-} from "../../converters/shared/params.js";
+import { normalizeModelName } from "../../converters/shared/params.js";
 import { iife } from "../../utils/misc.js";
 import { NoCandidatesError, RequestError } from "../../utils/errors.js";
 import { convertAIMessageToText } from "../../converters/generate_content/messages.js";
@@ -35,6 +31,7 @@ import {
 } from "../../converters/interactions/tools.js";
 import {
   combineInteractionsFields,
+  convertFieldsToInteractionsImageTask,
   convertFieldsToInteractionsResponseFormat,
   convertFieldsToInteractionsServiceTier,
   convertFieldsToInteractionsSpeechConfig,
@@ -116,9 +113,8 @@ export class InteractionsApiHandler extends GoogleChatApiHandler<
     mediaResolution: Gemini.Interactions.MediaResolution | undefined,
     previousInteractionId?: string
   ) {
-    const model = normalizeModelName(this.params.model);
-    const supportsSystemInput =
-      getModelFamily(model) === "gemini" && Number(getModelVersion(model)) >= 4;
+    const [family, version] = normalizeModelName(this.params.model).split("-");
+    const supportsSystemInput = family === "gemini" && Number(version) >= 4;
     const continuation = supportsSystemInput && Boolean(previousInteractionId);
     const instruction = continuation
       ? undefined
@@ -478,6 +474,9 @@ export class InteractionsApiHandler extends GoogleChatApiHandler<
       fields
     );
     const speechConfig = convertFieldsToInteractionsSpeechConfig(fields);
+    const imageTaskConfig = convertFieldsToInteractionsImageTask(
+      fields.imageConfig
+    );
     const responseFormat = convertFieldsToInteractionsResponseFormat(fields);
     const safetySettings = convertSafetySettingsToInteractions(
       fields.safetySettings
@@ -503,8 +502,18 @@ export class InteractionsApiHandler extends GoogleChatApiHandler<
         : {}),
       ...(fields.seed !== undefined ? { seed: fields.seed } : {}),
       ...thinking,
-      ...(speechConfig ? { speech_config: speechConfig } : {}),
+      ...(imageTaskConfig ? { image_config: imageTaskConfig } : {}),
+      ...(speechConfig ? { structured_speech_config: speechConfig } : {}),
       ...(toolChoice ? { tool_choice: toolChoice } : {}),
+      ...(fields.streamFunctionCallArguments !== undefined
+        ? {
+            stream_function_call_arguments: fields.streamFunctionCallArguments,
+          }
+        : {}),
+      ...(fields.transcriptionConfig
+        ? { transcription_config: fields.transcriptionConfig }
+        : {}),
+      ...(fields.videoConfig ? { video_config: fields.videoConfig } : {}),
     };
 
     const hasGenerationConfig = Object.keys(generationConfig).length > 0;
@@ -525,6 +534,10 @@ export class InteractionsApiHandler extends GoogleChatApiHandler<
         ? { previous_interaction_id: fields.previousInteractionId }
         : {}),
       ...(fields.store !== undefined ? { store: fields.store } : {}),
+      ...(fields.labels ? { labels: fields.labels } : {}),
+      ...(fields.maxTotalTokens
+        ? { max_total_tokens: fields.maxTotalTokens }
+        : {}),
       ...(fields.background !== undefined
         ? { background: fields.background }
         : {}),

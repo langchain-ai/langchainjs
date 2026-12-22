@@ -114,14 +114,13 @@ export class AIMessage<TStructure extends MessageStructure = MessageStructure>
       // Convert content to content blocks if output version is v1.
       // Serialized LangGraph payloads often still carry string `content` even
       // when `output_version` is "v1"; normalize to an array before mutating.
-      if (
+      const isV1Content =
         initParams.response_metadata !== undefined &&
         "output_version" in initParams.response_metadata &&
         initParams.response_metadata.output_version === "v1" &&
-        initParams.content !== undefined
-      ) {
+        initParams.content !== undefined;
+      if (isV1Content) {
         initParams.contentBlocks = coerceToContentBlocks(initParams.content);
-        initParams.content = undefined;
       }
 
       if (initParams.contentBlocks !== undefined) {
@@ -175,6 +174,16 @@ export class AIMessage<TStructure extends MessageStructure = MessageStructure>
             })),
           ] as $InferToolCalls<TStructure>[];
         }
+      }
+
+      // Keep the normalized blocks under `content` only, otherwise it would be
+      // written twice.
+      if (isV1Content) {
+        initParams.content = initParams.contentBlocks as $InferMessageContent<
+          TStructure,
+          "ai"
+        >;
+        delete initParams.contentBlocks;
       }
     }
     // Sadly, TypeScript only allows super() calls at root if the class has

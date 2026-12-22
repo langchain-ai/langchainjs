@@ -21,6 +21,18 @@ midConversationTools = true
 midConversationSystemMessages = true
 midConversationTools = true
 
+[overrides."claude-opus-5-6"]
+structuredOutput = true
+toolChoice = false
+midConversationSystemMessages = true
+midConversationTools = true
+
+[overrides."claude-sonnet-5-6"]
+structuredOutput = true
+toolChoice = false
+midConversationSystemMessages = true
+midConversationTools = true
+
 [overrides."claude-sonnet-5-5"]
 midConversationSystemMessages = true
 midConversationTools = true

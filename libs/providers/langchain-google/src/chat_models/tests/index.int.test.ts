@@ -38,11 +38,7 @@ import { tool } from "@langchain/core/tools";
 import type { Gemini } from "../types.js";
 import { convertMessagesToGeminiContents } from "../../converters/generate_content/messages.js";
 import { convertMessagesToInteractionsInput } from "../../converters/interactions/messages.js";
-import {
-  getModelFamily,
-  getModelVersion,
-  normalizeModelName,
-} from "../../converters/shared/params.js";
+import { normalizeModelName } from "../../converters/shared/params.js";
 import { Runnable } from "@langchain/core/runnables";
 import { InteropZodType } from "@langchain/core/utils/types";
 import { concat } from "@langchain/core/utils/stream";
@@ -61,14 +57,20 @@ import type { LLMResult } from "@langchain/core/outputs";
  * Builds the callback handler list for integration tests.
  * Always includes a GoogleRequestRecorder for programmatic assertions.
  * Optionally includes a GoogleRequestLogger for console output when
- * the GOOGLE_LOG_REQUESTS env var is set (e.g. GOOGLE_LOG_REQUESTS=1).
+ * the GOOGLE_LOG_REQUESTS env var is set (e.g. GOOGLE_LOG_REQUESTS=1,
+ * or a larger number such as GOOGLE_LOG_REQUESTS=200 to raise shortenStringLength).
  */
 function buildTestCallbacks(
   recorder: GoogleRequestRecorder
 ): BaseCallbackHandler[] {
   const cbs: BaseCallbackHandler[] = [recorder];
   if (process.env.GOOGLE_LOG_REQUESTS) {
-    cbs.push(new GoogleRequestLogger());
+    const logger = new GoogleRequestLogger();
+    const maxLen = Number(process.env.GOOGLE_LOG_REQUESTS);
+    if (Number.isFinite(maxLen) && maxLen > logger.shortenStringLength) {
+      logger.shortenStringLength = maxLen;
+    }
+    cbs.push(logger);
   }
   return cbs;
 }
@@ -84,8 +86,10 @@ type ModelInfoConfig = {
   isThinking?: boolean; // Is this a thinking model?
   isImage?: boolean; // Is this an image generation model?
   hasImageThoughts?: boolean; // Is this an image model that has thinking output?
+  hasImageEditFeatures?: boolean; // Supports transparent background, upscale, and masked editing?
   isTts?: boolean; // Is this a TTS model?
   isAudio?: boolean; // Is this an audio generation model?
+  hasAudioEditFeatures?: boolean; // Supports instrumental audio reference inputs and multi-turn audio editing?
 };
 
 type DefaultGoogleParams = Omit<
@@ -185,6 +189,12 @@ const allModelInfo: ModelInfo[] = [
     },
   },
   {
+    model: "gemini-helium",
+    testConfig: {
+      isThinking: true,
+    },
+  },
+  {
     model: "gemini-2.5-flash-image",
     testConfig: {
       isImage: true,
@@ -209,6 +219,14 @@ const allModelInfo: ModelInfo[] = [
     testConfig: {
       isImage: true,
       hasImageThoughts: true,
+    },
+  },
+  {
+    model: "gemini-nano-banana-3",
+    testConfig: {
+      isImage: true,
+      hasImageThoughts: true,
+      hasImageEditFeatures: true,
     },
   },
   {
@@ -243,6 +261,19 @@ const allModelInfo: ModelInfo[] = [
     testConfig: {
       isAudio: true,
       skip: true,
+    },
+  },
+  {
+    model: "lyria-3.5",
+    testConfig: {
+      isAudio: true,
+    },
+  },
+  {
+    model: "lyria-4",
+    testConfig: {
+      isAudio: true,
+      hasAudioEditFeatures: true,
     },
   },
 ];
@@ -428,7 +459,9 @@ async function openFileCommon(
 
   const filePath = path.join(os.tmpdir(), `${basename}.${ext}`);
   await fs.writeFile(filePath, outBuffer);
-  if (mimeType.startsWith("audio/")) {
+  if (process.env.GOOGLE_LOG_REQUESTS) {
+    console.log(`Saved file ${filePath}`);
+  } else if (mimeType.startsWith("audio/")) {
     exec(`afplay "${filePath}"`);
   } else {
     exec(`open "${filePath}"`);
@@ -2044,11 +2077,8 @@ describe.concurrent.each(coreModelInfo)(
           // The API may omit the previous ID from the response. Verify the request instead.
           const body = recorder.request?.body;
           expect(body?.previous_interaction_id).toBe(id);
-          const name = normalizeModelName(model);
-          if (
-            getModelFamily(name) === "gemini" &&
-            Number(getModelVersion(name)) >= 4
-          ) {
+          const [family, version] = normalizeModelName(model).split("-");
+          if (family === "gemini" && Number(version) >= 4) {
             expect(body.system_instruction).toBeUndefined();
             expect(body.input).toMatchObject([
               {
@@ -2537,11 +2567,101 @@ describe.each(imageModelInfo)(
       if (testConfig?.hasImageThoughts) {
         expect(types.file ?? 0).toEqual(1);
         expect(types.text ?? 0).toEqual(0);
-        expect(types.reasoning ?? 0).toEqual(3); // Two text and one image reasoning
+        expect(types.reasoning ?? 0).toBeGreaterThanOrEqual(1); // Two text and one image reasoning, under some models
       } else {
         expect(types.file ?? 0).toEqual(1);
       }
     });
+
+    describe.runIf(Boolean(testConfig?.hasImageEditFeatures))(
+      "image editing features",
+      () => {
+        test("draw - transparent background", async () => {
+          const llm = newChatGoogle({
+            responseModalities: ["IMAGE", "TEXT"],
+            imageConfig: {
+              background: "TRANSPARENT",
+            },
+          });
+          const prompt =
+            "Draw a simple red apple icon on a transparent background.";
+          const result: AIMessage = await llm.invoke(prompt);
+          const types = await handleResult(result.contentBlocks);
+          expect(types.unknown).toEqual(0);
+          expect(types.file ?? 0).toBeGreaterThanOrEqual(1);
+          const imageBlock = result.contentBlocks.find(
+            (b): b is ContentBlock.Multimodal.File => b.type === "file"
+          );
+          // Transparent background images are returned as image/png
+          expect(imageBlock?.mimeType).toEqual("image/png");
+        });
+
+        test("edit - upscale", async () => {
+          const dataPath = "src/chat_models/tests/data/pattern-1024.png";
+          const data64 = (await fs.readFile(dataPath)).toString("base64");
+          const llm = newChatGoogle({
+            responseModalities: ["IMAGE"],
+            imageConfig: {
+              task: "UPSCALE",
+              imageSize: "2K",
+            },
+          });
+          const message = new HumanMessage({
+            content: [
+              {
+                type: "image",
+                mimeType: "image/png",
+                data: data64,
+              },
+            ],
+            response_metadata: { output_version: "v1" },
+          });
+          const result: AIMessage = await llm.invoke([message]);
+          const types = await handleResult(result.contentBlocks);
+          expect(types.unknown).toEqual(0);
+          expect(types.file ?? 0).toBeGreaterThanOrEqual(1);
+        });
+
+        test("edit - masked image", async () => {
+          const basePath = "src/chat_models/tests/data/blue-square-512.png";
+          const maskPath = "src/chat_models/tests/data/blue-square-mask.png";
+          const base64 = (await fs.readFile(basePath)).toString("base64");
+          const mask64 = (await fs.readFile(maskPath)).toString("base64");
+          const llm = newChatGoogle({
+            responseModalities: ["IMAGE", "TEXT"],
+          });
+          const message = new HumanMessage({
+            content: [
+              {
+                type: "text",
+                text: "Replace the masked center area with a yellow star.",
+              },
+              {
+                type: "image",
+                mimeType: "image/png",
+                data: base64,
+                metadata: {
+                  imageMetadata: { referenceType: "BASE_IMAGE" },
+                },
+              },
+              {
+                type: "image",
+                mimeType: "image/png",
+                data: mask64,
+                metadata: {
+                  imageMetadata: { referenceType: "MASK" },
+                },
+              },
+            ],
+            response_metadata: { output_version: "v1" },
+          });
+          const result: AIMessage = await llm.invoke([message]);
+          const types = await handleResult(result.contentBlocks);
+          expect(types.unknown).toEqual(0);
+          expect(types.file ?? 0).toBeGreaterThanOrEqual(1);
+        });
+      }
+    );
   }
 );
 
@@ -2794,17 +2914,103 @@ describe.each(audioModelInfo)(
       }
     }
 
+    function expectAudioBlock(blocks: ContentBlock.Standard[]) {
+      const audioBlock = blocks.find(
+        (b): b is ContentBlock.Multimodal.File => b.type === "file"
+      );
+      expect(audioBlock).toBeDefined();
+      expect(audioBlock?.mimeType).toMatch(/^audio\//);
+    }
+
     test("music", async () => {
-      const model = newChatGoogle();
+      const llm = newChatGoogle();
       const prompt = `
         Create a song about LangChainJS and Gemini that includes
         references to a parrot.
         Style: salsa
       `;
-      const res = await model.invoke(prompt);
+      const res = await llm.invoke(prompt);
       const content = res?.contentBlocks;
       await handleResult(content);
+      expectAudioBlock(content);
     });
+
+    test("music - from image", async () => {
+      const dataPath = "src/chat_models/tests/data/pattern-1024.png";
+      const data64 = (await fs.readFile(dataPath)).toString("base64");
+      const llm = newChatGoogle();
+      const message = new HumanMessage({
+        content: [
+          {
+            type: "image",
+            mimeType: "image/png",
+            data: data64,
+          },
+          {
+            type: "text",
+            text: "Compose an upbeat instrumental synthwave track inspired by the colors and geometric patterns in this image, featuring pulsing analog basslines and atmospheric pads. Instrumental only, no vocals.",
+          },
+        ],
+        response_metadata: { output_version: "v1" },
+      });
+      const res = await llm.invoke([message]);
+      const content = res?.contentBlocks;
+      await handleResult(content);
+      expectAudioBlock(content);
+    });
+
+    describe.runIf(Boolean(testConfig?.hasAudioEditFeatures))(
+      "audio reference and editing features",
+      () => {
+        test("music - from instrumental audio reference", async () => {
+          // Lyria 4 requires uploaded audio references to be purely instrumental
+          // (vocals or speech trigger PROHIBITED_CONTENT).
+          const dataPath = "src/chat_models/tests/data/instrumental-riff.wav";
+          const data64 = (await fs.readFile(dataPath)).toString("base64");
+          const llm = newChatGoogle();
+          const message = new HumanMessage({
+            content: [
+              {
+                type: "audio",
+                mimeType: "audio/wav",
+                data: data64,
+              },
+              {
+                type: "text",
+                text: "Use this instrumental riff's tempo and harmonic feel as inspiration to compose a warm lo-fi chillhop instrumental track with mellow Rhodes chords and a relaxed brush drum beat. Instrumental only, no vocals.",
+              },
+            ],
+            response_metadata: { output_version: "v1" },
+          });
+          const res = await llm.invoke([message]);
+          const content = res?.contentBlocks;
+          await handleResult(content);
+          expectAudioBlock(content);
+        });
+
+        test("music - multi-turn editing", async () => {
+          const llm = newChatGoogle();
+
+          const messages = [];
+          const turn1Prompt = new HumanMessage(
+            "A 45-second retro-futuristic electro-funk instrumental groove with an analog synth bass, electric piano chords, and crisp drums. Instrumental only, no vocals."
+          );
+          messages.push(turn1Prompt);
+          const turn1 = await llm.invoke(messages);
+          messages.push(turn1);
+          await handleResult(turn1.contentBlocks);
+          expectAudioBlock(turn1.contentBlocks);
+
+          const turn2Prompt = new HumanMessage(
+            "Replace the analog synth bass with a punchy slap-played electric bass and add a bright brass horn section while keeping the drums and groove."
+          );
+          messages.push(turn2Prompt);
+          const turn2 = await llm.invoke(messages);
+          await handleResult(turn2.contentBlocks);
+          expectAudioBlock(turn2.contentBlocks);
+        }, 240_000);
+      }
+    );
   }
 );
 

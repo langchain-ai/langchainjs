@@ -101,6 +101,7 @@ export class ChatOpenAIResponses<
     if (strict === undefined && this.supportsStrictToolCalling !== undefined) {
       strict = this.supportsStrictToolCalling;
     }
+    const maxTokens = options?.maxTokens ?? this.maxTokens;
 
     const params: ChatResponsesInvocationParams = {
       model: this.model,
@@ -178,7 +179,7 @@ export class ChatOpenAIResponses<
         return { format, verbosity: options?.verbosity };
       })(),
       parallel_tool_calls: options?.parallel_tool_calls,
-      max_output_tokens: this.maxTokens === -1 ? undefined : this.maxTokens,
+      max_output_tokens: maxTokens === -1 ? undefined : maxTokens,
       ...(this.zdrEnabled ? { store: false } : {}),
       ...this.modelKwargs,
       prompt_cache_key:

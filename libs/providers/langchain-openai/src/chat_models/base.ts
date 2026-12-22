@@ -125,6 +125,12 @@ export interface BaseChatOpenAICallOptions
   seed?: number;
 
   /**
+   * Maximum number of tokens to generate for this call, in place of the
+   * model's `maxTokens`. Pass -1 to send no limit.
+   */
+  maxTokens?: number;
+
+  /**
    * Additional options to pass to streamed completions.
    * If provided, this takes precedence over "streamUsage" set at
    * initialization time.
