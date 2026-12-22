@@ -224,11 +224,11 @@ export class AsyncGeneratorWithSetup<
           this.firstResult = this.signal
             ? raceWithSignal(params.generator.next(), this.signal)
             : params.generator.next();
-          if (params.startSetup) {
-            this.firstResult.then(params.startSetup).then(resolve, reject);
-          } else {
-            this.firstResult.then((_result) => resolve(undefined as S), reject);
-          }
+          const setupDone = params.startSetup
+            ? this.firstResult.then(params.startSetup)
+            : this.firstResult.then(() => undefined as S);
+          setupDone.then(resolve, reject);
+          await setupDone.catch(() => {});
         },
         true
       );

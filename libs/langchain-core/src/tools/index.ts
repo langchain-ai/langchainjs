@@ -943,7 +943,7 @@ export function tool<
             async () => {
               try {
                 // oxlint-disable-next-line @typescript-eslint/no-explicit-any
-                resolve(func(input as any, childConfig as any));
+                resolve(await func(input as any, childConfig as any));
               } catch (e) {
                 reject(e);
               }
