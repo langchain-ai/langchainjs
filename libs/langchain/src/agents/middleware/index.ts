@@ -91,6 +91,10 @@ export {
   providerToolSearchMiddleware,
   type ProviderToolSearchMiddlewareConfig,
 } from "./providerToolSearch.js";
+export {
+  toolSearchMiddleware,
+  type ToolSearchMiddlewareConfig,
+} from "./toolSearch.js";
 
 /**
  * Provider specific middleware
