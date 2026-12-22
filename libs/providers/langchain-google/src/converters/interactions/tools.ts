@@ -18,6 +18,7 @@ const INTERACTIONS_TOOL_TYPES = new Set([
   "file_search",
   "google_maps",
   "mcp_server",
+  "tool_search",
 ]);
 
 /**
@@ -78,14 +79,29 @@ function convertGenerateContentToolToInteractionsTools(
     Array.isArray(tool.functionDeclarations)
   ) {
     for (const decl of tool.functionDeclarations) {
+      const declExt = decl as Gemini.Tools.FunctionDeclaration & {
+        defer_loading?: boolean;
+        deferLoading?: boolean;
+        short_description?: string;
+        shortDescription?: string;
+      };
       const parameters = (decl.parameters ?? decl.parametersJsonSchema) as
         | Record<string, unknown>
         | undefined;
+      const deferLoading = declExt.deferLoading ?? declExt.defer_loading;
+      const shortDescription =
+        declExt.shortDescription ?? declExt.short_description;
       results.push({
         type: "function",
         name: decl.name ?? "",
         description: decl.description ?? "A function available to call.",
         ...(parameters ? { parameters } : {}),
+        ...(typeof deferLoading === "boolean"
+          ? { defer_loading: deferLoading }
+          : {}),
+        ...(typeof shortDescription === "string"
+          ? { short_description: shortDescription }
+          : {}),
       });
     }
   }
@@ -93,9 +109,7 @@ function convertGenerateContentToolToInteractionsTools(
   if ("googleSearch" in tool && tool.googleSearch) {
     const gs = tool.googleSearch as Gemini.Tools.GoogleSearch &
       Record<string, unknown>;
-    const searchTypes: Array<
-      "web_search" | "image_search" | "enterprise_web_search"
-    > = [];
+    const searchTypes: Array<"web_search" | "image_search"> = [];
     if (gs.searchTypes?.webSearch) {
       searchTypes.push("web_search");
     }
@@ -170,18 +184,40 @@ function convertGenerateContentToolToInteractionsTools(
     const cu = tool.computerUse as Gemini.Tools.ComputerUse &
       Record<string, unknown>;
     const rawEnv = cu.environment;
-    const environment =
-      rawEnv === "ENVIRONMENT_BROWSER" || rawEnv === "browser"
-        ? ("browser" as const)
-        : undefined;
+    let environment: Gemini.Interactions.ComputerUse["environment"];
+    if (rawEnv === "ENVIRONMENT_BROWSER" || rawEnv === "browser") {
+      environment = "browser";
+    } else if (rawEnv === "ENVIRONMENT_MOBILE" || rawEnv === "mobile") {
+      environment = "mobile";
+    } else if (rawEnv === "ENVIRONMENT_DESKTOP" || rawEnv === "desktop") {
+      environment = "desktop";
+    }
     const excludedPredefinedFunctions =
-      (cu.excluded_predefined_functions as string[] | undefined) ??
-      cu.excludedPredefinedFunctions;
+      cu.excludedPredefinedFunctions ??
+      (cu.excluded_predefined_functions as string[] | undefined);
+    const enablePromptInjectionDetection =
+      (cu.enablePromptInjectionDetection as boolean | undefined) ??
+      (cu.enable_prompt_injection_detection as boolean | undefined);
+    const disabledSafetyPolicies =
+      (cu.disabledSafetyPolicies as
+        | Gemini.Interactions.ComputerUse["disabled_safety_policies"]
+        | undefined) ??
+      (cu.disabled_safety_policies as
+        | Gemini.Interactions.ComputerUse["disabled_safety_policies"]
+        | undefined);
     results.push({
       type: "computer_use",
       ...(environment ? { environment } : {}),
       ...(excludedPredefinedFunctions
         ? { excluded_predefined_functions: excludedPredefinedFunctions }
+        : {}),
+      ...(typeof enablePromptInjectionDetection === "boolean"
+        ? {
+            enable_prompt_injection_detection: enablePromptInjectionDetection,
+          }
+        : {}),
+      ...(disabledSafetyPolicies
+        ? { disabled_safety_policies: disabledSafetyPolicies }
         : {}),
     });
   }
@@ -273,7 +309,15 @@ export const convertToolsToInteractionsTools: Converter<
       "name" in tool &&
       typeof tool.name === "string"
     ) {
-      const funcDecl = tool as Partial<Gemini.Tools.FunctionDeclaration>;
+      const funcDecl = tool as Partial<Gemini.Tools.FunctionDeclaration> & {
+        defer_loading?: boolean;
+        deferLoading?: boolean;
+        short_description?: string;
+        shortDescription?: string;
+      };
+      const deferLoading = funcDecl.deferLoading ?? funcDecl.defer_loading;
+      const shortDescription =
+        funcDecl.shortDescription ?? funcDecl.short_description;
       interactionsTools.push({
         type: "function",
         name: funcDecl.name!,
@@ -285,6 +329,12 @@ export const convertToolsToInteractionsTools: Converter<
                 unknown
               >,
             }
+          : {}),
+        ...(typeof deferLoading === "boolean"
+          ? { defer_loading: deferLoading }
+          : {}),
+        ...(typeof shortDescription === "string"
+          ? { short_description: shortDescription }
           : {}),
       });
       continue;

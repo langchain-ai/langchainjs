@@ -13,7 +13,18 @@ reasoningEffortDefault = "high"
 reasoningEffortLevels = ["minimal", "low", "medium", "high"]
 reasoningEffortDefault = "high"
 
+[overrides."gemini-3-pro-preview"]
+reasoningEffortLevels = ["low", "high"]
+reasoningEffortDefault = "high"
+
+[overrides."gemini-3-pro-image"]
+reasoningEffortLevels = ["low", "high"]
+
 [overrides."gemini-3.1-flash-image-preview"]
+reasoningEffortLevels = ["minimal", "high"]
+reasoningEffortDefault = "minimal"
+
+[overrides."gemini-3.1-flash-image"]
 reasoningEffortLevels = ["minimal", "high"]
 reasoningEffortDefault = "minimal"
 
@@ -23,6 +34,10 @@ reasoningEffortDefault = "minimal"
 
 [overrides."gemini-3.1-flash-lite-preview"]
 reasoningEffortLevels = ["minimal", "low", "medium", "high"]
+reasoningEffortDefault = "minimal"
+
+[overrides."gemini-3.1-flash-lite-image"]
+reasoningEffortLevels = ["minimal", "high"]
 reasoningEffortDefault = "minimal"
 
 [overrides."gemini-3.1-pro-preview"]
@@ -45,6 +60,14 @@ reasoningEffortDefault = "minimal"
 reasoningEffortLevels = ["minimal", "low", "medium", "high"]
 reasoningEffortDefault = "medium"
 
+[overrides."gemini-3.7-flash"]
+reasoningEffortLevels = ["low", "medium", "high"]
+reasoningEffortDefault = "medium"
+
+[overrides."gemini-3.8-flash"]
+reasoningEffortLevels = ["low", "medium", "high"]
+reasoningEffortDefault = "medium"
+
 [overrides."gemini-4-argon"]
 maxOutputTokens = 65536
 reasoningEffortLevels = ["low", "medium", "high"]
@@ -61,3 +84,37 @@ reasoningEffortDefault = "high"
 [overrides."gemini-4-neon"]
 reasoningEffortLevels = ["low", "medium", "high", "xhigh"]
 reasoningEffortDefault = "high"
+
+[overrides."gemini-helium"]
+reasoningEffortLevels = ["minimal", "low", "medium", "high", "xhigh"]
+reasoningEffortDefault = "high"
+
+[overrides."gemini-nano-banana-3"]
+# models.dev lists this model only in its v2 data, which the generator does not
+# read yet, so the full profile is defined here.
+maxInputTokens = 131072
+maxOutputTokens = 65536
+imageInputs = true
+audioInputs = false
+pdfInputs = false
+videoInputs = true
+reasoningOutput = true
+imageOutputs = true
+audioOutputs = false
+videoOutputs = false
+toolCalling = false
+structuredOutput = false
+reasoningEffortLevels = ["minimal", "medium", "high"]
+reasoningEffortDefault = "medium"
+
+[overrides."lyria-3.5"]
+reasoningOutput = false
+audioInputs = false
+audioOutputs = true
+imageInputs = true
+
+[overrides."lyria-4"]
+reasoningOutput = false
+audioInputs = true
+audioOutputs = true
+imageInputs = false
