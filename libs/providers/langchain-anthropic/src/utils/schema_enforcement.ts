@@ -1,4 +1,8 @@
-import type { BaseMessage } from "@langchain/core/messages";
+import {
+  AIMessageChunk,
+  type BaseMessage,
+  isBaseMessage,
+} from "@langchain/core/messages";
 import type { Callbacks } from "@langchain/core/callbacks/manager";
 import {
   BaseOutputParser,
@@ -7,7 +11,12 @@ import {
   StandardSchemaOutputParser,
   StructuredOutputParser,
 } from "@langchain/core/output_parsers";
-import type { ChatGeneration, Generation } from "@langchain/core/outputs";
+import {
+  ChatGenerationChunk,
+  type ChatGeneration,
+  type Generation,
+} from "@langchain/core/outputs";
+import { deepCompareStrict } from "@langchain/core/utils/json_schema";
 import {
   isSerializableSchema,
   type SerializableSchema,
@@ -49,14 +58,52 @@ export function throwIfSchemaEnforcementFailed(message?: BaseMessage): void {
   }
 }
 
-function checkGenerations(generations: Generation[] | ChatGeneration[]): void {
+/**
+ * Checks for a schema enforcement failure, then keeps only the last text
+ * block of a response with several.
+ *
+ * With server tools, Claude can write text or stale JSON in text blocks before
+ * the tool call; the structured output is the last text block. The generation's
+ * `text` joins every block, which would parse the wrong object or fail.
+ */
+function prepareGenerations<G extends Generation | ChatGeneration>(
+  generations: G[]
+): G[] {
   const generation = generations[0];
-  if (generation && "message" in generation) {
-    throwIfSchemaEnforcementFailed(generation.message);
+  if (!generation || !("message" in generation)) {
+    return generations;
   }
+  throwIfSchemaEnforcementFailed(generation.message);
+  const { content } = generation.message;
+  if (!Array.isArray(content)) {
+    return generations;
+  }
+  const texts = content.flatMap((block) =>
+    typeof block === "object" &&
+    block !== null &&
+    block.type === "text" &&
+    "text" in block &&
+    typeof block.text === "string" &&
+    block.text.trim() !== ""
+      ? [block.text]
+      : []
+  );
+  if (texts.length < 2) {
+    return generations;
+  }
+  return [
+    {
+      text: texts[texts.length - 1],
+      message: generation.message,
+      generationInfo: generation.generationInfo,
+    } as G,
+  ];
 }
 
-/** `JsonOutputParser` that throws on a schema enforcement failure. */
+/**
+ * `JsonOutputParser` that throws on a schema enforcement failure and parses
+ * the last text block.
+ */
 class AnthropicJsonOutputParser<
   // oxlint-disable-next-line @typescript-eslint/no-explicit-any
   T extends Record<string, any> = Record<string, any>,
@@ -64,20 +111,69 @@ class AnthropicJsonOutputParser<
   async parsePartialResult(
     generations: ChatGeneration[] | Generation[]
   ): Promise<T | undefined> {
-    checkGenerations(generations);
-    return super.parsePartialResult(generations);
+    return super.parsePartialResult(prepareGenerations(generations));
+  }
+
+  /**
+   * Core's cumulative transform only accepts string content. Claude streams
+   * content blocks whenever thinking or tools are on, which is always the case
+   * on models with always-on thinking, so accumulate the message chunks here.
+   */
+  override async *_transform(
+    inputGenerator: AsyncGenerator<string | BaseMessage>
+  ): AsyncGenerator<T> {
+    let accumulated: AIMessageChunk | undefined;
+    let accumulatedText = "";
+    let prevParsed: T | undefined;
+    for await (const chunk of inputGenerator) {
+      let parsed: T | undefined;
+      if (isBaseMessage(chunk)) {
+        const messageChunk = AIMessageChunk.isInstance(chunk)
+          ? chunk
+          : new AIMessageChunk({
+              content: chunk.content,
+              response_metadata: chunk.response_metadata,
+            });
+        accumulated = accumulated
+          ? accumulated.concat(messageChunk)
+          : messageChunk;
+        parsed = await this.parsePartialResult([
+          new ChatGenerationChunk({
+            message: accumulated,
+            text: accumulated.text,
+          }),
+        ]);
+      } else {
+        accumulatedText += chunk;
+        parsed = await this.parsePartialResult([{ text: accumulatedText }]);
+      }
+      if (
+        parsed !== undefined &&
+        parsed !== null &&
+        !deepCompareStrict(parsed, prevParsed)
+      ) {
+        if (this.diff) {
+          yield this._diff(prevParsed, parsed) as unknown as T;
+        } else {
+          yield parsed;
+        }
+        prevParsed = parsed;
+      }
+    }
   }
 
   override async parseResult(
     generations: Generation[] | ChatGeneration[],
     callbacks?: Callbacks
   ): Promise<T> {
-    checkGenerations(generations);
-    return super.parseResult(generations, callbacks);
+    return super.parseResult(prepareGenerations(generations), callbacks);
   }
 }
 
-/** `StructuredOutputParser` that throws on a schema enforcement failure. */
+/**
+ * `StructuredOutputParser` that throws on a schema enforcement failure and
+ * parses the last text block.
+ */
 class AnthropicStructuredOutputParser<
   T extends InteropZodType,
 > extends StructuredOutputParser<T> {
@@ -85,12 +181,14 @@ class AnthropicStructuredOutputParser<
     generations: Generation[] | ChatGeneration[],
     callbacks?: Callbacks
   ) {
-    checkGenerations(generations);
-    return super.parseResult(generations, callbacks);
+    return super.parseResult(prepareGenerations(generations), callbacks);
   }
 }
 
-/** `StandardSchemaOutputParser` that throws on a schema enforcement failure. */
+/**
+ * `StandardSchemaOutputParser` that throws on a schema enforcement failure
+ * and parses the last text block.
+ */
 class AnthropicStandardSchemaOutputParser<
   // oxlint-disable-next-line @typescript-eslint/no-explicit-any
   RunOutput extends Record<string, any> = Record<string, any>,
@@ -99,14 +197,13 @@ class AnthropicStandardSchemaOutputParser<
     generations: Generation[] | ChatGeneration[],
     callbacks?: Callbacks
   ): Promise<RunOutput> {
-    checkGenerations(generations);
-    return super.parseResult(generations, callbacks);
+    return super.parseResult(prepareGenerations(generations), callbacks);
   }
 }
 
 /**
  * Anthropic counterpart of core's `createContentParser`, whose parsers also
- * throw on a schema enforcement failure.
+ * throw on a schema enforcement failure and parse the last text block.
  */
 export function createAnthropicContentParser<
   // oxlint-disable-next-line @typescript-eslint/no-explicit-any
