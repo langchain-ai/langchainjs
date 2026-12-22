@@ -1,14 +1,27 @@
 import type { AIMessage, AIMessageChunk } from "../ai.js";
 import type { ContentBlock } from "../content/index.js";
+import type { FinishReason } from "../../language_models/event.js";
 
-import { ChatAnthropicTranslator } from "./anthropic.js";
-import { ChatBedrockConverseTranslator } from "./bedrock_converse.js";
+import {
+  ChatAnthropicTranslator,
+  translateAnthropicFinishReason,
+} from "./anthropic.js";
+import {
+  ChatBedrockConverseTranslator,
+  translateBedrockConverseFinishReason,
+} from "./bedrock_converse.js";
 import { ChatDeepSeekTranslator } from "./deepseek.js";
-import { ChatGoogleGenAITranslator } from "./google_genai.js";
+import {
+  ChatGoogleGenAITranslator,
+  translateGeminiFinishReason,
+} from "./google_genai.js";
 import { ChatVertexTranslator } from "./google_vertexai.js";
 import { ChatGroqTranslator } from "./groq.js";
-import { ChatOllamaTranslator } from "./ollama.js";
-import { ChatOpenAITranslator } from "./openai.js";
+import { ChatOllamaTranslator, translateOllamaFinishReason } from "./ollama.js";
+import {
+  ChatOpenAITranslator,
+  translateChatCompletionsFinishReason,
+} from "./openai.js";
 import { ChatOpenRouterTranslator } from "./openrouter.js";
 import { ChatXAITranslator } from "./xai.js";
 import { ChatGoogleTranslator } from "./google.js";
@@ -16,6 +29,9 @@ import { ChatGoogleTranslator } from "./google.js";
 export interface StandardContentBlockTranslator {
   translateContent(message: AIMessage): Array<ContentBlock.Standard>;
   translateContentChunk(chunk: AIMessageChunk): Array<ContentBlock.Standard>;
+  translateFinishReason?(
+    metadata: Record<string, unknown>
+  ): FinishReason | undefined;
 }
 
 type TranslatorRegistry = Map<string, StandardContentBlockTranslator>;
@@ -60,4 +76,41 @@ export function getTranslator(
       ? registry.get(modelProvider.replaceAll("_", "-"))
       : undefined)
   );
+}
+
+function translateFinishReasonFallback(
+  metadata: Record<string, unknown>
+): FinishReason | undefined {
+  const raw = metadata.finish_reason ?? metadata.finishReason;
+  // Gemini's finish reasons are upper-case enum names (`STOP`, `MAX_TOKENS`).
+  if (
+    typeof raw === "string" &&
+    raw === raw.toUpperCase() &&
+    raw !== raw.toLowerCase()
+  ) {
+    return translateGeminiFinishReason(metadata);
+  }
+  return (
+    translateChatCompletionsFinishReason(metadata) ??
+    translateAnthropicFinishReason(metadata) ??
+    translateBedrockConverseFinishReason(metadata) ??
+    translateOllamaFinishReason(metadata)
+  );
+}
+
+/**
+ * Derives the standard finish reason from a message's `response_metadata`,
+ * using the translator for its `model_provider`. Without one, each known
+ * provider's raw shape is tried.
+ * @internal
+ */
+export function deriveFinishReason(
+  metadata: Record<string, unknown>
+): FinishReason | undefined {
+  const provider = metadata.model_provider;
+  const translate =
+    (typeof provider === "string" && provider !== ""
+      ? getTranslator(provider)?.translateFinishReason
+      : undefined) ?? translateFinishReasonFallback;
+  return translate(metadata);
 }

@@ -1,5 +1,6 @@
 import { AIMessage } from "../ai.js";
 import { ContentBlock } from "../content/index.js";
+import { translateChatCompletionsFinishReason } from "./openai.js";
 import type { StandardContentBlockTranslator } from "./index.js";
 import { _isArray, _isObject, _isString } from "./utils.js";
 
@@ -124,4 +125,5 @@ export function convertToV1FromXAIMessage(
 export const ChatXAITranslator: StandardContentBlockTranslator = {
   translateContent: convertToV1FromXAIMessage,
   translateContentChunk: convertToV1FromXAIMessage,
+  translateFinishReason: translateChatCompletionsFinishReason,
 };

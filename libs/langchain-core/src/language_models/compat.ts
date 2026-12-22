@@ -16,6 +16,7 @@ import {
   readFinishFields,
   toLegacyFinishReason,
 } from "./finish_reason.js";
+import { deriveFinishReason } from "../messages/block_translators/index.js";
 
 const MIME_TYPE_BY_AUDIO_FORMAT: Record<string, string> = {
   wav: "audio/wav",
@@ -161,6 +162,7 @@ export async function* convertChunksToEvents(
   let audioStream: AudioStreamState | undefined;
   const emittedImageKeys = new Set<string>();
   let finishFields: FinishFields = {};
+  const finishMetadata: Record<string, unknown> = {};
   let sawToolCalls = false;
   let sawRefusal = false;
 
@@ -173,6 +175,11 @@ export async function* convertChunksToEvents(
       ...readFinishFields(chunk.generationInfo),
       ...readFinishFields(msg.response_metadata),
     };
+    for (const source of [chunk.generationInfo, msg.response_metadata]) {
+      for (const [key, value] of Object.entries(source ?? {})) {
+        if (value != null) finishMetadata[key] = value;
+      }
+    }
     if (
       AIMessageChunk.isInstance(msg) &&
       (msg.tool_call_chunks?.length ?? 0) > 0
@@ -434,7 +441,7 @@ export async function* convertChunksToEvents(
   }
 
   const normalizedFinishReason = correctFinishReason(
-    finishFields.normalizedFinishReason,
+    finishFields.normalizedFinishReason ?? deriveFinishReason(finishMetadata),
     { hasToolCalls: sawToolCalls, hasRefusal: sawRefusal }
   );
   yield {

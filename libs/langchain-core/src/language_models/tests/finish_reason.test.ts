@@ -6,6 +6,7 @@ import type { ChatModelStreamEvent, MessageFinishEvent } from "../event.js";
 import {
   correctFinishReason,
   readFinishFields,
+  resolveNormalizedFinishReason,
   toLegacyFinishReason,
 } from "../finish_reason.js";
 import { ChatModelStream } from "../stream.js";
@@ -154,7 +155,7 @@ describe("convertChunksToEvents finish fields", () => {
     expect(finish.normalizedFinishReason).toBe("refusal");
   });
 
-  test("no provider fields omits finish fields", async () => {
+  test("derives the normalized reason when the provider set none", async () => {
     const finish = await lastEvent([
       new ChatGenerationChunk({
         text: "hi",
@@ -162,6 +163,42 @@ describe("convertChunksToEvents finish fields", () => {
           content: "hi",
           response_metadata: { stop_reason: "end_turn" },
         }),
+      }),
+    ]);
+    expect(finish).not.toHaveProperty("finishReason");
+    expect(finish.normalizedFinishReason).toBe("stop");
+    expect(finish.reason).toBe("stop");
+  });
+
+  test("derives across chunks and generationInfo", async () => {
+    const finish = await lastEvent([
+      new ChatGenerationChunk({
+        text: "",
+        message: new AIMessageChunk({
+          content: "",
+          response_metadata: { model_provider: "google-genai" },
+          tool_call_chunks: [
+            { id: "call_1", name: "search", args: "{}", index: 0 },
+          ],
+        }),
+      }),
+      new ChatGenerationChunk({
+        text: "",
+        message: new AIMessageChunk({
+          content: "",
+          response_metadata: { finishReason: null },
+        }),
+        generationInfo: { finishReason: "STOP" },
+      }),
+    ]);
+    expect(finish.normalizedFinishReason).toBe("tool_call");
+  });
+
+  test("no finish reason omits finish fields", async () => {
+    const finish = await lastEvent([
+      new ChatGenerationChunk({
+        text: "hi",
+        message: new AIMessageChunk({ content: "hi" }),
       }),
     ]);
     expect(finish).not.toHaveProperty("finishReason");
@@ -236,5 +273,45 @@ describe("toLegacyFinishReason", () => {
     [undefined, undefined],
   ] as const)("%s -> %s", (input, expected) => {
     expect(toLegacyFinishReason(input)).toBe(expected);
+  });
+});
+
+describe("resolveNormalizedFinishReason", () => {
+  test("prefers the provider's value and corrects it", () => {
+    expect(
+      resolveNormalizedFinishReason(
+        { stop_reason: "max_tokens", normalized_finish_reason: "stop" },
+        { hasToolCalls: true }
+      )
+    ).toBe("tool_call");
+  });
+
+  test("derives over a non-string provider value", () => {
+    expect(
+      resolveNormalizedFinishReason(
+        {
+          model_provider: "openai",
+          finish_reason: "length",
+          normalized_finish_reason: 1,
+        },
+        {}
+      )
+    ).toBe("length");
+  });
+
+  test("a refusal block wins over the derived value", () => {
+    expect(
+      resolveNormalizedFinishReason(
+        { model_provider: "openai", finish_reason: "stop" },
+        { hasRefusal: true }
+      )
+    ).toBe("refusal");
+  });
+
+  test("is undefined without a finish reason", () => {
+    expect(resolveNormalizedFinishReason(undefined, {})).toBeUndefined();
+    expect(
+      resolveNormalizedFinishReason({ model_provider: "openai" }, {})
+    ).toBeUndefined();
   });
 });
