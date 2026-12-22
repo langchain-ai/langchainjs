@@ -43,6 +43,9 @@ export type MessageContentReasoningBlockReasoningText = {
 export type MessageContentReasoningBlockRedacted = {
   type: "reasoning_content";
   redactedContent: string;
+  // Set only on streamed fragments, so fragments of one content block can be
+  // told apart from complete blocks returned by a non-streaming response.
+  index?: number;
 };
 
 export type MessageContentReasoningBlockReasoningTextPartial = {
