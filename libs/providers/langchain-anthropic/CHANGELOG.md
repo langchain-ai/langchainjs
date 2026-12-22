@@ -1,5 +1,11 @@
 # @langchain/anthropic
 
+## 1.6.12
+
+### Patch Changes
+
+- [#11917](https://github.com/langchain-ai/langchainjs/pull/11917) [`0c7b336`](https://github.com/langchain-ai/langchainjs/commit/0c7b336467f9a79a889074f8c58cba8134258cb6) Thanks [@zduric-langchain](https://github.com/zduric-langchain)! - fix(anthropic): report thinking tokens in `usage_metadata.output_token_details.reasoning`
+
 ## 1.6.11
 
 ### Patch Changes
