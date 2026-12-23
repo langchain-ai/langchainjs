@@ -1,5 +1,11 @@
 # @langchain/mcp-adapters
 
+## 1.1.5
+
+### Patch Changes
+
+- [#12554](https://github.com/langchain-ai/langchainjs/pull/12554) [`12f0edb`](https://github.com/langchain-ai/langchainjs/commit/12f0edb047ddbb84ca3da657a2ec3e50cb0d0b72) Thanks [@byhow](https://github.com/byhow)! - Reject MCP tool input schemas nested more than 128 levels deep or whose `$ref` expansion exceeds 100,000 nodes, instead of overflowing the stack or exhausting memory.
+
 ## 1.1.4
 
 ### Patch Changes
