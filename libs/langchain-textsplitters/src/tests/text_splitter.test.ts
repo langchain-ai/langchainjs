@@ -374,6 +374,16 @@ test("Separator length is considered correctly for chunk size", async () => {
   expect(output).toEqual(expectedOutput);
 });
 
+test("Character splitting does not break surrogate pairs", async () => {
+  const splitter = new RecursiveCharacterTextSplitter({
+    chunkSize: 9,
+    chunkOverlap: 0,
+  });
+  const output = await splitter.splitText("😀".repeat(10));
+
+  expect(output).toEqual(["😀".repeat(4), "😀".repeat(4), "😀".repeat(2)]);
+});
+
 test("Token text splitter", async () => {
   const text = "foo bar baz a a";
   const splitter = new TokenTextSplitter({
