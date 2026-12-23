@@ -10,7 +10,7 @@ import {
   convertCompletionsDeltaToBaseMessageChunk,
 } from "@langchain/openai";
 import type { OpenAI as OpenAIClient } from "openai";
-import type { OpenRouter } from "../api-types.js";
+import { REASONING_DETAIL_FORMATS, type OpenRouter } from "../api-types.js";
 
 /**
  * The inner data shape of a streaming SSE chunk. Each parsed SSE event
@@ -73,23 +73,46 @@ export function convertMessagesToOpenRouterParams(
         ...(Array.isArray(details) && details.length > 0
           ? {
               reasoning_details: details.map((detail: unknown) => {
+                if (detail == null || typeof detail !== "object") {
+                  return detail;
+                }
+                const repairedFormat =
+                  model_provider === "openrouter" &&
+                  "format" in detail &&
+                  typeof detail.format === "string"
+                    ? recoverRepeatedReasoningFormat(detail.format)
+                    : undefined;
                 if (
-                  detail != null &&
-                  typeof detail === "object" &&
                   "id" in detail &&
                   typeof detail.id === "string" &&
                   detail.id.startsWith("rs_")
                 ) {
                   const { id: _id, ...rest } = detail;
-                  return rest;
+                  return repairedFormat
+                    ? { ...rest, format: repairedFormat }
+                    : rest;
                 }
-                return detail;
+                return repairedFormat
+                  ? { ...detail, format: repairedFormat }
+                  : detail;
               }),
             }
           : {}),
       },
       ...remaining,
     ];
+  });
+}
+
+function recoverRepeatedReasoningFormat(value: string): string | undefined {
+  return REASONING_DETAIL_FORMATS.find((format) => {
+    const copies = value.length / format.length;
+    return (
+      copies > 1 &&
+      Number.isInteger(copies) &&
+      value.startsWith(format) &&
+      value === format.repeat(copies)
+    );
   });
 }
 

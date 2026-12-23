@@ -16,6 +16,65 @@ import type { OpenRouter } from "../../api-types.js";
 // ─── formatToolChoice ────────────────────────────────────────────────
 
 describe("convertMessagesToOpenRouterParams", () => {
+  it("repairs repeated known formats in saved OpenRouter reasoning without rewriting other formats", () => {
+    const format = "anthropic-claude-v1";
+    const fragment = (text: string) =>
+      new AIMessageChunk({
+        content: "",
+        response_metadata: { model_provider: "openrouter" },
+        additional_kwargs: {
+          reasoning_details: [
+            { type: "reasoning.text", index: 0, format, text },
+          ],
+        },
+      });
+    const merged = fragment("Check ").concat(fragment("weather."));
+    const repeated = {
+      type: "reasoning.text",
+      index: 0,
+      format: format.repeat(2),
+      text: "Check weather.",
+    };
+    expect(merged.additional_kwargs.reasoning_details).toEqual([repeated]);
+
+    const preserved = [
+      { type: "reasoning.text", index: 1, format, text: "Known" },
+      {
+        type: "reasoning.text",
+        index: 2,
+        format: `${format.repeat(2)}-custom`,
+        text: "Custom",
+      },
+      {
+        type: "reasoning.text",
+        index: 3,
+        format: "custom-v1custom-v1",
+        text: "Unknown",
+      },
+    ];
+    const reasoning_details = [Object.freeze(repeated), ...preserved];
+    const saved = new AIMessage({
+      content: "",
+      response_metadata: merged.response_metadata,
+      additional_kwargs: { reasoning_details },
+    });
+    expect(convertMessagesToOpenRouterParams([saved])[0]).toHaveProperty(
+      "reasoning_details",
+      [{ ...repeated, format }, ...preserved]
+    );
+    expect(saved.additional_kwargs.reasoning_details).toEqual(
+      reasoning_details
+    );
+    expect(
+      convertMessagesToOpenRouterParams([
+        new AIMessage({
+          content: "",
+          additional_kwargs: { reasoning_details },
+        }),
+      ])[0]
+    ).toHaveProperty("reasoning_details", reasoning_details);
+  });
+
   it("replays untagged assistant reasoning without shifting it onto audio or other messages", () => {
     const reasoning_details = [
       Object.freeze({
