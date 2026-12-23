@@ -5,21 +5,9 @@ import {
   isInteropZodSchema,
   InteropZodType,
   isInteropZodObject,
-  isZodSchemaV4,
-  isInteropZodError,
-  interopSafeParse,
-  interopSafeParseAsync,
 } from "@langchain/core/utils/types";
-import {
-  convertToOpenAIFunction,
-  convertToOpenAITool,
-} from "@langchain/core/utils/function_calling";
 import { type AIMessage } from "@langchain/core/messages";
-import {
-  type JSONSchema,
-  toJsonSchema,
-  Validator,
-} from "@langchain/core/utils/json_schema";
+import { toJsonSchema, Validator } from "@langchain/core/utils/json_schema";
 import { type FunctionDefinition } from "@langchain/core/language_models/base";
 import {
   type SerializableSchema,
@@ -57,31 +45,6 @@ const PROVIDER_STRATEGY_DEFAULT_STRICT = true;
  */
 let bindingIdentifier = 0;
 
-// Use the same closed input schema for tool and provider strategies.
-function responseSchema(
-  schema: Parameters<typeof toJsonSchema>[0],
-  strict: boolean
-) {
-  if (!strict && isZodSchemaV4(schema)) {
-    return convertToOpenAIFunction({ name: "extract", schema }, { strict })
-      .parameters as JSONSchema;
-  }
-  return toJsonSchema(schema);
-}
-
-function unwrapZodResult<T>(
-  result: ReturnType<typeof interopSafeParse<T>>,
-  toolName?: string
-) {
-  if (result.success) return result.data;
-  if (!isInteropZodError(result.error)) throw result.error;
-  if (toolName === undefined) return undefined;
-  throw new StructuredOutputParsingError(
-    toolName,
-    result.error.issues.map((issue) => issue.message)
-  );
-}
-
 /**
  * Information for tracking structured output tool metadata.
  * This contains all necessary information to handle structured responses generated
@@ -89,8 +52,6 @@ function unwrapZodResult<T>(
  * corresponding tool implementation used by the tools strategy.
  */
 export class ToolStrategy<_T = unknown> {
-  #zodSchema?: InteropZodType;
-
   private constructor(
     /**
      * The original JSON Schema provided for structured output
@@ -143,7 +104,7 @@ export class ToolStrategy<_T = unknown> {
     }
 
     if (isSerializableSchema(schema) || isInteropZodSchema(schema)) {
-      const asJsonSchema = responseSchema(schema, false);
+      const asJsonSchema = toJsonSchema(schema);
       const tool = {
         type: "function" as const,
         function: {
@@ -155,9 +116,7 @@ export class ToolStrategy<_T = unknown> {
           parameters: asJsonSchema,
         },
       };
-      const strategy = new ToolStrategy(asJsonSchema, tool, outputOptions);
-      if (isZodSchemaV4(schema)) strategy.#zodSchema = schema;
-      return strategy;
+      return new ToolStrategy(asJsonSchema, tool, outputOptions);
     }
 
     let functionDefinition: FunctionDefinition;
@@ -182,23 +141,14 @@ export class ToolStrategy<_T = unknown> {
     return new ToolStrategy(asJsonSchema, tool, outputOptions);
   }
 
-  /** @internal Resolve middleware settings without changing a shared strategy. */
-  withStrict(strict: boolean) {
-    if (!this.#zodSchema) return this;
-    const tool = convertToOpenAITool(
-      { ...this.tool, function: { ...this.tool.function } },
-      { strict }
-    );
-    const strategy = new ToolStrategy<_T>(
-      tool.function.parameters,
-      tool,
-      this.options
-    );
-    strategy.#zodSchema = this.#zodSchema;
-    return strategy;
-  }
-
-  #validate(toolArgs: Record<string, unknown>) {
+  /**
+   * Parse tool arguments according to the schema.
+   *
+   * @throws {StructuredOutputParsingError} if the response is not valid
+   * @param toolArgs - The arguments from the tool call
+   * @returns The parsed response according to the schema type
+   */
+  parse(toolArgs: Record<string, unknown>): Record<string, unknown> {
     const validator = new Validator(this.schema);
     const result = validator.validate(toolArgs);
     if (!result.valid) {
@@ -207,33 +157,11 @@ export class ToolStrategy<_T = unknown> {
         result.errors.map((e) => e.error)
       );
     }
-  }
-
-  /** Parse arguments or throw a StructuredOutputParsingError for invalid input. */
-  parse(toolArgs: Record<string, unknown>): Record<string, unknown> {
-    this.#validate(toolArgs);
-    if (!this.#zodSchema) return toolArgs;
-    return unwrapZodResult(
-      interopSafeParse(this.#zodSchema, toolArgs),
-      this.name
-    );
-  }
-
-  async parseAsync(
-    toolArgs: Record<string, unknown>
-  ): Promise<Record<string, unknown>> {
-    this.#validate(toolArgs);
-    if (!this.#zodSchema) return toolArgs;
-    return unwrapZodResult(
-      await interopSafeParseAsync(this.#zodSchema, toolArgs),
-      this.name
-    );
+    return toolArgs;
   }
 }
 
 export class ProviderStrategy<T = unknown> {
-  #zodSchema?: InteropZodType;
-
   // @ts-expect-error - _schemaType is used only for type inference
   private _schemaType?: T;
 
@@ -293,21 +221,21 @@ export class ProviderStrategy<T = unknown> {
 
   static fromSchema<T = unknown>(
     schema: InteropZodType<T> | SerializableSchema | Record<string, unknown>,
-    strict = PROVIDER_STRATEGY_DEFAULT_STRICT
+    strict?: boolean
   ): ProviderStrategy<T> | ProviderStrategy<Record<string, unknown>> {
-    const asJsonSchema = responseSchema(schema, strict);
-    const strategy = new ProviderStrategy<T>(asJsonSchema, strict);
-    if (isZodSchemaV4(schema)) strategy.#zodSchema = schema;
-    return strategy;
+    const asJsonSchema = toJsonSchema(schema);
+    return new ProviderStrategy(asJsonSchema, strict) as
+      | ProviderStrategy<T>
+      | ProviderStrategy<Record<string, unknown>>;
   }
 
-  /** @internal Use the same schema for the request and its response. */
-  withStrict(strict: boolean) {
-    if (strict === this.strict || !this.#zodSchema) return this;
-    return ProviderStrategy.fromSchema<T>(this.#zodSchema, strict);
-  }
-
-  #validatedContent(response: AIMessage) {
+  /**
+   * Parse tool arguments according to the schema. If the response is not valid, return undefined.
+   *
+   * @param response - The AI message response to parse
+   * @returns The parsed response according to the schema type
+   */
+  parse(response: AIMessage) {
     /**
      * Extract text content from the response.
      * Handles both string content and array content (e.g., from thinking models).
@@ -357,21 +285,6 @@ export class ProviderStrategy<T = unknown> {
     } catch {
       // no-op
     }
-  }
-
-  /** Return undefined when the response does not match the schema. */
-  parse(response: AIMessage) {
-    const content = this.#validatedContent(response);
-    if (content === undefined || !this.#zodSchema) return content;
-    return unwrapZodResult(interopSafeParse(this.#zodSchema, content));
-  }
-
-  async parseAsync(response: AIMessage): Promise<T | undefined> {
-    const content = this.#validatedContent(response);
-    if (content === undefined || !this.#zodSchema) return content;
-    return unwrapZodResult(
-      await interopSafeParseAsync(this.#zodSchema, content)
-    );
   }
 }
 

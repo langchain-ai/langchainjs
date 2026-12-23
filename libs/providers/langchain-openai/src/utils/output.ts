@@ -106,7 +106,6 @@ export function interopZodResponseFormat(
           name,
           strict: true,
           schema: toJsonSchema(zodSchema, {
-            io: "output",
             cycles: "ref", // equivalent to nameStrategy: 'duplicate-ref'
             reused: "ref", // equivalent to $refStrategy: 'extract-to-root'
             override(ctx) {

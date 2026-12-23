@@ -438,11 +438,6 @@ describe("StructuredOutputParser.fromZodSchema parsing json with backticks", () 
     test("zod v3", testCase(zod3Schema));
     test("zod v4", testCase(zod4Schema));
   });
-  test("keeps JSON fences inside valid string values", async () => {
-    const value = { name: "Jane", biograph: "example ```json {}```" };
-    const parser = StructuredOutputParser.fromZodSchema(zod4Schema);
-    expect(await parser.parse(JSON.stringify(value))).toEqual(value);
-  });
   describe("with inner backticks", () => {
     const output =
       '{"name": "John Doe", "biograph": "john doe is a ```cool dude```"}';

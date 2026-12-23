@@ -116,9 +116,9 @@ export interface AgentNodeOptions<
   )[];
 }
 
-interface NativeResponseFormat<T> {
+interface NativeResponseFormat {
   type: "native";
-  strategy: ProviderStrategy<T>;
+  strategy: ProviderStrategy;
 }
 
 interface ToolResponseFormat {
@@ -126,7 +126,7 @@ interface ToolResponseFormat {
   tools: Record<string, ToolStrategy>;
 }
 
-type ResponseFormat<T = unknown> = NativeResponseFormat<T> | ToolResponseFormat;
+type ResponseFormat = NativeResponseFormat | ToolResponseFormat;
 
 export class AgentNode<
   StructuredResponseFormat extends Record<string, unknown> = Record<
@@ -173,9 +173,8 @@ export class AgentNode<
   async #getResponseFormat(
     model: string | LanguageModelLike,
     responseFormat: ResponseFormatInput | undefined = this.#options
-      .responseFormat,
-    strict?: unknown
-  ): Promise<ResponseFormat<StructuredResponseFormat> | undefined> {
+      .responseFormat
+  ): Promise<ResponseFormat | undefined> {
     if (!responseFormat) {
       return undefined;
     }
@@ -195,19 +194,7 @@ export class AgentNode<
       responseFormat,
       undefined,
       resolvedModel
-    ).map((strategy) => {
-      if (typeof strict === "boolean") return strategy.withStrict(strict);
-      // Older providers only set the strict flag on already converted tools.
-      if (
-        strategy instanceof ToolStrategy &&
-        resolvedModel &&
-        "supportsStrictToolCalling" in resolvedModel &&
-        resolvedModel.supportsStrictToolCalling === true
-      ) {
-        return strategy.withStrict(true);
-      }
-      return strategy;
-    });
+    );
 
     if (strategies.length === 0) {
       return undefined;
@@ -245,7 +232,7 @@ export class AgentNode<
       /**
        * there can only be one provider strategy
        */
-      strategy: strategies[0] as ProviderStrategy<StructuredResponseFormat>,
+      strategy: strategies[0] as ProviderStrategy,
     };
   }
 
@@ -395,8 +382,7 @@ export class AgentNode<
 
       const structuredResponseFormat = await this.#getResponseFormat(
         request.model,
-        request.responseFormat,
-        request.modelSettings?.strict
+        request.responseFormat
       );
       const modelWithTools = await this.#bindTools(
         request.model,
@@ -429,8 +415,8 @@ export class AgentNode<
        */
       if (structuredResponseFormat?.type === "native") {
         const structuredResponse =
-          await structuredResponseFormat.strategy.parseAsync(response);
-        if (structuredResponse !== undefined) {
+          structuredResponseFormat.strategy.parse(response);
+        if (structuredResponse) {
           return { structuredResponse, messages: [response] };
         }
 
@@ -817,20 +803,18 @@ export class AgentNode<
    * @param toolCall - The tool call that was made
    * @returns The structured response and a message to the LLM if needed
    */
-  async #handleSingleStructuredOutput(
+  #handleSingleStructuredOutput(
     response: AIMessage,
     toolCall: ToolCall,
     responseFormat: ToolResponseFormat,
     lastMessage?: string
-  ): Promise<Awaited<ResponseHandlerResult<StructuredResponseFormat>>> {
+  ): ResponseHandlerResult<StructuredResponseFormat> {
     const tool = responseFormat.tools[toolCall.name];
 
     try {
-      const structuredResponse = (await tool.parseAsync(
+      const structuredResponse = tool.parse(
         toolCall.args
-      )) as StructuredResponseFormat;
-      // Zod transforms may produce non-JSON values. Replay the model's arguments.
-      const content = JSON.stringify(toolCall.args);
+      ) as StructuredResponseFormat;
 
       return {
         structuredResponse,
@@ -838,18 +822,20 @@ export class AgentNode<
           response,
           new ToolMessage({
             tool_call_id: toolCall.id ?? "",
-            content,
+            content: JSON.stringify(structuredResponse),
             name: toolCall.name,
           }),
           new AIMessage(
-            lastMessage ?? `Returning structured response: ${content}`
+            lastMessage ??
+              `Returning structured response: ${JSON.stringify(
+                structuredResponse
+              )}`
           ),
         ],
       };
     } catch (error) {
-      if (!(error instanceof StructuredOutputParsingError)) throw error;
       return this.#handleToolStrategyError(
-        error,
+        error as ToolStrategyError,
         response,
         toolCall,
         responseFormat

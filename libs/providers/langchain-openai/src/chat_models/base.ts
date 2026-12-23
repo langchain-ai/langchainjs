@@ -10,27 +10,20 @@ import {
   BaseChatModelCallOptions,
 } from "@langchain/core/language_models/chat_models";
 import {
+  isOpenAITool as isOpenAIFunctionTool,
   type BaseFunctionCallOptions,
   type BaseLanguageModelInput,
   type FunctionDefinition,
   type StructuredOutputMethodOptions,
 } from "@langchain/core/language_models/base";
-import {
-  convertToOpenAIFunction,
-  isLangChainTool,
-} from "@langchain/core/utils/function_calling";
+import { isLangChainTool } from "@langchain/core/utils/function_calling";
 import { ModelProfile } from "@langchain/core/language_models/profile";
 import { Runnable, RunnableLambda } from "@langchain/core/runnables";
-import {
-  JsonOutputParser,
-  OutputParserException,
-} from "@langchain/core/output_parsers";
+import { JsonOutputParser } from "@langchain/core/output_parsers";
 import {
   getSchemaDescription,
   InteropZodType,
-  interopParseAsync,
   isInteropZodSchema,
-  isZodSchemaV4,
 } from "@langchain/core/utils/types";
 import { toJsonSchema } from "@langchain/core/utils/json_schema";
 import {
@@ -723,22 +716,13 @@ export abstract class BaseChatOpenAI<
       resFormat.json_schema.schema &&
       isInteropZodSchema(resFormat.json_schema.schema)
     ) {
-      const { schema, strict } = resFormat.json_schema;
-      if (strict === false && isZodSchemaV4(schema)) {
-        return {
-          type: "json_schema",
-          json_schema: {
-            ...resFormat.json_schema,
-            schema: convertToOpenAIFunction(
-              { name: resFormat.json_schema.name, schema },
-              { strict }
-            ).parameters,
-          },
-        };
-      }
-      return interopZodResponseFormat(schema, resFormat.json_schema.name, {
-        description: resFormat.json_schema.description,
-      });
+      return interopZodResponseFormat(
+        resFormat.json_schema.schema,
+        resFormat.json_schema.name,
+        {
+          description: resFormat.json_schema.description,
+        }
+      );
     }
     return resFormat as ResponseFormatConfiguration | undefined;
   }
@@ -790,6 +774,19 @@ export abstract class BaseChatOpenAI<
   ): OpenAIClient.ChatCompletionTool {
     if (isCustomTool(tool)) {
       return convertResponsesCustomTool(tool.metadata.customTool);
+    }
+    if (isOpenAIFunctionTool(tool)) {
+      if (fields?.strict !== undefined) {
+        return {
+          ...tool,
+          function: {
+            ...tool.function,
+            strict: fields.strict,
+          },
+        };
+      }
+
+      return tool;
     }
     return _convertToOpenAITool(tool, fields);
   }
@@ -1197,16 +1194,9 @@ export abstract class BaseChatOpenAI<
         },
       } as Partial<CallOptions>);
     } else if (method === "jsonSchema") {
-      const schemaName = name ?? "extract";
-      const asJsonSchema =
-        config?.strict === false && isZodSchemaV4(schema)
-          ? convertToOpenAIFunction(
-              { name: schemaName, schema },
-              { strict: false }
-            ).parameters
-          : toJsonSchema(schema);
+      const asJsonSchema = toJsonSchema(schema);
       const openaiJsonSchemaParams = {
-        name: schemaName,
+        name: name ?? "extract",
         description: getSchemaDescription(asJsonSchema),
         schema: isInteropZodSchema(schema) ? schema : asJsonSchema,
         strict: config?.strict,
@@ -1231,19 +1221,7 @@ export abstract class BaseChatOpenAI<
         outputParser = RunnableLambda.from<AIMessageChunk, RunOutput>(
           async (aiMessage: AIMessageChunk) => {
             if ("parsed" in aiMessage.additional_kwargs) {
-              const { parsed } = aiMessage.additional_kwargs;
-              // Non-strict JSON has not been through Zod's defaults or transforms.
-              if (config?.strict === false && isZodSchemaV4(schema)) {
-                try {
-                  return await interopParseAsync(schema, parsed);
-                } catch (error) {
-                  throw new OutputParserException(
-                    `Failed to parse. Text: "${aiMessage.text}". Error: ${error}`,
-                    aiMessage.text
-                  );
-                }
-              }
-              return parsed as RunOutput;
+              return aiMessage.additional_kwargs.parsed as RunOutput;
             }
             return altParser.invoke(aiMessage);
           }
@@ -1253,21 +1231,11 @@ export abstract class BaseChatOpenAI<
       }
     } else {
       let functionName = name ?? "extract";
-      const strict = config?.strict ?? this.supportsStrictToolCalling;
+      const asJsonSchema = toJsonSchema(schema);
 
       // Is function calling
       let toolFunction: FunctionDefinition;
-      if (isInteropZodSchema(schema)) {
-        toolFunction = convertToOpenAIFunction(
-          {
-            name: functionName,
-            description: getSchemaDescription(schema),
-            schema,
-          },
-          { strict, io: "input" }
-        );
-      } else if (isSerializableSchema(schema)) {
-        const asJsonSchema = toJsonSchema(schema);
+      if (isInteropZodSchema(schema) || isSerializableSchema(schema)) {
         toolFunction = {
           name: functionName,
           description: asJsonSchema.description,
@@ -1298,7 +1266,7 @@ export abstract class BaseChatOpenAI<
         },
         ls_structured_output_format: {
           kwargs: { method: "function_calling" },
-          schema: { title: functionName, ...toolFunction.parameters },
+          schema: { title: functionName, ...asJsonSchema },
         },
         // Do not pass `strict` argument to OpenAI if `config.strict` is undefined
         ...(config?.strict !== undefined ? { strict: config.strict } : {}),

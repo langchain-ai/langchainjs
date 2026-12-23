@@ -19,7 +19,6 @@ import type { ChatModelStreamEvent } from "@langchain/core/language_models/event
 import { convertOpenRouterStream } from "../utils/stream_events.js";
 import { Runnable } from "@langchain/core/runnables";
 import { toJsonSchema } from "@langchain/core/utils/json_schema";
-import { convertToOpenAIFunction } from "@langchain/core/utils/function_calling";
 import {
   type InteropZodType,
   getSchemaDescription,
@@ -696,12 +695,7 @@ export class ChatOpenRouter extends BaseChatModel<
       route: this.route,
     });
 
-    const asJsonSchema = isInteropZodSchema(schema)
-      ? convertToOpenAIFunction(
-          { name: name ?? "extract", schema },
-          { strict: config?.strict, io: "input" }
-        ).parameters
-      : toJsonSchema(schema);
+    const asJsonSchema = toJsonSchema(schema);
 
     if (method === "jsonSchema") {
       const schemaName = name ?? "extract";
@@ -745,20 +739,17 @@ export class ChatOpenRouter extends BaseChatModel<
         functionName = (schema as Record<string, unknown>).name as string;
       }
 
-      const description = getSchemaDescription(schema) ?? "";
-      // Keep Zod available until invocationParams resolves the call's strict flag.
-      const tool = isInteropZodSchema(schema)
-        ? { name: functionName, description, schema }
-        : {
+      llm = this.withConfig({
+        tools: [
+          {
             type: "function" as const,
             function: {
               name: functionName,
-              description,
+              description: getSchemaDescription(schema) ?? "",
               parameters: asJsonSchema,
             },
-          };
-      llm = this.withConfig({
-        tools: [tool],
+          },
+        ],
         tool_choice: {
           type: "function" as const,
           function: { name: functionName },
