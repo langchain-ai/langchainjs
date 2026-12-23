@@ -120,24 +120,30 @@ ${JSON.stringify(toJsonSchema(this.schema))}
    */
   async parse(text: string): Promise<InferInteropZodOutput<T>> {
     try {
-      const trimmedText = text.trim();
+      let value: unknown;
+      try {
+        // A JSON string may itself contain a Markdown code block.
+        value = JSON.parse(text);
+      } catch {
+        const trimmedText = text.trim();
 
-      const json =
-        // first case: if back ticks appear at the start of the text
-        trimmedText.match(/^```(?:json)?\s*([\s\S]*?)```/)?.[1] ||
-        // second case: if back ticks with `json` appear anywhere in the text
-        trimmedText.match(/```json\s*([\s\S]*?)```/)?.[1] ||
-        // otherwise, return the trimmed text
-        trimmedText;
+        const json =
+          // first case: if back ticks appear at the start of the text
+          trimmedText.match(/^```(?:json)?\s*([\s\S]*?)```/)?.[1] ||
+          // second case: if back ticks with `json` appear anywhere in the text
+          trimmedText.match(/```json\s*([\s\S]*?)```/)?.[1] ||
+          // otherwise, return the trimmed text
+          trimmedText;
 
-      const escapedJson = json
-        .replace(/"([^"\\]*(\\.[^"\\]*)*)"/g, (_match, capturedGroup) => {
-          const escapedInsideQuotes = capturedGroup.replace(/\n/g, "\\n");
-          return `"${escapedInsideQuotes}"`;
-        })
-        .replace(/\n/g, "");
-
-      return await interopParseAsync(this.schema, JSON.parse(escapedJson));
+        const escapedJson = json
+          .replace(/"([^"\\]*(\\.[^"\\]*)*)"/g, (_match, capturedGroup) => {
+            const escapedInsideQuotes = capturedGroup.replace(/\n/g, "\\n");
+            return `"${escapedInsideQuotes}"`;
+          })
+          .replace(/\n/g, "");
+        value = JSON.parse(escapedJson);
+      }
+      return await interopParseAsync(this.schema, value);
     } catch (e) {
       throw new OutputParserException(
         `Failed to parse. Text: "${text}". Error: ${e}`,
