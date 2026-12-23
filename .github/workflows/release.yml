@@ -11,9 +11,9 @@ on:
   workflow_dispatch:
     inputs:
       npm_tag:
-        description: "NPM tag for the dev release"
+        description: "NPM dist-tag for the 1.x backport release (cannot be 'latest' or a semver range)"
         required: false
-        default: "dev"
+        default: "legacy"
         type: string
 
 env:
@@ -41,14 +41,73 @@ jobs:
       pull-requests: write
     secrets: inherit
 
-  # Dev release - triggered by workflow_dispatch
-  dev-release:
-    if: github.event_name == 'workflow_dispatch'
-    uses: ./.github/workflows/dev-release.yml
+  # Backport release - triggered manually on backport/mcp-adapters-1.x
+  publish-backport:
+    name: 📦 Publish @langchain/mcp-adapters backport
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/backport/mcp-adapters-1.x' && github.repository == 'langchain-ai/langchainjs'
+    runs-on: ubuntu-latest
     permissions:
       id-token: write
       contents: read
       pull-requests: write
-    with:
-      npm_tag: ${{ inputs.npm_tag }}
-    secrets: inherit
+    steps:
+      - name: 🛡️ Validate npm dist-tag
+        env:
+          NPM_TAG: ${{ inputs.npm_tag }}
+        run: |
+          if [[ -z "$NPM_TAG" || "$NPM_TAG" == "latest" || ! "$NPM_TAG" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+            echo "::error::Invalid npm_tag '$NPM_TAG'. Must be a non-empty dist-tag and cannot be 'latest'."
+            exit 1
+          fi
+
+      - name: ⬇️ Checkout repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: 📦 Setup pnpm
+        uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6.0.9
+
+      - name: ⎔ Setup node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: ".nvmrc"
+          cache: "pnpm"
+
+      - name: 🔍 Check if version is already published
+        id: check
+        run: |
+          PKG_VERSION=$(node -p "require('./libs/langchain-mcp-adapters/package.json').version")
+          echo "version=$PKG_VERSION" >> "$GITHUB_OUTPUT"
+          if npm view "@langchain/mcp-adapters@${PKG_VERSION}" version >/dev/null 2>&1; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+            echo "@langchain/mcp-adapters@${PKG_VERSION} is already published on npm; skipping."
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 📥 Install deps
+        if: steps.check.outputs.published == 'false'
+        run: pnpm install --frozen-lockfile
+
+      - name: 🔨 Build @langchain/mcp-adapters
+        if: steps.check.outputs.published == 'false'
+        run: pnpm turbo build:compile --filter=@langchain/mcp-adapters
+
+      - name: 🔐 Setup npm auth
+        if: steps.check.outputs.published == 'false'
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          echo "registry=https://registry.npmjs.org" >> ~/.npmrc
+          if [[ -n "$NPM_TOKEN" ]]; then
+            echo "//registry.npmjs.org/:_authToken=$NPM_TOKEN" >> ~/.npmrc
+          fi
+
+      - name: 🚀 Publish @langchain/mcp-adapters
+        if: steps.check.outputs.published == 'false'
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_CONFIG_PROVENANCE: true
+          NPM_TAG: ${{ inputs.npm_tag }}
+        run: pnpm --filter @langchain/mcp-adapters publish --tag "$NPM_TAG" --no-git-checks --access public
