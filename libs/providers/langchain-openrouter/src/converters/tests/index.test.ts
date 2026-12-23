@@ -1,14 +1,73 @@
 import { describe, it, expect } from "vitest";
-import { AIMessage, AIMessageChunk } from "@langchain/core/messages";
+import {
+  AIMessage,
+  AIMessageChunk,
+  HumanMessage,
+} from "@langchain/core/messages";
 import { formatToolChoice } from "../tools.js";
 import {
   convertUsageMetadata,
+  convertMessagesToOpenRouterParams,
   convertOpenRouterResponseToBaseMessage,
   convertOpenRouterDeltaToBaseMessageChunk,
 } from "../messages.js";
 import type { OpenRouter } from "../../api-types.js";
 
 // ─── formatToolChoice ────────────────────────────────────────────────
+
+describe("convertMessagesToOpenRouterParams", () => {
+  it("replays untagged assistant reasoning without shifting it onto audio or other messages", () => {
+    const reasoning_details = [
+      Object.freeze({
+        type: "reasoning.encrypted",
+        data: "opaque",
+        id: "keep-provider-id",
+      }),
+    ];
+    const kwargs = Object.freeze({
+      reasoning_content: "Think",
+      reasoning_details,
+    });
+    const audioMessage = new AIMessage({
+      content: "Audio",
+      additional_kwargs: { ...kwargs, audio: { id: "audio_1" } },
+    });
+    expect(
+      convertMessagesToOpenRouterParams([
+        audioMessage,
+        new AIMessage("Answer"),
+        new HumanMessage({ content: "Hello", additional_kwargs: kwargs }),
+        new AIMessage({
+          content: [
+            { type: "reasoning", reasoning: "Foreign" },
+            { type: "text", text: "Other" },
+          ],
+          response_metadata: {
+            model_provider: "anthropic",
+            output_version: "v1",
+            reasoning_details,
+          },
+          additional_kwargs: kwargs,
+        }),
+      ])
+    ).toEqual([
+      {
+        role: "assistant",
+        content: "Audio",
+        reasoning: "Think",
+        reasoning_details,
+      },
+      { role: "assistant", audio: { id: "audio_1" } },
+      { role: "assistant", content: "Answer" },
+      { role: "user", content: "Hello" },
+      { role: "assistant", content: [{ type: "text", text: "Other" }] },
+    ]);
+    expect(audioMessage.additional_kwargs).toEqual({
+      ...kwargs,
+      audio: { id: "audio_1" },
+    });
+  });
+});
 
 describe("formatToolChoice", () => {
   it("returns undefined for undefined", () => {

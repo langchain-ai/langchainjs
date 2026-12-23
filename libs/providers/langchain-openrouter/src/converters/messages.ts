@@ -1,4 +1,5 @@
 import {
+  AIMessage,
   BaseMessage,
   BaseMessageChunk,
   UsageMetadata,
@@ -25,15 +26,70 @@ export type StreamingChunkData = OpenRouter.ChatStreamingResponseChunk["data"];
  * Delegates to the OpenAI completions converter since OpenRouter's chat
  * API is wire-compatible with OpenAI's. This gives us full support for
  * standard content blocks, reasoning-model developer role mapping,
- * multi-modal inputs, and all edge cases handled upstream.
+ * multi-modal inputs, and all edge cases handled upstream. OpenRouter
+ * reasoning is restored on its source assistant message, not on audio params.
  */
 export function convertMessagesToOpenRouterParams(
   messages: BaseMessage[],
   model?: string
 ): OpenAIClient.Chat.Completions.ChatCompletionMessageParam[] {
-  return convertMessagesToCompletionsMessageParams({
-    messages,
-    model,
+  return messages.flatMap((message) => {
+    const params = convertMessagesToCompletionsMessageParams({
+      messages: [message],
+      model,
+    });
+    const [assistant, ...remaining] = params;
+    if (assistant?.role !== "assistant" || !AIMessage.isInstance(message)) {
+      return params;
+    }
+    const { model_provider, output_version } = message.response_metadata;
+    if (model_provider != null && model_provider !== "openrouter") {
+      return params;
+    }
+
+    const { reasoning_content, reasoning_details } = message.additional_kwargs;
+    const reasoning =
+      typeof reasoning_content === "string"
+        ? reasoning_content
+        : output_version === "v1"
+          ? message.contentBlocks
+              .flatMap((block) =>
+                block.type === "reasoning" &&
+                typeof block.reasoning === "string"
+                  ? [block.reasoning]
+                  : []
+              )
+              .join("")
+          : undefined;
+    const details: unknown =
+      reasoning_details ?? message.response_metadata.reasoning_details;
+    if (!reasoning && (!Array.isArray(details) || details.length === 0)) {
+      return params;
+    }
+    return [
+      {
+        ...assistant,
+        ...(reasoning ? { reasoning } : {}),
+        ...(Array.isArray(details) && details.length > 0
+          ? {
+              reasoning_details: details.map((detail: unknown) => {
+                if (
+                  detail != null &&
+                  typeof detail === "object" &&
+                  "id" in detail &&
+                  typeof detail.id === "string" &&
+                  detail.id.startsWith("rs_")
+                ) {
+                  const { id: _id, ...rest } = detail;
+                  return rest;
+                }
+                return detail;
+              }),
+            }
+          : {}),
+      },
+      ...remaining,
+    ];
   });
 }
 
@@ -130,15 +186,16 @@ export function convertOpenRouterResponseToBaseMessage(
  *
  * Reasoning delta text (`delta.reasoning`) and structured reasoning details
  * (`delta.reasoning_details`) are copied onto `additional_kwargs` so they
- * concatenate across chunks under the standard merge rules — string fields
- * are concatenated by `_mergeDicts` and arrays are merged by index-aware
- * `_mergeLists`. See `ChatOpenRouterTranslator` in `@langchain/core` for how
+ * concatenate across chunks under the standard merge rules. A repeated
+ * `format` is omitted from later indexed deltas so core doesn't append it
+ * like reasoning text. See `ChatOpenRouterTranslator` in `@langchain/core` for how
  * the accumulated fields become v1 `{type:"reasoning"}` content blocks.
  */
 export function convertOpenRouterDeltaToBaseMessageChunk(
   delta: OpenRouter.ChatStreamingMessageChunk,
   rawChunk: StreamingChunkData,
-  defaultRole?: string
+  defaultRole?: string,
+  seenReasoningFormats?: Set<string>
 ): BaseMessageChunk {
   const chunk = convertCompletionsDeltaToBaseMessageChunk({
     delta: delta as Record<string, unknown>,
@@ -155,7 +212,18 @@ export function convertOpenRouterDeltaToBaseMessageChunk(
     Array.isArray(delta.reasoning_details) &&
     delta.reasoning_details.length > 0
   ) {
-    chunk.additional_kwargs.reasoning_details = delta.reasoning_details;
+    chunk.additional_kwargs.reasoning_details = delta.reasoning_details.map(
+      (detail) => {
+        const { index, type, format, ...rest } = detail;
+        if (index == null || format == null || !seenReasoningFormats) {
+          return detail;
+        }
+        const key = JSON.stringify([index, type, format]);
+        if (seenReasoningFormats.has(key)) return { ...rest, index, type };
+        seenReasoningFormats.add(key);
+        return detail;
+      }
+    );
   }
 
   chunk.response_metadata = {
