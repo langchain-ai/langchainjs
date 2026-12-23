@@ -271,9 +271,10 @@ export const convertCompletionsMessageToBaseMessage: Converter<
     message: OpenAIClient.Chat.Completions.ChatCompletionMessage;
     rawResponse: OpenAIClient.Chat.Completions.ChatCompletion;
     includeRawResponse?: boolean;
+    provider?: string;
   },
   BaseMessage
-> = ({ message, rawResponse, includeRawResponse }) => {
+> = ({ message, rawResponse, includeRawResponse, provider = "openai" }) => {
   const rawToolCalls: OpenAIToolCall[] | undefined = message.tool_calls as
     | OpenAIToolCall[]
     | undefined;
@@ -305,7 +306,7 @@ export const convertCompletionsMessageToBaseMessage: Converter<
         additional_kwargs.refusal = message.refusal;
       }
       const response_metadata: Record<string, unknown> | undefined = {
-        model_provider: "openai",
+        model_provider: provider,
         model_name: rawResponse.model,
         usage: { ...rawResponse.usage },
         ...(rawResponse.system_fingerprint
@@ -402,9 +403,16 @@ export const convertCompletionsDeltaToBaseMessageChunk: Converter<
     rawResponse: OpenAIClient.Chat.Completions.ChatCompletionChunk;
     includeRawResponse?: boolean;
     defaultRole?: OpenAIClient.Chat.ChatCompletionRole;
+    provider?: string;
   },
   BaseMessageChunk
-> = ({ delta, rawResponse, includeRawResponse, defaultRole }) => {
+> = ({
+  delta,
+  rawResponse,
+  includeRawResponse,
+  defaultRole,
+  provider = "openai",
+}) => {
   // A Chat Completions stream only carries the assistant's reply. Some
   // OpenAI-compatible servers (e.g. LiteLLM with include_usage) omit `role`
   // or send `""`, so fall back to "assistant" rather than a generic chunk.
@@ -437,7 +445,7 @@ export const convertCompletionsDeltaToBaseMessageChunk: Converter<
   }
 
   const response_metadata = {
-    model_provider: "openai",
+    model_provider: provider,
     usage: { ...rawResponse.usage },
   };
   if (role === "user") {
@@ -758,6 +766,36 @@ export const convertStandardContentMessageToCompletionsMessage: Converter<
   };
 };
 
+/** Returns reasoning to replay for the opted-in provider, excluding foreign-provider messages. */
+function getReplayReasoningContent(
+  message: BaseMessage,
+  reasoningContentProvider: string | undefined
+): string | undefined {
+  const modelProvider = message.response_metadata.model_provider;
+  if (
+    reasoningContentProvider === undefined ||
+    !AIMessage.isInstance(message) ||
+    (modelProvider != null && modelProvider !== reasoningContentProvider)
+  ) {
+    return undefined;
+  }
+  const reasoningContent = message.additional_kwargs.reasoning_content;
+  if (typeof reasoningContent === "string") {
+    return reasoningContent;
+  }
+  if (message.response_metadata.output_version !== "v1") {
+    return undefined;
+  }
+  const reasoning = message.contentBlocks
+    .flatMap((block) =>
+      block.type === "reasoning" && typeof block.reasoning === "string"
+        ? [block.reasoning]
+        : []
+    )
+    .join("");
+  return reasoning || undefined;
+}
+
 /**
  * Converts an array of LangChain BaseMessages to OpenAI Chat Completions API message parameters.
  *
@@ -779,6 +817,8 @@ export const convertStandardContentMessageToCompletionsMessage: Converter<
  *   type: HumanMessage, AIMessage, SystemMessage, ToolMessage, FunctionMessage, etc.
  * @param params.model - Optional model name used to determine if special role mapping is needed.
  *   For reasoning models (o1, o3, etc.), "system" role is converted to "developer" role.
+ * @param params.reasoningContentProvider - Provider whose assistant `reasoning_content` is replayed.
+ *   Messages tagged with another `model_provider` are not replayed.
  *
  * @returns Array of ChatCompletionMessageParam objects formatted for OpenAI's Chat Completions API.
  *   Some messages may be split into multiple parameters (e.g., audio messages).
@@ -830,15 +870,30 @@ export const convertStandardContentMessageToCompletionsMessage: Converter<
  * ```
  */
 export const convertMessagesToCompletionsMessageParams: Converter<
-  { messages: BaseMessage[]; model?: string },
+  {
+    messages: BaseMessage[];
+    model?: string;
+    reasoningContentProvider?: string;
+  },
   OpenAIClient.Chat.Completions.ChatCompletionMessageParam[]
-> = ({ messages, model }) => {
+> = ({ messages, model, reasoningContentProvider }) => {
   return messages.flatMap((message) => {
+    const reasoningContent = getReplayReasoningContent(
+      message,
+      reasoningContentProvider
+    );
+    const reasoning =
+      reasoningContent === undefined
+        ? {}
+        : { reasoning_content: reasoningContent };
     if (
       "output_version" in message.response_metadata &&
       message.response_metadata?.output_version === "v1"
     ) {
-      return convertStandardContentMessageToCompletionsMessage({ message });
+      return {
+        ...convertStandardContentMessageToCompletionsMessage({ message }),
+        ...reasoning,
+      };
     }
     assertAdditionalToolsPlacement(message, "chat/completions");
     let role = messageToOpenAIRole(message);
@@ -878,7 +933,7 @@ export const convertMessagesToCompletionsMessageParams: Converter<
             //    so resending them as content would be a duplicate/invalid
             //    part.
             //  - Reasoning traces (`reasoning`, `reasoning_content`,
-            //    `thinking`) are output-only.
+            //    `thinking`) are not accepted as content parts.
             // Echoing any of these back in the request history is rejected by
             // strict openai-compatible providers, e.g. DeepSeek:
             // "unknown variant `reasoning`, expected `text`".
@@ -901,6 +956,7 @@ export const convertMessagesToCompletionsMessageParams: Converter<
     const completionParam: Record<string, any> = {
       role,
       content,
+      ...reasoning,
     };
     if (message.name != null) {
       completionParam.name = message.name;
