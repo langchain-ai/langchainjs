@@ -26,7 +26,7 @@ overrides:
   undici: '>=8.12.2'
   zod@4: '>=4.6.6 <5'
   qs: '>=6.16.1'
-  mysql2: '>=3.23.1'
+  mysql2: '>=3.25.0'
   ws@8: '>=8.23.0'
   ip-address: '>=10.7.1 <11'
   postcss-selector-parser: '>=7.1.6 <8'
@@ -372,7 +372,7 @@ importers:
         version: 3.5.4
       mem0ai:
         specifier: ^3.3.1
-        version: 3.3.1(2fb2da93e21716d01c3367703f7404eb)
+        version: 3.3.1(0b3220afbf5bbf40e94df5a9a359fe3e)
       mongodb:
         specifier: ^7.9.0
         version: 7.9.1(@aws-sdk/credential-providers@3.1034.0)(socks@2.8.10)
@@ -436,7 +436,7 @@ importers:
         version: 4.23.15
       typeorm:
         specifier: ^1.1.2
-        version: 1.1.2(better-sqlite3@13.0.3)(ioredis@6.0.0)(mongodb@7.9.1(@aws-sdk/credential-providers@3.1034.0)(socks@2.8.10))(mysql2@3.24.6(@types/node@26.6.11))(pg@8.23.1)(redis@6.3.1(@opentelemetry/api@1.10.0))(ts-node@10.9.2(@swc/core@1.16.21(@swc/helpers@0.5.21))(@types/node@26.6.11)(typescript@7.0.2))
+        version: 1.1.2(better-sqlite3@13.0.3)(ioredis@6.0.0)(mongodb@7.9.1(@aws-sdk/credential-providers@3.1034.0)(socks@2.8.10))(mysql2@3.25.0(@types/node@26.6.11))(pg@8.23.1)(redis@6.3.1(@opentelemetry/api@1.10.0))(ts-node@10.9.2(@swc/core@1.16.21(@swc/helpers@0.5.21))(@types/node@26.6.11)(typescript@7.0.2))
       zod:
         specifier: '>=4.6.6 <5'
         version: 4.6.7
@@ -653,7 +653,7 @@ importers:
         version: 6.2.3
       typeorm:
         specifier: ^1.1.2
-        version: 1.1.2(better-sqlite3@12.11.1)(ioredis@5.11.1)(mongodb@7.9.1(@aws-sdk/credential-providers@3.1034.0)(socks@2.8.10))(mysql2@3.24.6(@types/node@26.6.11))(pg@8.23.1)(redis@6.3.1(@opentelemetry/api@1.10.0))(ts-node@10.9.2(@swc/core@1.16.21(@swc/helpers@0.5.21))(@types/node@26.6.11)(typescript@7.0.2))
+        version: 1.1.2(better-sqlite3@12.11.1)(ioredis@5.11.1)(mongodb@7.9.1(@aws-sdk/credential-providers@3.1034.0)(socks@2.8.10))(mysql2@3.25.0(@types/node@26.6.11))(pg@8.23.1)(redis@6.3.1(@opentelemetry/api@1.10.0))(ts-node@10.9.2(@swc/core@1.16.21(@swc/helpers@0.5.21))(@types/node@26.6.11)(typescript@7.0.2))
       typescript:
         specifier: ~7.0.2
         version: 7.0.2
@@ -909,7 +909,7 @@ importers:
         version: 3.5.4
       mem0ai:
         specifier: ^3.3.1
-        version: 3.3.1(dec12a99c79b5d8a58a6b0c5e9d8cc3f)
+        version: 3.3.1(898444b7f3b5e7be66dbec717b5954ff)
       mongodb:
         specifier: ^7.8.0
         version: 7.9.1(@aws-sdk/credential-providers@3.1034.0)(socks@2.8.10)
@@ -942,7 +942,7 @@ importers:
         version: 6.1.4
       typeorm:
         specifier: ^1.1.2
-        version: 1.1.2(better-sqlite3@12.11.1)(ioredis@6.0.0)(mongodb@7.9.1(@aws-sdk/credential-providers@3.1034.0)(socks@2.8.10))(mysql2@3.24.6(@types/node@26.6.11))(pg@8.23.1)(redis@6.3.1(@opentelemetry/api@1.10.0))(ts-node@10.9.2(@swc/core@1.16.21(@swc/helpers@0.5.21))(@types/node@26.6.11)(typescript@7.0.2))
+        version: 1.1.2(better-sqlite3@12.11.1)(ioredis@6.0.0)(mongodb@7.9.1(@aws-sdk/credential-providers@3.1034.0)(socks@2.8.10))(mysql2@3.25.0(@types/node@26.6.11))(pg@8.23.1)(redis@6.3.1(@opentelemetry/api@1.10.0))(ts-node@10.9.2(@swc/core@1.16.21(@swc/helpers@0.5.21))(@types/node@26.6.11)(typescript@7.0.2))
       typescript:
         specifier: ~7.0.2
         version: 7.0.2
@@ -8899,7 +8899,7 @@ packages:
       groq-sdk: 0.3.0
       iovalkey: ^0.3.3
       mongodb: ^7.0.0
-      mysql2: '>=3.23.1'
+      mysql2: '>=3.25.0'
       natural: ^8.0.1
       ollama: ^0.5.14
       oracledb: ^6.5.0 || ^7.0.0
@@ -9138,15 +9138,11 @@ packages:
     resolution: {integrity: sha512-dkEJPVvun4FryqBmZ5KhDo0K9iDXAwn08tMLDinNdRBNPcYEDiWYysLcc6k3mjTMlbP9KyylvRpd4wFtwrT9rw==}
     engines: {node: ^20.17.0 || >=22.9.0}
 
-  mysql2@3.24.6:
-    resolution: {integrity: sha512-enu73KhbAua2L3dIxjc6qg6ZJ7H3pt1BImZASWNWY5xSsmJ1ZuUPULTDGXgmJbI61vb+nJAG19IZclIq19UidQ==}
+  mysql2@3.25.0:
+    resolution: {integrity: sha512-uImBgrg4QjhwsTPT345hT0hBV55/QVX14AaO9J2H9qpVck6OCJ6w/j4tARZLdR0O0K91qtoE1C8YfTqg/I3j+A==}
     engines: {node: '>= 8.0'}
     peerDependencies:
       '@types/node': '>= 8'
-
-  named-placeholders@1.1.6:
-    resolution: {integrity: sha512-Tz09sEL2EEuv5fFowm419c1+a/jSMiBjI9gHxVLrVdbUkkNUUfjsVYs9pVZu5oCon/kmRh9TfLEObFtkVxmY0w==}
-    engines: {node: '>=8.0.0'}
 
   nan@2.30.0:
     resolution: {integrity: sha512-P5mokDkSvCGBz6mZDD/2l+w9QoICRXdCyZ9ONGmTePr40oihJg3Kpn0YU3twKd6PJnwSlLBWNQeOT6yWEV2c4A==}
@@ -10224,8 +10220,8 @@ packages:
   sprintf-js@1.0.3:
     resolution: {integrity: sha512-D9cPgkvLlV3t3IzL0D0YLvGA9Ahk4PcvVwUbN0dSGr1aP0Nrt4AEnTUbuGvquEC0mA64Gqt1fzirlRs5ibXx8g==}
 
-  sql-escaper@1.5.2:
-    resolution: {integrity: sha512-6CKD38c31SENivxOADeMNLdukOnUxUcflKtzVWzace7Riv1v7cAEym5Cx9Q7gYZ3ezIJI7ZpqecQq8cqNeSSFg==}
+  sql-escaper@1.10.5:
+    resolution: {integrity: sha512-DotNgN3M23/3vqZnryYwphKRx5gzKLgc/9jVQ73ZaD3JkgTvqLJh2dc+pXH//EbLbvORU9ibedWFbKUN389EFg==}
     engines: {bun: '>=1.0.0', deno: '>=2.0.0', node: '>=12.0.0'}
 
   sql-highlight@6.1.0:
@@ -10658,7 +10654,7 @@ packages:
       ioredis: ^5.0.4
       mongodb: ^7.0.0
       mssql: ^12.0.0
-      mysql2: '>=3.23.1'
+      mysql2: '>=3.25.0'
       oracledb: ^6.3.0 || ^7.0.0
       pg: ^8.5.1
       pg-native: ^3.0.0
@@ -18269,7 +18265,7 @@ snapshots:
 
   media-typer@1.1.1: {}
 
-  mem0ai@3.3.1(2fb2da93e21716d01c3367703f7404eb):
+  mem0ai@3.3.1(0b3220afbf5bbf40e94df5a9a359fe3e):
     dependencies:
       '@cloudflare/workers-types': 5.20261031.1
       axios: 1.21.0(debug@4.4.3)
@@ -18296,7 +18292,7 @@ snapshots:
       cloudflare: 4.5.0(encoding@0.1.13)
       cohere-ai: 8.3.0(@aws-crypto/sha256-js@5.2.0)(@aws-sdk/credential-providers@3.1034.0)(@smithy/protocol-http@5.3.14)(@smithy/signature-v4@5.7.5)
       mongodb: 7.9.1(@aws-sdk/credential-providers@3.1034.0)(socks@2.8.10)
-      mysql2: 3.24.6(@types/node@26.6.11)
+      mysql2: 3.25.0(@types/node@26.6.11)
       natural: 8.1.1(@aws-sdk/credential-providers@3.1034.0)(@opentelemetry/api@1.10.0)(socks@2.8.10)
       pg: 8.23.1
       redis: 6.3.1(@opentelemetry/api@1.10.0)
@@ -18307,7 +18303,7 @@ snapshots:
       - supports-color
       - ws
 
-  mem0ai@3.3.1(dec12a99c79b5d8a58a6b0c5e9d8cc3f):
+  mem0ai@3.3.1(898444b7f3b5e7be66dbec717b5954ff):
     dependencies:
       '@cloudflare/workers-types': 5.20261031.1
       axios: 1.21.0(debug@4.4.3)
@@ -18334,7 +18330,7 @@ snapshots:
       cloudflare: 4.5.0(encoding@0.1.13)
       cohere-ai: 8.3.0(@aws-crypto/sha256-js@5.2.0)(@aws-sdk/credential-providers@3.1034.0)(@smithy/protocol-http@5.3.14)(@smithy/signature-v4@5.7.5)
       mongodb: 7.9.1(@aws-sdk/credential-providers@3.1034.0)(socks@2.8.10)
-      mysql2: 3.24.6(@types/node@26.6.11)
+      mysql2: 3.25.0(@types/node@26.6.11)
       natural: 8.1.1(@aws-sdk/credential-providers@3.1034.0)(@opentelemetry/api@1.10.0)(socks@2.8.10)
       pg: 8.23.1
       redis: 6.3.1(@opentelemetry/api@1.10.0)
@@ -18476,7 +18472,7 @@ snapshots:
 
   mute-stream@3.0.0: {}
 
-  mysql2@3.24.6(@types/node@26.6.11):
+  mysql2@3.25.0(@types/node@26.6.11):
     dependencies:
       '@types/node': 26.6.11
       aws-ssl-profiles: 1.1.2
@@ -18484,12 +18480,7 @@ snapshots:
       iconv-lite: 0.7.3
       long: 5.3.2
       lru.min: 1.1.5
-      named-placeholders: 1.1.6
-      sql-escaper: 1.5.2
-
-  named-placeholders@1.1.6:
-    dependencies:
-      lru.min: 1.1.5
+      sql-escaper: 1.10.5
 
   nan@2.30.0:
     optional: true
@@ -19217,7 +19208,7 @@ snapshots:
       '@prisma/dev': 0.24.17(typescript@7.0.2)
       '@prisma/engines': 7.10.1
       '@prisma/studio-core': 0.33.0(@types/react@19.3.0)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
-      mysql2: 3.24.6(@types/node@26.6.11)
+      mysql2: 3.25.0(@types/node@26.6.11)
       postgres: 3.4.7
     optionalDependencies:
       better-sqlite3: 12.11.1
@@ -19236,7 +19227,7 @@ snapshots:
       '@prisma/dev': 0.24.17(typescript@7.0.2)
       '@prisma/engines': 7.10.1
       '@prisma/studio-core': 0.33.0(@types/react@19.3.0)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
-      mysql2: 3.24.6(@types/node@26.6.11)
+      mysql2: 3.25.0(@types/node@26.6.11)
       postgres: 3.4.7
     optionalDependencies:
       better-sqlite3: 13.0.3
@@ -19831,7 +19822,7 @@ snapshots:
 
   sprintf-js@1.0.3: {}
 
-  sql-escaper@1.5.2: {}
+  sql-escaper@1.10.5: {}
 
   sql-highlight@6.1.0: {}
 
@@ -20312,7 +20303,7 @@ snapshots:
       media-typer: 1.1.1
       mime-types: 3.0.2
 
-  typeorm@1.1.2(better-sqlite3@12.11.1)(ioredis@5.11.1)(mongodb@7.9.1(@aws-sdk/credential-providers@3.1034.0)(socks@2.8.10))(mysql2@3.24.6(@types/node@26.6.11))(pg@8.23.1)(redis@6.3.1(@opentelemetry/api@1.10.0))(ts-node@10.9.2(@swc/core@1.16.21(@swc/helpers@0.5.21))(@types/node@26.6.11)(typescript@7.0.2)):
+  typeorm@1.1.2(better-sqlite3@12.11.1)(ioredis@5.11.1)(mongodb@7.9.1(@aws-sdk/credential-providers@3.1034.0)(socks@2.8.10))(mysql2@3.25.0(@types/node@26.6.11))(pg@8.23.1)(redis@6.3.1(@opentelemetry/api@1.10.0))(ts-node@10.9.2(@swc/core@1.16.21(@swc/helpers@0.5.21))(@types/node@26.6.11)(typescript@7.0.2)):
     dependencies:
       '@sqltools/formatter': 1.2.5
       ansis: 4.5.0
@@ -20328,7 +20319,7 @@ snapshots:
       better-sqlite3: 12.11.1
       ioredis: 5.11.1
       mongodb: 7.9.1(@aws-sdk/credential-providers@3.1034.0)(socks@2.8.10)
-      mysql2: 3.24.6(@types/node@26.6.11)
+      mysql2: 3.25.0(@types/node@26.6.11)
       pg: 8.23.1
       redis: 6.3.1(@opentelemetry/api@1.10.0)
       ts-node: 10.9.2(@swc/core@1.16.21(@swc/helpers@0.5.21))(@types/node@26.6.11)(typescript@7.0.2)
@@ -20336,7 +20327,7 @@ snapshots:
       - babel-plugin-macros
       - supports-color
 
-  typeorm@1.1.2(better-sqlite3@12.11.1)(ioredis@6.0.0)(mongodb@7.9.1(@aws-sdk/credential-providers@3.1034.0)(socks@2.8.10))(mysql2@3.24.6(@types/node@26.6.11))(pg@8.23.1)(redis@6.3.1(@opentelemetry/api@1.10.0))(ts-node@10.9.2(@swc/core@1.16.21(@swc/helpers@0.5.21))(@types/node@26.6.11)(typescript@7.0.2)):
+  typeorm@1.1.2(better-sqlite3@12.11.1)(ioredis@6.0.0)(mongodb@7.9.1(@aws-sdk/credential-providers@3.1034.0)(socks@2.8.10))(mysql2@3.25.0(@types/node@26.6.11))(pg@8.23.1)(redis@6.3.1(@opentelemetry/api@1.10.0))(ts-node@10.9.2(@swc/core@1.16.21(@swc/helpers@0.5.21))(@types/node@26.6.11)(typescript@7.0.2)):
     dependencies:
       '@sqltools/formatter': 1.2.5
       ansis: 4.5.0
@@ -20352,7 +20343,7 @@ snapshots:
       better-sqlite3: 12.11.1
       ioredis: 6.0.0
       mongodb: 7.9.1(@aws-sdk/credential-providers@3.1034.0)(socks@2.8.10)
-      mysql2: 3.24.6(@types/node@26.6.11)
+      mysql2: 3.25.0(@types/node@26.6.11)
       pg: 8.23.1
       redis: 6.3.1(@opentelemetry/api@1.10.0)
       ts-node: 10.9.2(@swc/core@1.16.21(@swc/helpers@0.5.21))(@types/node@26.6.11)(typescript@7.0.2)
@@ -20360,7 +20351,7 @@ snapshots:
       - babel-plugin-macros
       - supports-color
 
-  typeorm@1.1.2(better-sqlite3@13.0.3)(ioredis@6.0.0)(mongodb@7.9.1(@aws-sdk/credential-providers@3.1034.0)(socks@2.8.10))(mysql2@3.24.6(@types/node@26.6.11))(pg@8.23.1)(redis@6.3.1(@opentelemetry/api@1.10.0))(ts-node@10.9.2(@swc/core@1.16.21(@swc/helpers@0.5.21))(@types/node@26.6.11)(typescript@7.0.2)):
+  typeorm@1.1.2(better-sqlite3@13.0.3)(ioredis@6.0.0)(mongodb@7.9.1(@aws-sdk/credential-providers@3.1034.0)(socks@2.8.10))(mysql2@3.25.0(@types/node@26.6.11))(pg@8.23.1)(redis@6.3.1(@opentelemetry/api@1.10.0))(ts-node@10.9.2(@swc/core@1.16.21(@swc/helpers@0.5.21))(@types/node@26.6.11)(typescript@7.0.2)):
     dependencies:
       '@sqltools/formatter': 1.2.5
       ansis: 4.5.0
@@ -20376,7 +20367,7 @@ snapshots:
       better-sqlite3: 13.0.3
       ioredis: 6.0.0
       mongodb: 7.9.1(@aws-sdk/credential-providers@3.1034.0)(socks@2.8.10)
-      mysql2: 3.24.6(@types/node@26.6.11)
+      mysql2: 3.25.0(@types/node@26.6.11)
       pg: 8.23.1
       redis: 6.3.1(@opentelemetry/api@1.10.0)
       ts-node: 10.9.2(@swc/core@1.16.21(@swc/helpers@0.5.21))(@types/node@26.6.11)(typescript@7.0.2)
