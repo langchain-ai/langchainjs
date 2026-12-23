@@ -8,7 +8,11 @@ import { ChatGoogleGenAITranslator } from "./google_genai.js";
 import { ChatVertexTranslator } from "./google_vertexai.js";
 import { ChatGroqTranslator } from "./groq.js";
 import { ChatOllamaTranslator } from "./ollama.js";
-import { ChatOpenAITranslator } from "./openai.js";
+import {
+  ChatOpenAITranslator,
+  convertToV1FromChatCompletions,
+  convertToV1FromChatCompletionsChunk,
+} from "./openai.js";
 import { ChatOpenRouterTranslator } from "./openrouter.js";
 import { ChatXAITranslator } from "./xai.js";
 import { ChatGoogleTranslator } from "./google.js";
@@ -28,6 +32,13 @@ globalThis.lc_block_translators_registry ??= new Map([
   ["anthropic", ChatAnthropicTranslator],
   ["bedrock-converse", ChatBedrockConverseTranslator],
   ["deepseek", ChatDeepSeekTranslator],
+  [
+    "fireworks",
+    {
+      translateContent: convertToV1FromChatCompletions,
+      translateContentChunk: convertToV1FromChatCompletionsChunk,
+    },
+  ],
   ["google", ChatGoogleTranslator],
   ["google-genai", ChatGoogleGenAITranslator],
   ["google-vertexai", ChatVertexTranslator],

@@ -176,6 +176,12 @@ test.each(["invoke", "stream", "streamEvents"] as const)(
     const reply = await runTurn(history);
     expect(reply.response_metadata.model_provider).toBe("fireworks");
     expect(reply.tool_calls?.[0]?.id).toBe(toolCall.id);
+    expect(reply.contentBlocks).toContainEqual({
+      type: "tool_call",
+      id: toolCall.id,
+      name: "web_search",
+      args: { query: "weather" },
+    });
     if (method === "streamEvents") {
       expect(reply.contentBlocks).toContainEqual({
         type: "reasoning",
