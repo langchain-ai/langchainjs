@@ -155,6 +155,13 @@ export function concat<
     return (first + second) as T;
   } else if (typeof first === "number" && typeof second === "number") {
     return (first + second) as T;
+  } else if (first === null || first === undefined) {
+    // A prompt streamed as objects repeats a field the provider left empty in an
+    // earlier chunk and fills in later. There is nothing to merge on the empty side,
+    // and reaching `"concat" in null` threw a TypeError that failed the whole stream.
+    return second as T;
+  } else if (second === null || second === undefined) {
+    return first as T;
   } else if (
     // oxlint-disable-next-line @typescript-eslint/no-explicit-any
     "concat" in (first as any) &&
