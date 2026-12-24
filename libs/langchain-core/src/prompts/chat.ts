@@ -1013,11 +1013,13 @@ export class ChatPromptTemplate<
     if (typeof message.content === "string") {
       return message;
     }
+    let hasImageUrl = false;
     const formattedMessageContent = await Promise.all(
       message.content.map(async (item) => {
         if (item.type !== "image_url") {
           return item;
         }
+        hasImageUrl = true;
 
         let imageUrl = "";
         if (typeof item.image_url === "string") {
@@ -1045,16 +1047,26 @@ export class ChatPromptTemplate<
           item.image_url !== null &&
           "url" in item.image_url
         ) {
-          // oxlint-disable-next-line no-param-reassign
-          item.image_url.url = formattedUrl;
-        } else {
-          item.image_url = formattedUrl;
+          return {
+            ...item,
+            image_url: { ...item.image_url, url: formattedUrl },
+          };
         }
-        return item;
+        return { ...item, image_url: formattedUrl };
       })
     );
-    message.content = formattedMessageContent;
-    return message;
+    if (!hasImageUrl) {
+      return message;
+    }
+    // The template message is shared across every `formatMessages` call, so the
+    // formatted content has to go on a copy instead of back onto `message`.
+    const MessageClass = message.constructor as new (fields: {
+      content: unknown;
+    }) => BaseMessage;
+    return new MessageClass({
+      ...message.lc_kwargs,
+      content: formattedMessageContent,
+    });
   }
 
   async formatMessages(
