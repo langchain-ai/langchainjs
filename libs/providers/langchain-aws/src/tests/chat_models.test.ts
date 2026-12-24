@@ -1183,10 +1183,12 @@ describe("reasoning content replay", () => {
           {
             type: "reasoning_content",
             redactedContent: firstFragment.toString("base64"),
+            index: 0,
           },
           {
             type: "reasoning_content",
             redactedContent: secondFragment.toString("base64"),
+            index: 0,
           },
         ],
       }),
@@ -1196,6 +1198,41 @@ describe("reasoning content replay", () => {
       {
         reasoningContent: {
           redactedContent: Buffer.concat([firstFragment, secondFragment]),
+        },
+      },
+    ]);
+  });
+
+  it("keeps consecutive complete redacted reasoning blocks separate", () => {
+    const first = Buffer.from("first");
+    const second = Buffer.from("second");
+    const result = convertToConverseMessages([
+      new AIMessage({
+        content: [
+          {
+            type: "reasoning_content",
+            redactedContent: first.toString("base64"),
+          },
+          {
+            type: "reasoning_content",
+            redactedContent: second.toString("base64"),
+          },
+        ],
+        tool_calls: [
+          { id: "call_1", name: "read_file", args: { path: "a.txt" } },
+        ],
+      }),
+      new ToolMessage({ content: "hello", tool_call_id: "call_1" }),
+    ]);
+
+    expect(result.converseMessages[0].content).toEqual([
+      { reasoningContent: { redactedContent: first } },
+      { reasoningContent: { redactedContent: second } },
+      {
+        toolUse: {
+          toolUseId: "call_1",
+          name: "read_file",
+          input: { path: "a.txt" },
         },
       },
     ]);

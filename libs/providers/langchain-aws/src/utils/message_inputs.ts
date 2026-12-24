@@ -980,21 +980,33 @@ export function concatenateLangchainReasoningBlocks(
     }
 
     if ("redactedContent" in block) {
-      if ("reasoningText" in concatenatedBlock) {
-        // New type of block, so end the previous one. We should't really hit
-        // this, as we'll have created a new block upon encountering the
-        // signature above, but better safe than sorry.
+      const { redactedContent, index } = block;
+      const prevRedactedContent =
+        "redactedContent" in concatenatedBlock
+          ? concatenatedBlock.redactedContent
+          : undefined;
+      const prevIndex =
+        "redactedContent" in concatenatedBlock
+          ? concatenatedBlock.index
+          : undefined;
+      // Only streamed fragments of the same content block (same index) are
+      // joined. A redacted block without an index is complete as returned by
+      // a non-streaming response, and Bedrock rejects the next request if
+      // consecutive complete blocks are merged into one.
+      const continuesStreamedBlock =
+        prevRedactedContent !== undefined &&
+        index !== undefined &&
+        prevIndex === index;
+      if (
+        !continuesStreamedBlock &&
+        Object.keys(concatenatedBlock).length > 0
+      ) {
         concatenatedBlocks.push(
           concatenatedBlock as MessageContentReasoningBlock
         );
         concatenatedBlock = {};
       }
-      const { redactedContent } = block;
-      const prevRedactedContent =
-        "redactedContent" in concatenatedBlock
-          ? concatenatedBlock.redactedContent
-          : undefined;
-      const redactedBytes = prevRedactedContent
+      const redactedBytes = continuesStreamedBlock
         ? Buffer.concat([
             Buffer.from(prevRedactedContent, "base64"),
             Buffer.from(redactedContent, "base64"),
@@ -1003,6 +1015,7 @@ export function concatenateLangchainReasoningBlocks(
       concatenatedBlock = {
         type: "reasoning_content",
         redactedContent: redactedBytes.toString("base64"),
+        ...(index !== undefined ? { index } : {}),
       };
     }
   }
