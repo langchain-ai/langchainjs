@@ -876,3 +876,35 @@ test("Format image content messages and keep additional fields", async () => {
     type: "ephemeral",
   });
 });
+
+test("Reports a missing variable whose name is an Object.prototype member", async () => {
+  const template = ChatPromptTemplate.fromMessages([
+    ["system", "answer in {constructor}"],
+    ["human", "{question}"],
+  ]);
+
+  await expect(template.formatMessages({ question: "hi" })).rejects.toThrow(
+    "Missing value for input variable `constructor`"
+  );
+});
+
+test("Reports a missing variable named toString instead of formatting a function", async () => {
+  const template = ChatPromptTemplate.fromMessages([
+    ["system", "answer in {toString}"],
+    ["human", "{question}"],
+  ]);
+
+  await expect(template.formatMessages({ question: "hi" })).rejects.toThrow(
+    "Missing value for input variable `toString`"
+  );
+});
+
+test("Formats a variable named constructor when a value is provided", async () => {
+  const template = ChatPromptTemplate.fromMessages([
+    ["human", "value: {constructor}"],
+  ]);
+
+  const messages = await template.formatMessages({ constructor: "ok" } as any);
+
+  expect(messages[0].content).toBe("value: ok");
+});
