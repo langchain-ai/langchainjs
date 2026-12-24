@@ -230,7 +230,7 @@ export function _removeInlineAgentName<T extends BaseMessage>(message: T): T {
       : message),
     content: updatedContent,
     name: updatedName,
-  }) as T;
+  }) as unknown as T;
 }
 
 export function isClientTool(

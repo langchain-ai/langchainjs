@@ -1,5 +1,6 @@
 import { AIMessage } from "../ai.js";
 import { ContentBlock } from "../content/index.js";
+import { translateGeminiFinishReason } from "./google_genai.js";
 import type { StandardContentBlockTranslator } from "./index.js";
 import { _isArray, _isContentBlock, _isString, iife } from "./utils.js";
 
@@ -94,4 +95,5 @@ function convertToV1FromChatVertexMessage(
 export const ChatVertexTranslator: StandardContentBlockTranslator = {
   translateContent: convertToV1FromChatVertexMessage,
   translateContentChunk: convertToV1FromChatVertexMessage,
+  translateFinishReason: translateGeminiFinishReason,
 };

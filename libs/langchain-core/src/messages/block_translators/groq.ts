@@ -1,5 +1,6 @@
 import { AIMessage } from "../ai.js";
 import { ContentBlock } from "../content/index.js";
+import { translateChatCompletionsFinishReason } from "./openai.js";
 import type { StandardContentBlockTranslator } from "./index.js";
 import { _isString } from "./utils.js";
 
@@ -133,4 +134,5 @@ export function convertToV1FromGroqMessage(
 export const ChatGroqTranslator: StandardContentBlockTranslator = {
   translateContent: convertToV1FromGroqMessage,
   translateContentChunk: convertToV1FromGroqMessage,
+  translateFinishReason: translateChatCompletionsFinishReason,
 };

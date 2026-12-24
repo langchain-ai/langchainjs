@@ -1,6 +1,7 @@
 import type { FinishReason, FinishState, MessageFinishEvent } from "./event.js";
 import type { AIMessage } from "../messages/ai.js";
 import type { BaseMessage } from "../messages/base.js";
+import { deriveFinishReason } from "../messages/block_translators/index.js";
 
 /**
  * Finish fields that provider integrations set on `response_metadata`.
@@ -56,6 +57,21 @@ export function correctFinishReason(
   if (options.hasRefusal) return "refusal";
   if (normalized === "stop" && options.hasToolCalls) return "tool_call";
   return normalized;
+}
+
+/**
+ * The normalized finish reason for `metadata`: the one the provider set, or
+ * else derived from its raw finish reason, with the generic corrections.
+ * @internal
+ */
+export function resolveNormalizedFinishReason(
+  metadata: Record<string, unknown> | undefined,
+  options: { hasToolCalls?: boolean; hasRefusal?: boolean }
+): FinishReason | undefined {
+  const normalized =
+    readFinishFields(metadata).normalizedFinishReason ??
+    deriveFinishReason(metadata ?? {});
+  return correctFinishReason(normalized, options);
 }
 
 /**
