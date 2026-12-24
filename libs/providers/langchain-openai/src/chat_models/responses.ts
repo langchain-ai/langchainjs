@@ -126,8 +126,8 @@ export class ChatOpenAIResponses<
         : (() => {
             const formatted = formatToOpenAIToolChoice(options?.tool_choice);
             // "none" | "auto" | "required" are valid Responses `tool_choice`
-            // values (ToolChoiceOptions) and need no conversion — only the
-            // named-function shape differs between the two APIs.
+            // values (ToolChoiceOptions) and need no conversion. Object
+            // shapes still differ between Chat Completions and Responses.
             if (typeof formatted === "string") {
               return formatted;
             }
@@ -147,7 +147,26 @@ export class ChatOpenAIResponses<
                 return {
                   type: "allowed_tools",
                   mode: formatted.allowed_tools.mode,
-                  tools: formatted.allowed_tools.tools,
+                  tools: formatted.allowed_tools.tools.map((tool) => {
+                    if (tool.type !== "function") {
+                      return tool;
+                    }
+                    const nestedFunction = tool.function;
+                    const nestedName =
+                      typeof nestedFunction === "object" &&
+                      nestedFunction != null
+                        ? (nestedFunction as { name?: unknown }).name
+                        : undefined;
+                    const name =
+                      typeof tool.name === "string"
+                        ? tool.name
+                        : typeof nestedName === "string"
+                          ? nestedName
+                          : undefined;
+                    return typeof name === "string" && name.length > 0
+                      ? { type: "function" as const, name }
+                      : tool;
+                  }),
                 };
               } else if (formatted.type === "custom") {
                 return {
