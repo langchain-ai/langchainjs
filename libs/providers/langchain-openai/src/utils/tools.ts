@@ -272,11 +272,16 @@ export function hasProviderToolDefinition(
 export function isBuiltInToolChoice(
   tool_choice: OpenAIToolChoice | ResponsesToolChoice | undefined
 ): tool_choice is ResponsesToolChoice {
+  // Nested Chat Completions `allowed_tools` / `custom` choices also have
+  // `type !== "function"`, but they still need conversion to the Responses
+  // shape. Exclude them so they fall through to the converter.
   return (
     tool_choice != null &&
     typeof tool_choice === "object" &&
     "type" in tool_choice &&
-    tool_choice.type !== "function"
+    tool_choice.type !== "function" &&
+    !("allowed_tools" in tool_choice) &&
+    !("custom" in tool_choice)
   );
 }
 
