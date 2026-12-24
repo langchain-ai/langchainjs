@@ -20,8 +20,12 @@ import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import type { DynamicStructuredTool } from "@langchain/core/tools";
 import { convertMcpTools } from "./tools.js";
 import { _resolveAndApplyOverrideHandlingOverrides } from "./content.js";
-import { ConnectionManager, type Client } from "./connection.js";
-import { mergeHeaders } from "./utils/misc.js";
+import {
+  ConnectionManager,
+  type Client,
+  type TransportOptions,
+} from "./connection.js";
+import { mergeHeaders, serializeHeaders } from "./utils/misc.js";
 import {
   type ClientConfig,
   type MCPAdapterConfig,
@@ -52,6 +56,28 @@ const toolSelectionSchema = createServerSelectionSchema(
 const transportSelectionSchema = createServerSelectionSchema(
   customHTTPTransportOptionsSchema
 );
+
+type FailedServerKey = {
+  serverName: string;
+  headers?: string;
+  authProvider?: TransportOptions["authProvider"];
+};
+
+function failedServerKey(options: TransportOptions): FailedServerKey {
+  return {
+    serverName: options.serverName,
+    headers: serializeHeaders(options.headers),
+    authProvider: options.authProvider,
+  };
+}
+
+function sameFailedServer(left: FailedServerKey, right: FailedServerKey) {
+  return (
+    left.serverName === right.serverName &&
+    left.headers === right.headers &&
+    left.authProvider === right.authProvider
+  );
+}
 
 export { MCPClientError } from "./utils/errors.js";
 
@@ -114,9 +140,10 @@ export class MCPAdapter {
   #onConnectionError: "throw" | "ignore" | ConnectionErrorHandler;
 
   /**
-   * Set of server names that have failed to connect (when onConnectionError is "ignore")
+   * Servers that have failed to connect (when onConnectionError is "ignore").
+   * Keys are compared by value so identities can be dropped after a failed connect.
    */
-  #failedServers = new Set<ReturnType<ConnectionManager["identity"]>>();
+  #failedServers: FailedServerKey[] = [];
 
   /**
    * Returns a configuration snapshot. Callbacks and OAuth providers retain their identity.
@@ -227,11 +254,14 @@ export class MCPAdapter {
       .map(([serverName, connection]) => ({
         serverName,
         connection,
-        key: this.#clientConnections.identity(
+        key: failedServerKey(
           this.#transportOptions(serverName, customTransportOptions)
         ),
       }))
-      .filter(({ key }) => !this.#failedServers.has(key));
+      .filter(
+        ({ key }) =>
+          !this.#failedServers.some((failed) => sameFailedServer(failed, key))
+      );
 
     const toolsets = await Promise.all(
       targets.map(async ({ serverName, connection, key }) => {
@@ -270,7 +300,12 @@ export class MCPAdapter {
 
           // A login can complete later (finishAuth, a refreshed token), so an
           // auth failure must not block the server for this adapter's lifetime.
-          if (!isAuthenticationError(error)) this.#failedServers.add(key);
+          if (
+            !isAuthenticationError(error) &&
+            !this.#failedServers.some((failed) => sameFailedServer(failed, key))
+          ) {
+            this.#failedServers.push(key);
+          }
           return undefined;
         }
       })
@@ -625,7 +660,7 @@ export class MCPAdapter {
         await this.#clientConnections.delete();
       } finally {
         this.#toolsByClient = new WeakMap();
-        this.#failedServers.clear();
+        this.#failedServers = [];
         this.#epoch = new AbortController();
         this.#closing = undefined;
       }
@@ -1136,7 +1171,10 @@ export class MCPAdapter {
             : { serverName };
         if (this.#clientConnections.has(key)) {
           connected = true;
-          this.#failedServers.delete(this.#clientConnections.identity(key));
+          const failedKey = failedServerKey(key);
+          this.#failedServers = this.#failedServers.filter(
+            (failed) => !sameFailedServer(failed, failedKey)
+          );
         }
       } catch (error) {
         lastError = error;
