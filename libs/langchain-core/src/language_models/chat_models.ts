@@ -6,8 +6,6 @@ import {
   type BaseMessageLike,
   coerceMessageLikeToMessage,
   AIMessageChunk,
-  isBaseMessage,
-  isAIMessage,
   MessageOutputVersion,
 } from "../messages/index.js";
 import { ChatGenerationChunkAggregator } from "./stream_aggregation.js";
@@ -61,7 +59,11 @@ import {
 } from "../callbacks/base.js";
 import { toJsonSchema } from "../utils/json_schema.js";
 import { getEnvironmentVariable } from "../utils/env.js";
-import { castStandardMessageContent, iife } from "./utils.js";
+import {
+  castStandardMessageContent,
+  copyCachedGeneration,
+  iife,
+} from "./utils.js";
 import {
   isSerializableSchema,
   type SerializableSchema,
@@ -1105,33 +1107,16 @@ export abstract class BaseChatModel<
       cachedResults.map(async ({ result: promiseResult, runManager }, i) => {
         if (promiseResult.status === "fulfilled") {
           const result = promiseResult.value as Generation[];
-          generations[i] = result.map((result) => {
-            if (
-              "message" in result &&
-              isBaseMessage(result.message) &&
-              isAIMessage(result.message)
-            ) {
-              result.message.usage_metadata = {
-                input_tokens: 0,
-                output_tokens: 0,
-                total_tokens: 0,
-              };
-              if (outputVersion === "v1") {
-                result.message = castStandardMessageContent(result.message);
-              }
-            }
-            result.generationInfo = {
-              ...result.generationInfo,
-              tokenUsage: {},
-            };
-            return result;
-          });
-          if (result.length) {
-            await runManager?.handleLLMNewToken(result[0].text);
+          const copied = result.map((generation) =>
+            copyCachedGeneration(generation, outputVersion)
+          );
+          generations[i] = copied;
+          if (copied.length) {
+            await runManager?.handleLLMNewToken(copied[0].text);
           }
           return runManager?.handleLLMEnd(
             {
-              generations: [result],
+              generations: [copied],
             },
             undefined,
             undefined,
