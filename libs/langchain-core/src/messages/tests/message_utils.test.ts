@@ -126,6 +126,40 @@ describe("mergeMessageRuns", () => {
     ]);
   });
 
+  it("keeps the first message's response metadata instead of concatenating it", () => {
+    const first = new AIMessage({
+      content: "a",
+      response_metadata: { model_name: "gpt-4o", finish_reason: "stop" },
+    });
+    const second = new AIMessage({
+      content: "b",
+      response_metadata: { model_name: "gpt-4o", finish_reason: "stop" },
+    });
+
+    const [merged] = mergeMessageRuns([first, second]);
+
+    expect(merged.response_metadata).toEqual({
+      model_name: "gpt-4o",
+      finish_reason: "stop",
+    });
+    expect(second.response_metadata).toEqual({
+      model_name: "gpt-4o",
+      finish_reason: "stop",
+    });
+  });
+
+  it("does not add a separator when one string content is empty", () => {
+    const [merged] = mergeMessageRuns([
+      new AIMessage({
+        content: "",
+        tool_calls: [{ name: "blah_tool", args: { x: 2 }, id: "123" }],
+      }),
+      new AIMessage("the answer"),
+    ]);
+
+    expect(merged.content).toBe("the answer");
+  });
+
   it("returns a runnable if no messages are passed", () => {
     const mergedMessages = mergeMessageRuns();
     expect(mergedMessages).toBeDefined();
