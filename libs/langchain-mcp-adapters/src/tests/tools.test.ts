@@ -248,6 +248,33 @@ describe("Simplified Tool Adapter Tests", () => {
     }
   );
 
+  test("puts structured-only output in the message content", async () => {
+    const client = {
+      callTool: vi.fn().mockResolvedValue({
+        content: [],
+        structuredContent: { city: "Oslo", tempC: 7 },
+      }),
+      listTools: vi.fn().mockResolvedValue({
+        tools: [{ name: "weather", inputSchema: { type: "object" } }],
+      }),
+      getProtocolEra: vi.fn(() => "legacy" as const),
+    } as unknown as MockedObject<Client>;
+
+    const [tool] = await loadMcpTools("test", client);
+    const message = (await tool.invoke({
+      type: "tool_call",
+      id: "call_1",
+      name: tool.name,
+      args: {},
+    })) as ToolMessage;
+
+    expect(message.content).toBe('{"city":"Oslo","tempC":7}');
+    expect(message.artifact).toContainEqual({
+      type: "mcp_structured_content",
+      data: { city: "Oslo", tempC: 7 },
+    });
+  });
+
   test("reports a client that cannot rebind headers", async () => {
     const client = {
       callTool: vi.fn().mockResolvedValue({ content: [] }),
