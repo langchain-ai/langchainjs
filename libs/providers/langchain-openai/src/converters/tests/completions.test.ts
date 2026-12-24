@@ -624,6 +624,43 @@ describe("convertCompletionsMessageToBaseMessage", () => {
       });
     });
 
+    it.each([
+      [
+        "tool_use",
+        { type: "tool_use", id: "call_123", name: "someFunction", input: {} },
+      ],
+      [
+        "functionCall",
+        { type: "functionCall", functionCall: { name: "someFunction" } },
+      ],
+    ])(
+      "should send content null (not []) when %s blocks are the only content",
+      (_type, block) => {
+        const result = convertMessagesToCompletionsMessageParams({
+          messages: [
+            new AIMessage({
+              content: [block],
+              tool_calls: [{ id: "call_123", name: "someFunction", args: {} }],
+            }),
+          ],
+        });
+
+        expect(result).toEqual([
+          {
+            role: "assistant",
+            content: null,
+            tool_calls: [
+              {
+                id: "call_123",
+                type: "function",
+                function: { name: "someFunction", arguments: "{}" },
+              },
+            ],
+          },
+        ]);
+      }
+    );
+
     it("should preserve content with function_call in additional_kwargs", () => {
       const message = new AIMessage({
         content: "Let me call a function for you.",

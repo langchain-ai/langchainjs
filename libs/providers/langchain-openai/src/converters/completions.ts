@@ -928,6 +928,15 @@ export const convertMessagesToCompletionsMessageParams: Converter<
         completionParam.tool_call_id = message.tool_call_id;
       }
     }
+    // As for v1 messages above: an empty `content` array is rejected, and
+    // `tool_calls` carries the payload.
+    if (
+      Array.isArray(content) &&
+      content.length === 0 &&
+      completionParam.tool_calls != null
+    ) {
+      completionParam.content = null;
+    }
 
     if (
       message.additional_kwargs.audio &&
