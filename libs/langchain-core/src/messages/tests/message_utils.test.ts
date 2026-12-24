@@ -3,6 +3,7 @@ import { v4 } from "../../utils/uuid/index.js";
 import { AIMessage, AIMessageChunk } from "../ai.js";
 import { BaseMessage, MessageContent } from "../base.js";
 import { ChatMessage } from "../chat.js";
+import { FunctionMessage } from "../function.js";
 import { HumanMessage } from "../human.js";
 import { SystemMessage } from "../system.js";
 import { ToolMessage } from "../tool.js";
@@ -695,6 +696,14 @@ test("getBufferString includes tool_calls for AI messages", () => {
   // AI message without tools should not have tool info
   const bufferWithoutTools = getBufferString([messageWithoutTools]);
   expect(bufferWithoutTools).toBe("AI: The weather is sunny!");
+});
+
+test("getBufferString includes FunctionMessage results", () => {
+  const rendered = getBufferString([
+    new HumanMessage("look this up"),
+    new FunctionMessage({ name: "lookup", content: "42" }),
+  ]);
+  expect(rendered).toBe("Human: look this up\nFunction: lookup, 42");
 });
 
 test("getBufferString abbreviates long tool-call IDs without changing messages", () => {

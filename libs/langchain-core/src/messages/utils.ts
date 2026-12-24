@@ -387,6 +387,8 @@ export function getBufferString(
       role = "System";
     } else if (m.type === "tool") {
       role = "Tool";
+    } else if (m.type === "function") {
+      role = "Function";
     } else if (m.type === "generic") {
       role = (m as ChatMessage).role;
     } else {
