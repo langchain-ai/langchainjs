@@ -929,3 +929,46 @@ describe("RedisVectorStore with Custom Schema", () => {
     );
   });
 });
+
+describe("RedisVectorStore with a custom metadataKey", () => {
+  const createStore = () => {
+    const client = createRedisClientMockup();
+    client.ft.search.mockResolvedValue({
+      total: 1,
+      documents: [
+        {
+          id: "doc:documents:0",
+          value: {
+            content: "hello",
+            meta: `{\\"a\\"\\:1}`,
+            vector_score: "0.1",
+          },
+        },
+      ],
+    });
+    return new RedisVectorStore(new FakeEmbeddings(), {
+      redisClient: client as any,
+      indexName: "documents",
+      metadataKey: "meta",
+    });
+  };
+
+  test("similaritySearchVectorWithScore returns the stored metadata", async () => {
+    const results = await createStore().similaritySearchVectorWithScore(
+      [0.1, 0.2, 0.3, 0.4],
+      1
+    );
+
+    expect(results[0][0].metadata).toEqual({ a: 1 });
+  });
+
+  test("similaritySearchVectorWithScoreAndMetadata returns the stored metadata", async () => {
+    const results =
+      await createStore().similaritySearchVectorWithScoreAndMetadata(
+        [0.1, 0.2, 0.3, 0.4],
+        1
+      );
+
+    expect(results[0][0].metadata).toEqual({ a: 1 });
+  });
+});
