@@ -149,6 +149,38 @@ describe("_formatStandardContent", () => {
     ).toThrowError(/does not support audio/i);
   });
 
+  it("round-trips web search results with their metadata", () => {
+    const anthropicContent = [
+      {
+        type: "server_tool_use",
+        id: "srvtoolu_search",
+        name: "web_search",
+        input: { query: "latest news" },
+      },
+      {
+        type: "web_search_tool_result",
+        tool_use_id: "srvtoolu_search",
+        content: [
+          {
+            type: "web_search_result",
+            title: "Page Title",
+            url: "https://example.com/article",
+            page_age: "January 1, 2025",
+            encrypted_content: "encrypted-blob",
+          },
+        ],
+      },
+    ];
+    const message = new AIMessage({
+      content: anthropicContent,
+      response_metadata: { model_provider: "anthropic" },
+    });
+
+    expect(
+      _formatStandardContent(createAnthropicMessage(message.contentBlocks))
+    ).toEqual(anthropicContent);
+  });
+
   it("round-trips a failed web search result", () => {
     const anthropicContent = [
       {

@@ -144,6 +144,22 @@ describe("anthropicTranslator", () => {
         status: "success",
         output: {
           urls: ["<page url 1>", "<page url 2>"],
+          results: [
+            {
+              type: "web_search_result",
+              url: "<page url 1>",
+              title: "Page Title 1",
+              page_age: "January 1, 2025",
+              encrypted_content: "<encrypted content 1>",
+            },
+            {
+              type: "web_search_result",
+              url: "<page url 2>",
+              title: "Page Title 2",
+              page_age: "January 2, 2025",
+              encrypted_content: "<encrypted content 2>",
+            },
+          ],
         },
       },
       {
