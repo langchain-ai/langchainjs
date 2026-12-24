@@ -280,6 +280,20 @@ function _constructMessageFromParams(
       tool_call_id: rest.tool_call_id as string,
       name: rest.name,
     });
+  } else if (type === "function") {
+    if (typeof rest.name !== "string" || rest.name.length === 0) {
+      throw addLangChainErrorFields(
+        new Error(
+          "Function messages must include a name when they are coerced."
+        ),
+        "MESSAGE_COERCION_FAILURE"
+      );
+    }
+    return new FunctionMessage({
+      ...rest,
+      content: rest.content,
+      name: rest.name,
+    });
   } else if (type === "remove" && "id" in rest && typeof rest.id === "string") {
     return new RemoveMessage({ ...rest, id: rest.id });
   } else {
