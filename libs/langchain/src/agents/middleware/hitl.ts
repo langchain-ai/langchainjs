@@ -457,10 +457,9 @@ export type HumanInTheLoopMiddlewareConfig = InferInteropZodInput<
    * - An invalid answer throws a `ZodError` and isn't saved, so the same interrupt
    *   can be answered again.
    *
-   * If one of several answers sent together is invalid, the others' tools may
-   * already have run even if they still show as pending, and answering them again
-   * would run them twice. Check answers against `responseSchema` before sending them
-   * together, or send one at a time.
+   * If one of several answers sent together is invalid, the resume fails but the
+   * other answered calls still finish and are saved; the invalid interrupt
+   * stays pending. Resend only the corrected answer.
    *
    * The review happens as the tool call starts, inside the tool-call middleware
    * chain. List this middleware before tool retry or error-handling middleware so it
