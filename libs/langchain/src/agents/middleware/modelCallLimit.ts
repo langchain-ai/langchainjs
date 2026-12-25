@@ -194,7 +194,7 @@ export function modelCallLimitMiddleware(
           throw error;
         }
 
-        return state;
+        return undefined;
       },
     },
     afterModel: (state) => ({
