@@ -139,7 +139,8 @@ function createToolInvocation(
   serverName: string,
   descriptor: MCPTool,
   logLevel: LoggingLevel | undefined,
-  elicitation: boolean
+  elicitation: boolean,
+  resolveClient?: () => MCPInstance | undefined
 ): ToolInvocation {
   const modern = client.getProtocolEra() === "modern";
   // Legacy servers answer elicitation through `onElicitation`, never in band.
@@ -171,11 +172,19 @@ function createToolInvocation(
   };
   const _meta = Object.keys(metadata).length > 0 ? metadata : undefined;
 
+  const assertSameProtocolEra = (connectedClient: MCPInstance) => {
+    const connectedModern = connectedClient.getProtocolEra() === "modern";
+    if (connectedModern !== modern)
+      throw new ToolException(
+        `MCP connection for server "${serverName}" changed protocol era after tool discovery.`
+      );
+  };
+
   /**
    * Bind the wire call to a client.
    *
-   * Only the client varies: a forked connection must serve the era tools were
-   * discovered under, which `selectHeaderPolicy` enforces before calling here.
+   * Only the client varies: a reconnected or forked connection must serve the
+   * era tools were discovered under, which `bind` enforces before calling here.
    */
   const executor =
     (connectedClient: MCPInstance): ToolRound =>
@@ -193,32 +202,6 @@ function createToolInvocation(
 
   const unbound = executor(client);
 
-  /** Header-bound clients remain runtime resources, never checkpointed state. */
-  function selectHeaderPolicy() {
-    if ("fork" in client && typeof client.fork === "function") {
-      const fork = client.fork.bind(client);
-
-      return async (headers: NonNullable<ToolCallModification["headers"]>) => {
-        const connectedClient = await fork(headers);
-        const connectedModern = connectedClient.getProtocolEra() === "modern";
-        if (connectedModern !== modern)
-          throw new ToolException(
-            `MCP connection for server "${serverName}" changed protocol era after tool discovery.`
-          );
-
-        return executor(connectedClient);
-      };
-    }
-
-    return async (_headers: NonNullable<ToolCallModification["headers"]>) => {
-      throw new ToolException(
-        `MCP client for server "${serverName}" does not support header changes`
-      );
-    };
-  }
-
-  const headerPolicy = selectHeaderPolicy();
-
   return {
     elicitation: inBand,
     // Compiled once per tool, not per call.
@@ -231,10 +214,28 @@ function createToolInvocation(
           })
         : undefined,
     async bind(headers: ToolCallModification["headers"]) {
-      if (headers && Object.keys(headers).length > 0)
-        return headerPolicy(headers);
+      const currentClient = resolveClient?.() ?? client;
 
-      return unbound;
+      if (headers && Object.keys(headers).length > 0) {
+        if (
+          !("fork" in currentClient) ||
+          typeof currentClient.fork !== "function"
+        ) {
+          throw new ToolException(
+            `MCP client for server "${serverName}" does not support header changes`
+          );
+        }
+
+        // Header-bound clients remain runtime resources, never checkpointed state.
+        const connectedClient = await currentClient.fork(headers);
+        assertSameProtocolEra(connectedClient);
+        return executor(connectedClient);
+      }
+
+      if (currentClient === client) return unbound;
+
+      assertSameProtocolEra(currentClient);
+      return executor(currentClient);
     },
   };
 }
@@ -496,7 +497,8 @@ export async function convertMcpTools(
   serverName: string,
   client: MCPInstance,
   mcpTools: MCPTool[],
-  options?: LoadMcpToolsOptions
+  options?: LoadMcpToolsOptions,
+  resolveClient?: () => MCPInstance | undefined
 ): Promise<DynamicStructuredTool[]> {
   const parsedOptions = loadMcpToolsOptionsSchema.parse(options ?? {});
   const {
@@ -534,7 +536,8 @@ export async function convertMcpTools(
               serverName,
               tool,
               logLevel,
-              elicitation
+              elicitation,
+              resolveClient
             );
 
             // Model-facing only: some providers reject an object schema
