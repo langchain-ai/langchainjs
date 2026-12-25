@@ -519,6 +519,50 @@ describe("trimMessages can trim", () => {
     ]);
   });
 
+  it("keeps the system message when startOn matches nothing after it", async () => {
+    const system = new SystemMessage("rules");
+    const trimmedMessages = await trimMessages(
+      [system, new AIMessage("Hi, how can I help?")],
+      {
+        strategy: "last",
+        includeSystem: true,
+        startOn: "human",
+        maxTokens: 5,
+        tokenCounter: (messages) => messages.length,
+      }
+    );
+    expect(trimmedMessages).toEqual([system]);
+  });
+
+  it("keeps the system message when the budget only fits the system message", async () => {
+    const system = new SystemMessage("rules");
+    const trimmedMessages = await trimMessages(
+      [system, new HumanMessage("hi")],
+      {
+        strategy: "last",
+        includeSystem: true,
+        startOn: "human",
+        maxTokens: 1,
+        tokenCounter: (messages) => messages.length,
+      }
+    );
+    expect(trimmedMessages).toEqual([system]);
+  });
+
+  it("does not keep the system message when it exceeds the token budget", async () => {
+    const trimmedMessages = await trimMessages(
+      [new SystemMessage("rules"), new HumanMessage("hi")],
+      {
+        strategy: "last",
+        includeSystem: true,
+        startOn: "human",
+        maxTokens: 0,
+        tokenCounter: (messages) => messages.length,
+      }
+    );
+    expect(trimmedMessages).toEqual([]);
+  });
+
   it("can filter (startOn) with message classes", async () => {
     const { messages, dummyTokenCounter } = messagesAndTokenCounterFactory();
     const trimmedMessages = await trimMessages(messages, {
