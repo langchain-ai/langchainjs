@@ -1,5 +1,5 @@
 /* oxlint-disable @typescript-eslint/no-explicit-any */
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   HumanMessage,
   AIMessage,
@@ -616,6 +616,57 @@ describe("contextEditingMiddleware", () => {
   });
 
   describe("token counting methods", () => {
+    it("counts the history once when retaining tool results by message count", async () => {
+      const model = new FakeToolCallingChatModel({
+        responses: [new AIMessage("Done")],
+      });
+      const count = vi.fn(async (messages: BaseMessage[]) => ({
+        totalCount: messages.length,
+        countPerMessage: messages.map(() => 1),
+      }));
+      Object.assign(model, { getNumTokensFromMessages: count });
+      const generate = vi.spyOn(model, "_generate");
+      const agent = createAgent({
+        model,
+        middleware: [
+          contextEditingMiddleware({
+            tokenCountMethod: "model",
+            edits: [
+              new ClearToolUsesEdit({
+                trigger: { tokens: 1 },
+                keep: { messages: 3 },
+              }),
+            ],
+          }),
+        ],
+      });
+
+      const ids = Array.from({ length: 100 }, (_, i) => `call_${i}`);
+      const messages: BaseMessage[] = [new HumanMessage("Look up the records")];
+      for (const id of ids) {
+        messages.push(
+          new AIMessage({
+            content: "",
+            tool_calls: [{ id, name: "lookup", args: {} }],
+          }),
+          new ToolMessage({ tool_call_id: id, content: `result ${id}` })
+        );
+      }
+
+      await agent.invoke({ messages });
+
+      expect(generate).toHaveBeenCalledTimes(1);
+      const [modelInput] = generate.mock.calls[0];
+      expect(modelInput.filter(ToolMessage.isInstance)).toMatchObject(
+        ids.map((id, i) => ({
+          tool_call_id: id,
+          content: i < 97 ? "[cleared]" : `result ${id}`,
+        }))
+      );
+      expect(count).toHaveBeenCalledTimes(1);
+      expect(count.mock.calls[0][0]).toHaveLength(messages.length);
+    });
+
     it("should use approximate token counting by default", async () => {
       const model = new FakeToolCallingChatModel({
         responses: [new AIMessage("Response")],
