@@ -95,10 +95,18 @@ const EMAIL_PATTERN = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
 const CREDIT_CARD_PATTERN = /\b(?:\d{4}[-\s]?){3}\d{4}\b/g;
 
 /**
- * IP address detection regex pattern
+ * IPv4 address detection regex pattern
  */
-const IP_PATTERN =
+const IPV4_PATTERN =
   /\b(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\b/g;
+
+/**
+ * IPv6 address detection regex pattern (basic, will be validated). It consumes
+ * the character before the address, because Safari before 16.4 cannot parse a
+ * lookbehind.
+ */
+const IPV6_PATTERN =
+  /(?:^|[^\w:])([0-9A-Fa-f]*:[0-9A-Fa-f]*:[0-9A-Fa-f:]*(?:\.[0-9]{1,3}){0,3})(?![\w:]|\.\w)/g;
 
 /**
  * MAC address detection regex pattern
@@ -185,14 +193,43 @@ export function detectCreditCard(content: string): PIIMatch[] {
 }
 
 /**
- * Detect IP addresses in content (validated)
+ * Check an IPv6 address with the URL parser, because `node:net` does not exist
+ * in browsers and edge runtimes
+ */
+function isIPv6(address: string): boolean {
+  try {
+    new URL(`http://[${address}]`);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Detect IPv4 and IPv6 addresses in content (validated)
  */
 export function detectIP(content: string): PIIMatch[] {
   const matches: PIIMatch[] = [];
-  const regex = new RegExp(IP_PATTERN);
+  const regex = new RegExp(
+    `${IPV6_PATTERN.source}|${IPV4_PATTERN.source}`,
+    "g"
+  );
   let match: RegExpMatchArray | null;
 
   while ((match = regex.exec(content)) !== null) {
+    const candidate = match[1];
+    if (candidate !== undefined) {
+      const end = regex.lastIndex;
+      const start = end - candidate.length;
+      if (isIPv6(candidate)) {
+        matches.push({ text: candidate, start, end });
+      } else {
+        // The candidate can still end with an IPv4 address: 12:30:45:10.0.0.1
+        regex.lastIndex = start + candidate.lastIndexOf(":") + 1;
+      }
+      continue;
+    }
+
     const ip = match[0];
     // Additional validation: each octet should be 0-255
     const parts = ip.split(".");
@@ -359,6 +396,9 @@ function applyMaskStrategy(
       } else {
         masked = "***";
       }
+    } else if (piiType === "ip" && text.includes(":")) {
+      // An IPv6 address can be as short as ::1, so show nothing of it
+      masked = "****";
     } else {
       // Default: show last 4 characters
       const visibleChars = Math.min(4, text.length);
@@ -471,7 +511,7 @@ function processContent(
  * Built-in PII types:
  * - `email`: Email addresses
  * - `credit_card`: Credit card numbers (validated with Luhn algorithm)
- * - `ip`: IP addresses (validated)
+ * - `ip`: IPv4 and IPv6 addresses (validated)
  * - `mac_address`: MAC addresses
  * - `url`: URLs (both `http`/`https` and bare URLs)
  *
