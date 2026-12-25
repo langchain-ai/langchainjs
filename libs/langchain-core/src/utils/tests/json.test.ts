@@ -99,6 +99,23 @@ it("numbers", () => {
   expectPartialJson("-1e-10").toBe(-1e-10);
 });
 
+it("accepts unfinished numbers only at the end of a stream", () => {
+  expectPartialJson("[1, -").toEqual([1, -0]);
+  expectPartialJson('{"value": 1.').toEqual({ value: 1 });
+  expectPartialJson("[1e+").toEqual([1]);
+
+  for (const input of [
+    "[-]",
+    "[-.5]",
+    '{"value": 1.}',
+    "[1.e2]",
+    "[1e,2]",
+    "[1E-]",
+  ]) {
+    expect(() => parsePartialJson(input)).toThrow();
+  }
+});
+
 it("null values", () => {
   for (const [item] of generateSegments("null")) {
     expectPartialJson(item).toBe(null);
