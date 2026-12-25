@@ -353,4 +353,61 @@ describe("convertOpenAICompletionsStream", () => {
     });
     expect((finish as { reason?: string }).reason).toBe(legacy);
   });
+
+  test.each([
+    [{ cached_tokens: 20, cache_write_tokens: 30 }, 20, 30],
+    [{ cached_tokens: 0, cache_write_tokens: 30 }, 0, 30],
+    [{ cached_tokens: 20, cache_write_tokens: 0 }, 20, 0],
+    [{ cache_write_tokens: 30 }, undefined, 30],
+    [{ cached_tokens: 20 }, 20, undefined],
+    // Some gateways send null for counts they do not track.
+    [
+      { cached_tokens: 20, cache_write_tokens: null as unknown as undefined },
+      20,
+      undefined,
+    ],
+  ])("maps prompt cache usage %j", async (details, read, creation) => {
+    const message = await new ChatModelStream(
+      convertOpenAICompletionsStream(
+        asAsyncIterable<OpenAICompletionsStreamChunk>([
+          {
+            choices: [
+              { index: 0, delta: { content: "hi" }, finish_reason: "stop" },
+            ],
+          },
+          {
+            choices: [],
+            usage: {
+              prompt_tokens: 100,
+              completion_tokens: 10,
+              total_tokens: 110,
+              prompt_tokens_details: details,
+            },
+          },
+        ])
+      )
+    );
+    expect(message.usage_metadata).toStrictEqual({
+      input_tokens: 100,
+      output_tokens: 10,
+      total_tokens: 110,
+      input_token_details: {
+        ...(read !== undefined && { cache_read: read }),
+        ...(creation !== undefined && { cache_creation: creation }),
+      },
+    });
+  });
+
+  test("omits input token details when the provider sends none", async () => {
+    const events = await collectEvents([
+      {
+        choices: [],
+        usage: { prompt_tokens: 100, completion_tokens: 10, total_tokens: 110 },
+      },
+    ]);
+    expect(events.find((e) => e.event === "usage")).toStrictEqual({
+      event: "usage",
+      usage: { input_tokens: 100, output_tokens: 10, total_tokens: 110 },
+    });
+  });
 });
