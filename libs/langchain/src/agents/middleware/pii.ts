@@ -393,6 +393,30 @@ function applyHashStrategy(
 }
 
 /**
+ * Sort matches by position and merge overlapping ones. The strategies replace
+ * from the last match to the first, so a match that comes out of order or
+ * overlaps another one would be replaced at an index that has already moved.
+ */
+function sortAndMergeMatches(content: string, matches: PIIMatch[]): PIIMatch[] {
+  const merged: PIIMatch[] = [];
+  for (const match of [...matches].sort((a, b) => a.start - b.start)) {
+    const previous = merged.at(-1);
+    if (!previous || match.start >= previous.end) {
+      merged.push(match);
+    } else if (match.end > previous.end) {
+      const { start } = previous;
+      const { end } = match;
+      merged[merged.length - 1] = {
+        text: content.slice(start, end),
+        start,
+        end,
+      };
+    }
+  }
+  return merged;
+}
+
+/**
  * Apply strategy to content based on matches
  */
 export function applyStrategy(
@@ -405,15 +429,17 @@ export function applyStrategy(
     return content;
   }
 
+  const merged = sortAndMergeMatches(content, matches);
+
   switch (strategy) {
     case "block":
       throw new PIIDetectionError(piiType, matches);
     case "redact":
-      return applyRedactStrategy(content, matches, piiType);
+      return applyRedactStrategy(content, merged, piiType);
     case "mask":
-      return applyMaskStrategy(content, matches, piiType);
+      return applyMaskStrategy(content, merged, piiType);
     case "hash":
-      return applyHashStrategy(content, matches, piiType);
+      return applyHashStrategy(content, merged, piiType);
     default:
       throw new Error(`Unknown strategy: ${strategy}`);
   }
