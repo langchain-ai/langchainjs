@@ -72,7 +72,6 @@ export type BaseMessageFields<
 > = Pick<Message, "id" | "name"> & {
   content?: $InferMessageContent<TStructure, TRole>;
   contentBlocks?: Array<ContentBlock.Standard>;
-  /** @deprecated */
   additional_kwargs?: {
     /**
      * @deprecated Use "tool_calls" field on AIMessages instead
