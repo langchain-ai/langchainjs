@@ -75,34 +75,37 @@ describe("convertOpenAICompletionsStream", () => {
     expect(finish.content.text).toBe("Hello world");
   });
 
-  test("reasoning_content deltas", async () => {
-    const events = await collectEvents([
-      {
-        choices: [
-          {
-            index: 0,
-            delta: { role: "assistant", reasoning_content: "think" },
-            finish_reason: null,
-          },
-        ],
-      },
-      {
-        choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
-      },
-    ]);
+  test.each([undefined, "deepseek", "fireworks"])(
+    "reasoning_content deltas for %s",
+    async (provider) => {
+      const message = await new ChatModelStream(
+        convertOpenAICompletionsStream(
+          asAsyncIterable<OpenAICompletionsStreamChunk>([
+            {
+              choices: [
+                {
+                  index: 0,
+                  delta: { role: "assistant", reasoning_content: "think" },
+                  finish_reason: null,
+                },
+              ],
+            },
+            {
+              choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+            },
+          ]),
+          { provider }
+        )
+      );
 
-    const reasoningFinish = events.find(
-      (e) =>
-        e.event === "content-block-finish" && e.content.type === "reasoning"
-    );
-    if (
-      reasoningFinish?.event !== "content-block-finish" ||
-      reasoningFinish.content.type !== "reasoning"
-    ) {
-      throw new Error("Expected finalized reasoning content block");
+      expect(message.contentBlocks).toEqual([
+        { type: "reasoning", reasoning: "think" },
+      ]);
+      expect(message.response_metadata.model_provider).toBe(
+        provider ?? "openai"
+      );
     }
-    expect(reasoningFinish.content.reasoning).toBe("think");
-  });
+  );
 
   test("streams tool call args as slices", async () => {
     const stream = new ChatModelStream(

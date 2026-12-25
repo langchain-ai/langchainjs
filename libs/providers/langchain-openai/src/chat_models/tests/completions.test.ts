@@ -10,6 +10,7 @@ import {
 import { CallbackManagerForLLMRun } from "@langchain/core/callbacks/manager";
 import { ChatGenerationChunk } from "@langchain/core/outputs";
 import { ChatOpenAICompletions } from "../completions.js";
+import { ChatOpenAI } from "../index.js";
 
 describe("ChatOpenAICompletions constructor", () => {
   it("supports string model shorthand", () => {
@@ -253,6 +254,46 @@ describe("ChatOpenAICompletions cache token usage_metadata", () => {
 });
 
 describe("ChatOpenAICompletions reasoning_content compatibility", () => {
+  it("never sends reasoning_content from history to OpenAI Chat Completions", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+      Response.json({
+        id: "chatcmpl-test",
+        model: "gpt-4o-mini",
+        choices: [
+          {
+            index: 0,
+            finish_reason: "stop",
+            message: { role: "assistant", content: "Answer" },
+          },
+        ],
+      })
+    );
+    const model = new ChatOpenAI({
+      model: "gpt-4o-mini",
+      apiKey: "fake-key",
+      configuration: { baseURL: "https://api.openai.com/v1", fetch },
+    });
+    await model.invoke([
+      new AIMessage({
+        content: "Earlier answer",
+        additional_kwargs: { reasoning_content: "Untagged reasoning" },
+      }),
+      new AIMessage({
+        content: [
+          { type: "reasoning", reasoning: "Provider reasoning" },
+          { type: "text", text: "Another answer" },
+        ],
+        response_metadata: { output_version: "v1", model_provider: "deepseek" },
+      }),
+      new HumanMessage("Follow up"),
+    ]);
+
+    const [url, init] = fetch.mock.calls[0] ?? [];
+    expect(String(url)).toBe("https://api.openai.com/v1/chat/completions");
+    expect(init?.body).not.toContain("reasoning_content");
+    expect(init?.body).not.toContain("Provider reasoning");
+  });
+
   it("should preserve reasoning_content on streamed assistant chunks", async () => {
     const model = new ChatOpenAICompletions({
       model: "gpt-5.4",
