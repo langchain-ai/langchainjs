@@ -544,7 +544,18 @@ function mergeDictsImpl(
         // Do not merge 'type' fields
         continue;
       } else if (
-        ["id", "name", "output_version", "model_provider"].includes(key)
+        [
+          "id",
+          "name",
+          "output_version",
+          "model_provider",
+          // Some providers repeat these on more than one finish chunk
+          "model_name",
+          "finish_reason",
+          "normalized_finish_reason",
+          "system_fingerprint",
+          "service_tier",
+        ].includes(key)
       ) {
         // Keep the incoming value for these fields if its defined
         if (value) {
