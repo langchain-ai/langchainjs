@@ -1,4 +1,4 @@
-import { OpenAI as OpenAIClient } from "openai";
+import { APIError, OpenAI as OpenAIClient } from "openai";
 import { CallbackManagerForLLMRun } from "@langchain/core/callbacks/manager";
 import { ChatGenerationChunkAggregator } from "@langchain/core/language_models/chat_models";
 import type { ChatModelStreamEvent } from "@langchain/core/language_models/event";
@@ -60,6 +60,32 @@ export interface ChatOpenAIResponsesCallOptions extends BaseChatOpenAICallOption
    * The verbosity of the model's response.
    */
   verbosity?: OpenAIVerbosityParam;
+}
+
+/**
+ * Throws when a Responses stream reports that the response failed.
+ *
+ * The OpenAI SDK only throws for an SSE `event: error` line, so a
+ * `response.failed` event (or an `error` data event) would otherwise end the
+ * stream as if the model had answered, leaving the caller with a partial
+ * message.
+ */
+function throwIfResponseStreamFailed(
+  event: OpenAIClient.Responses.ResponseStreamEvent
+): void {
+  if (event.type === "response.failed") {
+    const { error, id } = event.response ?? {};
+    throw new APIError(
+      undefined,
+      error ?? undefined,
+      id ? `The response ${id} failed.` : "The response failed.",
+      undefined
+    );
+  }
+  if (event.type === "error") {
+    const { code, message, param } = event;
+    throw new APIError(undefined, { code, message, param }, message, undefined);
+  }
 }
 
 export type ChatResponsesInvocationParams = Omit<
@@ -299,6 +325,7 @@ export class ChatOpenAIResponses<
         if (signal?.aborted) {
           return;
         }
+        throwIfResponseStreamFailed(data);
         yield data;
       }
     };
@@ -340,6 +367,7 @@ export class ChatOpenAIResponses<
         if (options.signal?.aborted) {
           return;
         }
+        throwIfResponseStreamFailed(data);
         const chunk = convertResponsesDeltaToChatGenerationChunk(data);
         if (chunk == null) continue;
         yield chunk;
