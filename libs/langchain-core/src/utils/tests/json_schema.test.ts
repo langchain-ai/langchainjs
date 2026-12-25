@@ -62,6 +62,23 @@ describe("toJsonSchema", () => {
         additionalProperties: false,
       });
     });
+
+    it("keeps the parsed shape unless Zod input is explicitly requested", () => {
+      const schema = z4.object({
+        a: z4.string(),
+        c: z4.string().default("USD"),
+      });
+      const output = toJsonSchema(schema);
+      expect(output).toMatchObject({ required: ["a", "c"] });
+      expect(toJsonSchema(schema, { io: undefined })).toEqual(output);
+      expect(toJsonSchema(schema, { target: "draft-07" })).toMatchObject({
+        required: ["a", "c"],
+      });
+      expect(toJsonSchema(schema, { io: "input" })).toMatchObject({
+        required: ["a"],
+      });
+      expect(toJsonSchema(schema)).toBe(output);
+    });
   });
 
   describe("with Standard JSON Schema", () => {
