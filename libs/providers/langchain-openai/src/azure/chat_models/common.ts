@@ -26,6 +26,7 @@ export const AZURE_ALIASES = {
 
 export const AZURE_SECRETS = {
   azureOpenAIApiKey: "AZURE_OPENAI_API_KEY",
+  openAIApiKey: "AZURE_OPENAI_API_KEY",
 };
 
 export const AZURE_SERIALIZABLE_KEYS = [
