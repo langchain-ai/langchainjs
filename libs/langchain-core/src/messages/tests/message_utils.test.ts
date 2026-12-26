@@ -269,6 +269,43 @@ describe("trimMessages can trim", () => {
     expect(JSON.stringify(messages)).toEqual(repr);
   });
 
+  it("preserves streamed tool arguments when trimming the first lines", async () => {
+    const source = new AIMessageChunk({
+      content: "one\ntwo",
+      tool_call_chunks: [
+        {
+          type: "tool_call_chunk",
+          id: "call",
+          index: 0,
+          name: "weather",
+          args: '{"city":"To',
+        },
+      ],
+    });
+    const [trimmed] = await trimMessages([source], {
+      strategy: "first",
+      allowPartial: true,
+      maxTokens: 4,
+      tokenCounter: (msgs: BaseMessage[]) =>
+        msgs.reduce((n, msg) => n + msg.text.length, 0),
+    });
+    expect(source.content).toBe("one\ntwo");
+    expect(trimmed.content).toBe("one\n");
+    if (!AIMessageChunk.isInstance(trimmed)) {
+      throw new Error("Expected an AIMessageChunk");
+    }
+    const result = trimmed.concat(
+      new AIMessageChunk({
+        content: "",
+        tool_call_chunks: [
+          { type: "tool_call_chunk", index: 0, args: 'kyo"}' },
+        ],
+      })
+    );
+    expect(result.tool_calls?.[0]?.args).toEqual({ city: "Tokyo" });
+    expect(result.invalid_tool_calls).toEqual([]);
+  });
+
   it("should not mutate messages if no trimming occurs with strategy last", async () => {
     const trimmer = trimMessages({
       maxTokens: 128000,

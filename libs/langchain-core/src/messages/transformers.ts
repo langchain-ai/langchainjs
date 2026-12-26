@@ -965,7 +965,11 @@ function _switchTypeToMessage(
         let aiChunkFields: AIMessageChunkFields = {
           ...fields,
         };
-        if ("tool_calls" in aiChunkFields) {
+        // Existing chunks retain the index and unfinished JSON needed by concat.
+        if (
+          "tool_calls" in aiChunkFields &&
+          !aiChunkFields.tool_call_chunks?.length
+        ) {
           aiChunkFields = {
             ...aiChunkFields,
             tool_call_chunks: aiChunkFields.tool_calls?.map((tc) => ({
