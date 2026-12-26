@@ -795,6 +795,8 @@ async function _firstMaxTokens(
         text = excluded.content;
       }
       if (text) {
+        // Trim a copy so the caller's message is left untouched
+        const partial = _copyMessage(excluded);
         const splitTexts = await textSplitter(text);
         const numSplits = splitTexts.length;
         if (partialStrategy === "last") {
@@ -802,15 +804,15 @@ async function _firstMaxTokens(
         }
         for (let _ = 0; _ < numSplits - 1; _ += 1) {
           splitTexts.pop();
-          excluded.content = splitTexts.join("");
+          partial.content = splitTexts.join("");
           if (
-            (await tokenCounter([...messagesCopy.slice(0, idx), excluded])) <=
+            (await tokenCounter([...messagesCopy.slice(0, idx), partial])) <=
             maxTokens
           ) {
             if (partialStrategy === "last") {
-              excluded.content = [...splitTexts].reverse().join("");
+              partial.content = [...splitTexts].reverse().join("");
             }
-            messagesCopy = [...messagesCopy.slice(0, idx), excluded];
+            messagesCopy = [...messagesCopy.slice(0, idx), partial];
             idx += 1;
             break;
           }
@@ -856,18 +858,7 @@ async function _lastMaxTokens(
   } = options;
 
   // Create a copy of messages to avoid mutation
-  let messagesCopy = messages.map((message) => {
-    const fields = Object.fromEntries(
-      Object.entries(message).filter(
-        ([k]) => k !== "type" && !k.startsWith("lc_")
-      )
-    ) as BaseMessageFields;
-    return _switchTypeToMessage(
-      message.getType(),
-      fields,
-      isBaseMessageChunk(message)
-    );
-  });
+  let messagesCopy = messages.map((message) => _copyMessage(message));
 
   if (endOn) {
     const endOnArr = Array.isArray(endOn) ? endOn : [endOn];
@@ -974,7 +965,11 @@ function _switchTypeToMessage(
         let aiChunkFields: AIMessageChunkFields = {
           ...fields,
         };
-        if ("tool_calls" in aiChunkFields) {
+        // Existing chunks retain the index and unfinished JSON needed by concat.
+        if (
+          "tool_calls" in aiChunkFields &&
+          !aiChunkFields.tool_call_chunks?.length
+        ) {
           aiChunkFields = {
             ...aiChunkFields,
             tool_call_chunks: aiChunkFields.tool_calls?.map((tc) => ({
@@ -1063,6 +1058,19 @@ function _switchTypeToMessage(
     return msg;
   }
   throw new Error(`Unrecognized message type ${messageType}`);
+}
+
+function _copyMessage(message: BaseMessage): BaseMessage {
+  const fields = Object.fromEntries(
+    Object.entries(message).filter(
+      ([k]) => k !== "type" && !k.startsWith("lc_")
+    )
+  ) as BaseMessageFields;
+  return _switchTypeToMessage(
+    message.getType(),
+    fields,
+    isBaseMessageChunk(message)
+  );
 }
 
 function _chunkToMsg(chunk: BaseMessageChunk): BaseMessage {
