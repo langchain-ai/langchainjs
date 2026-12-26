@@ -3,7 +3,7 @@ import {
   LangChainError,
   stampRetryable,
 } from "@langchain/core/errors";
-import type { FinishReason } from "@google/generative-ai";
+import type { ErrorDetails, FinishReason } from "@google/generative-ai";
 
 const ns = baseNs.sub("google-genai");
 const EmptyContentErrorBase: typeof LangChainError = ns.brand(
@@ -80,4 +80,82 @@ export class EmptyContentError extends EmptyContentErrorBase {
     // Retrying the same input against the same filter/finish reason won't help.
     stampRetryable(this, false);
   }
+}
+
+const RETRY_DELAY_PATTERN = /^(\d+(?:\.\d+)?)(ms|s)$/i;
+
+function retryDelayToMs(value: string): number | undefined {
+  const match = RETRY_DELAY_PATTERN.exec(value.trim());
+  if (!match) {
+    return undefined;
+  }
+
+  const amount = Number(match[1]);
+  if (!Number.isFinite(amount) || amount < 0) {
+    return undefined;
+  }
+
+  return match[2]?.toLowerCase() === "ms" ? amount : amount * 1000;
+}
+
+/**
+ * Reads Google's `google.rpc.RetryInfo` delay from a Generative AI SDK error.
+ *
+ * Gemini attaches this detail to transient 429s (for example a per-minute
+ * request limit) and the value is a protobuf duration string such as `"30s"`.
+ */
+export function getGoogleRetryAfterMs(error: unknown): number | undefined {
+  if (
+    typeof error !== "object" ||
+    error === null ||
+    !("errorDetails" in error)
+  ) {
+    return undefined;
+  }
+
+  const details = (error as { errorDetails?: ErrorDetails[] }).errorDetails;
+  if (!Array.isArray(details)) {
+    return undefined;
+  }
+
+  for (const detail of details) {
+    if (typeof detail !== "object" || detail === null) {
+      continue;
+    }
+    const retryDelay = detail.retryDelay;
+    if (typeof retryDelay !== "string") {
+      continue;
+    }
+    const retryAfterMs = retryDelayToMs(retryDelay);
+    if (retryAfterMs !== undefined) {
+      return retryAfterMs;
+    }
+  }
+
+  return undefined;
+}
+
+/**
+ * Copies Gemini's `RetryInfo.retryDelay` onto the SDK error as `retryAfterMs`.
+ *
+ * `AsyncCaller` already schedules retries from that field and reads it when
+ * classifying 429s, so this lets the existing retry machinery distinguish a
+ * short per-minute limit from an exhausted quota without wrapping the error.
+ */
+export function normalizeGoogleGenerativeAIError<T>(error: T): T {
+  if (typeof error !== "object" || error === null) {
+    return error;
+  }
+
+  const err = error as { retryAfterMs?: unknown };
+  if (typeof err.retryAfterMs === "number") {
+    return error;
+  }
+
+  const retryAfterMs = getGoogleRetryAfterMs(error);
+  if (retryAfterMs !== undefined) {
+    err.retryAfterMs = retryAfterMs;
+  }
+
+  return error;
 }

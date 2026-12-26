@@ -54,6 +54,7 @@ import {
   omitRejectedThinkingBudget,
 } from "./utils/common.js";
 import { GoogleGenerativeAIToolsOutputParser } from "./output_parsers.js";
+import { normalizeGoogleGenerativeAIError } from "./utils/errors.js";
 import {
   GoogleGenerativeAIThinkingConfig,
   GoogleGenerativeAIToolType,
@@ -1024,10 +1025,16 @@ export class ChatGoogleGenerativeAI
     const stream = await this.caller.callWithOptions(
       { signal: options?.signal },
       async () => {
-        const { stream: s } = await this.client.generateContentStream(request, {
-          signal: options?.signal,
-        });
-        return s;
+        try {
+          const { stream: s } = await this.client.generateContentStream(
+            request,
+            { signal: options?.signal }
+          );
+          return s;
+        } catch (e) {
+          normalizeGoogleGenerativeAIError(e);
+          throw e;
+        }
       }
     );
     const shouldStreamUsage =
@@ -1058,10 +1065,15 @@ export class ChatGoogleGenerativeAI
     const stream = await this.caller.callWithOptions(
       { signal: options?.signal },
       async () => {
-        const { stream } = await this.client.generateContentStream(request, {
-          signal: options?.signal,
-        });
-        return stream;
+        try {
+          const { stream } = await this.client.generateContentStream(request, {
+            signal: options?.signal,
+          });
+          return stream;
+        } catch (e) {
+          normalizeGoogleGenerativeAIError(e);
+          throw e;
+        }
       }
     );
 
@@ -1140,6 +1152,7 @@ export class ChatGoogleGenerativeAI
           // oxlint-disable-next-line @typescript-eslint/no-explicit-any
         } catch (e: any) {
           // TODO: Improve error handling
+          normalizeGoogleGenerativeAIError(e);
           if (e.message?.includes("400 Bad Request")) {
             e.status = 400;
           }
