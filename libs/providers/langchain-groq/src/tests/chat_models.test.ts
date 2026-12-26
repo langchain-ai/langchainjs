@@ -3,6 +3,7 @@ import {
   AIMessage,
   AIMessageChunk,
   ChatMessage,
+  HumanMessage,
 } from "@langchain/core/messages";
 import { OutputParserException } from "@langchain/core/output_parsers";
 import { ChatGroq, messageToGroqRole } from "../chat_models.js";
@@ -24,6 +25,111 @@ test("Constructor shorthand", () => {
   });
   expect(model.model).toBe("llama-3.3-70b-versatile");
   expect(model.temperature).toBe(0.1);
+});
+
+function groqFetchCapture() {
+  let body: { messages: Array<{ role: string; content: unknown }> } | undefined;
+  const fetch = async (_url: string, init?: { body?: string }) => {
+    body = JSON.parse(String(init?.body));
+    return new Response(
+      JSON.stringify({
+        id: "chatcmpl-1",
+        choices: [
+          {
+            index: 0,
+            message: { role: "assistant", content: "ok" },
+            finish_reason: "stop",
+          },
+        ],
+        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+      }),
+      { status: 200, headers: { "content-type": "application/json" } }
+    );
+  };
+  return {
+    fetch,
+    get body() {
+      return body;
+    },
+  };
+}
+
+test("invoke converts standard image blocks for Groq", async () => {
+  const capture = groqFetchCapture();
+  const model = new ChatGroq({
+    apiKey: "test",
+    model: "meta-llama/llama-4-scout-17b-16e-instruct",
+    maxRetries: 0,
+    fetch: capture.fetch,
+  });
+
+  await model.invoke([
+    new HumanMessage({
+      content: [
+        { type: "text", text: "what is this?" },
+        { type: "image", url: "https://example.com/a.png" },
+      ],
+    }),
+  ]);
+
+  expect(capture.body?.messages[0]?.content).toEqual([
+    { type: "text", text: "what is this?" },
+    {
+      type: "image_url",
+      image_url: { url: "https://example.com/a.png" },
+    },
+  ]);
+});
+
+test("invoke keeps legacy image_url blocks as Groq image parts", async () => {
+  const capture = groqFetchCapture();
+  const model = new ChatGroq({
+    apiKey: "test",
+    model: "meta-llama/llama-4-scout-17b-16e-instruct",
+    maxRetries: 0,
+    fetch: capture.fetch,
+  });
+
+  await model.invoke([
+    new HumanMessage({
+      content: [
+        { type: "text", text: "what is this?" },
+        {
+          type: "image_url",
+          image_url: { url: "https://example.com/a.png" },
+        },
+      ],
+    }),
+  ]);
+
+  expect(capture.body?.messages[0]?.content).toEqual([
+    { type: "text", text: "what is this?" },
+    {
+      type: "image_url",
+      image_url: { url: "https://example.com/a.png" },
+    },
+  ]);
+});
+
+test("invoke omits reasoning blocks from Groq content", async () => {
+  const capture = groqFetchCapture();
+  const model = new ChatGroq({
+    apiKey: "test",
+    model: "llama-3.3-70b-versatile",
+    maxRetries: 0,
+    fetch: capture.fetch,
+  });
+
+  await model.invoke([
+    new AIMessage({
+      content: [
+        { type: "reasoning", reasoning: "think" },
+        { type: "text", text: "answer" },
+      ],
+    }),
+  ]);
+
+  expect(capture.body?.messages[0]?.content).toBe("answer");
 });
 
 test("messageToGroqRole", () => {
