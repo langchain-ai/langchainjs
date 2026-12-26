@@ -170,10 +170,15 @@ export function mergeUsageMetadata(
   a?: UsageMetadata,
   b?: UsageMetadata
 ): UsageMetadata {
+  // A stream often reports usage only in its final chunk. Preserve omitted
+  // counts in that chunk instead of treating them as reported zeros.
+  const singleUsage = a && b ? undefined : (a ?? b);
   return {
-    input_tokens: (a?.input_tokens ?? 0) + (b?.input_tokens ?? 0),
-    output_tokens: (a?.output_tokens ?? 0) + (b?.output_tokens ?? 0),
-    total_tokens: (a?.total_tokens ?? 0) + (b?.total_tokens ?? 0),
+    ...(singleUsage ?? {
+      input_tokens: (a?.input_tokens ?? 0) + (b?.input_tokens ?? 0),
+      output_tokens: (a?.output_tokens ?? 0) + (b?.output_tokens ?? 0),
+      total_tokens: (a?.total_tokens ?? 0) + (b?.total_tokens ?? 0),
+    }),
     input_token_details: mergeInputTokenDetails(
       a?.input_token_details,
       b?.input_token_details
