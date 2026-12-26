@@ -270,7 +270,7 @@ describe("GoogleClassifier & GoogleClassifierNode unit tests", () => {
     });
     await vertexGlobal.invoke(SAMPLE_REQUEST);
     expect(vertexGlobalClient.requests[0]?.url).toBe(
-      "https://aiplatform.googleapis.com/v1/projects/my-gcp-proj/locations/global/decisions"
+      "https://aiplatform.googleapis.com/v1beta1/projects/my-gcp-proj/locations/global/decisions"
     );
 
     // 3. Vertex AI regional + custom apiVersion
@@ -283,11 +283,11 @@ describe("GoogleClassifier & GoogleClassifierNode unit tests", () => {
       apiClient: vertexRegionalClient,
       vertexai: true,
       location: "us-central1",
-      apiVersion: "v1beta1",
+      apiVersion: "v1",
     });
     await vertexRegional.invoke(SAMPLE_REQUEST);
     expect(vertexRegionalClient.requests[0]?.url).toBe(
-      "https://us-central1-aiplatform.googleapis.com/v1beta1/projects/my-gcp-proj/locations/us-central1/decisions"
+      "https://us-central1-aiplatform.googleapis.com/v1/projects/my-gcp-proj/locations/us-central1/decisions"
     );
 
     // 4. Vertex AI multi-region (eu)
@@ -303,7 +303,7 @@ describe("GoogleClassifier & GoogleClassifierNode unit tests", () => {
     });
     await vertexMultiRegion.invoke(SAMPLE_REQUEST);
     expect(vertexMultiRegionClient.requests[0]?.url).toBe(
-      "https://aiplatform.eu.rep.googleapis.com/v1/projects/my-gcp-proj/locations/eu/decisions"
+      "https://aiplatform.eu.rep.googleapis.com/v1beta1/projects/my-gcp-proj/locations/eu/decisions"
     );
 
     // 5. Vertex Express (vertexai: true + API key, no explicit GCP credentials)
@@ -315,7 +315,7 @@ describe("GoogleClassifier & GoogleClassifierNode unit tests", () => {
     });
     await vertexExpress.invoke(SAMPLE_REQUEST);
     expect(vertexExpressClient.requests[0]?.url).toBe(
-      "https://aiplatform.googleapis.com/v1/publishers/google/decisions"
+      "https://aiplatform.googleapis.com/v1beta1/publishers/google/decisions"
     );
 
     // 6. Custom local endpoint

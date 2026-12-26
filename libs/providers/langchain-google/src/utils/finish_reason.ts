@@ -37,6 +37,8 @@ export function mapGeminiFinishReason(
     case "image_safety":
     case "image_prohibited_content":
     case "image_recitation":
+    case "escalation":
+    case "pup_limited_disabled":
       normalizedFinishReason = "content_filter";
       break;
     case "malformed_function_call":

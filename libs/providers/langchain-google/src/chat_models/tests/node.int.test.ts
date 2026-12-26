@@ -7,14 +7,19 @@ import { ChatGoogle } from "../node.js";
 /**
  * Same shape as `buildTestCallbacks` in index.int.test.ts: always record the
  * request so it can be asserted on, and log it when GOOGLE_LOG_REQUESTS is set
- * (e.g. GOOGLE_LOG_REQUESTS=1) for debugging.
+ * (e.g. GOOGLE_LOG_REQUESTS=1, or a larger number to raise shortenStringLength).
  */
 function buildTestCallbacks(
   recorder: GoogleRequestRecorder
 ): BaseCallbackHandler[] {
   const cbs: BaseCallbackHandler[] = [recorder];
   if (process.env.GOOGLE_LOG_REQUESTS) {
-    cbs.push(new GoogleRequestLogger());
+    const logger = new GoogleRequestLogger();
+    const maxLen = Number(process.env.GOOGLE_LOG_REQUESTS);
+    if (Number.isFinite(maxLen) && maxLen > logger.shortenStringLength) {
+      logger.shortenStringLength = maxLen;
+    }
+    cbs.push(logger);
   }
   return cbs;
 }

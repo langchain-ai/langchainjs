@@ -3,8 +3,10 @@
  */
 import type { ModelProfile } from "@langchain/core/language_models/profile";
 const REASONING_EFFORT_LEVELS = ["minimal", "low", "medium", "high"];
-const REASONING_EFFORT_LEVELS_2 = ["low", "medium", "high"];
-const REASONING_EFFORT_LEVELS_3 = ["low", "medium", "high", "xhigh"];
+const REASONING_EFFORT_LEVELS_2 = ["low", "high"];
+const REASONING_EFFORT_LEVELS_3 = ["minimal", "high"];
+const REASONING_EFFORT_LEVELS_4 = ["low", "medium", "high"];
+const REASONING_EFFORT_LEVELS_5 = ["low", "medium", "high", "xhigh"];
 const PROFILES: Record<string, ModelProfile> = {
   "deep-research-max-preview-04-2026": {
     maxInputTokens: 1048576,
@@ -151,6 +153,11 @@ const PROFILES: Record<string, ModelProfile> = {
     videoOutputs: false,
     toolCalling: false,
     structuredOutput: false,
+    reasoningEffortLevels: REASONING_EFFORT_LEVELS_2,
+  },
+  "gemini-3-pro-preview": {
+    reasoningEffortLevels: REASONING_EFFORT_LEVELS_2,
+    reasoningEffortDefault: "high",
   },
   "gemini-3.1-flash-image": {
     maxInputTokens: 131072,
@@ -165,9 +172,11 @@ const PROFILES: Record<string, ModelProfile> = {
     videoOutputs: false,
     toolCalling: false,
     structuredOutput: false,
+    reasoningEffortLevels: REASONING_EFFORT_LEVELS_3,
+    reasoningEffortDefault: "minimal",
   },
   "gemini-3.1-flash-image-preview": {
-    reasoningEffortLevels: ["minimal", "high"],
+    reasoningEffortLevels: REASONING_EFFORT_LEVELS_3,
     reasoningEffortDefault: "minimal",
   },
   "gemini-3.1-flash-lite": {
@@ -197,8 +206,10 @@ const PROFILES: Record<string, ModelProfile> = {
     imageOutputs: true,
     audioOutputs: false,
     videoOutputs: false,
-    toolCalling: true,
+    toolCalling: false,
     structuredOutput: false,
+    reasoningEffortLevels: REASONING_EFFORT_LEVELS_3,
+    reasoningEffortDefault: "minimal",
   },
   "gemini-3.1-flash-lite-preview": {
     reasoningEffortLevels: REASONING_EFFORT_LEVELS,
@@ -225,7 +236,7 @@ const PROFILES: Record<string, ModelProfile> = {
     pdfInputs: false,
     videoInputs: false,
     maxOutputTokens: 16384,
-    reasoningOutput: true,
+    reasoningOutput: false,
     imageOutputs: false,
     audioOutputs: true,
     videoOutputs: false,
@@ -245,7 +256,7 @@ const PROFILES: Record<string, ModelProfile> = {
     videoOutputs: false,
     toolCalling: true,
     structuredOutput: true,
-    reasoningEffortLevels: REASONING_EFFORT_LEVELS_2,
+    reasoningEffortLevels: REASONING_EFFORT_LEVELS_4,
     reasoningEffortDefault: "high",
   },
   "gemini-3.1-pro-preview-customtools": {
@@ -261,7 +272,7 @@ const PROFILES: Record<string, ModelProfile> = {
     videoOutputs: false,
     toolCalling: true,
     structuredOutput: true,
-    reasoningEffortLevels: REASONING_EFFORT_LEVELS_2,
+    reasoningEffortLevels: REASONING_EFFORT_LEVELS_4,
     reasoningEffortDefault: "high",
   },
   "gemini-3.5-flash": {
@@ -339,6 +350,8 @@ const PROFILES: Record<string, ModelProfile> = {
     videoOutputs: false,
     toolCalling: true,
     structuredOutput: true,
+    reasoningEffortLevels: REASONING_EFFORT_LEVELS_4,
+    reasoningEffortDefault: "medium",
   },
   "gemini-3.8-flash": {
     maxInputTokens: 1048576,
@@ -353,6 +366,8 @@ const PROFILES: Record<string, ModelProfile> = {
     videoOutputs: false,
     toolCalling: true,
     structuredOutput: true,
+    reasoningEffortLevels: REASONING_EFFORT_LEVELS_4,
+    reasoningEffortDefault: "medium",
   },
   "gemini-4-argon": {
     maxInputTokens: 1048576,
@@ -367,7 +382,7 @@ const PROFILES: Record<string, ModelProfile> = {
     videoOutputs: false,
     toolCalling: true,
     structuredOutput: true,
-    reasoningEffortLevels: REASONING_EFFORT_LEVELS_2,
+    reasoningEffortLevels: REASONING_EFFORT_LEVELS_4,
     reasoningEffortDefault: "medium",
   },
   "gemini-4-carbon": {
@@ -383,7 +398,7 @@ const PROFILES: Record<string, ModelProfile> = {
     videoOutputs: false,
     toolCalling: true,
     structuredOutput: true,
-    reasoningEffortLevels: REASONING_EFFORT_LEVELS_2,
+    reasoningEffortLevels: REASONING_EFFORT_LEVELS_4,
     reasoningEffortDefault: "medium",
   },
   "gemini-4-hydrogen": {
@@ -399,7 +414,7 @@ const PROFILES: Record<string, ModelProfile> = {
     videoOutputs: false,
     toolCalling: true,
     structuredOutput: true,
-    reasoningEffortLevels: REASONING_EFFORT_LEVELS_3,
+    reasoningEffortLevels: REASONING_EFFORT_LEVELS_5,
     reasoningEffortDefault: "high",
   },
   "gemini-4-neon": {
@@ -415,7 +430,7 @@ const PROFILES: Record<string, ModelProfile> = {
     videoOutputs: false,
     toolCalling: true,
     structuredOutput: true,
-    reasoningEffortLevels: REASONING_EFFORT_LEVELS_3,
+    reasoningEffortLevels: REASONING_EFFORT_LEVELS_5,
     reasoningEffortDefault: "high",
   },
   "gemini-embedding-001": {
@@ -473,6 +488,38 @@ const PROFILES: Record<string, ModelProfile> = {
     videoOutputs: false,
     toolCalling: true,
     structuredOutput: true,
+  },
+  "gemini-helium": {
+    maxInputTokens: 1048576,
+    imageInputs: true,
+    audioInputs: true,
+    pdfInputs: true,
+    videoInputs: true,
+    maxOutputTokens: 65536,
+    reasoningOutput: true,
+    imageOutputs: false,
+    audioOutputs: false,
+    videoOutputs: false,
+    toolCalling: true,
+    structuredOutput: true,
+    reasoningEffortLevels: ["minimal", "low", "medium", "high", "xhigh"],
+    reasoningEffortDefault: "high",
+  },
+  "gemini-nano-banana-3": {
+    maxInputTokens: 131072,
+    maxOutputTokens: 65536,
+    imageInputs: true,
+    audioInputs: false,
+    pdfInputs: false,
+    videoInputs: true,
+    reasoningOutput: true,
+    imageOutputs: true,
+    audioOutputs: false,
+    videoOutputs: false,
+    toolCalling: false,
+    structuredOutput: false,
+    reasoningEffortLevels: ["minimal", "medium", "high"],
+    reasoningEffortDefault: "medium",
   },
   "gemini-pro-latest": {
     maxInputTokens: 1048576,
@@ -543,6 +590,18 @@ const PROFILES: Record<string, ModelProfile> = {
     videoOutputs: false,
     toolCalling: false,
     structuredOutput: false,
+  },
+  "lyria-3.5": {
+    reasoningOutput: false,
+    audioInputs: false,
+    audioOutputs: true,
+    imageInputs: true,
+  },
+  "lyria-4": {
+    reasoningOutput: false,
+    audioInputs: true,
+    audioOutputs: true,
+    imageInputs: false,
   },
 };
 export default PROFILES;

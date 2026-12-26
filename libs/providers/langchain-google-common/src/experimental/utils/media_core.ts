@@ -604,8 +604,8 @@ export interface MediaManagerConfiguration {
   /**
    * BlobStores that can resolve a URL into the MediaBlob to save
    * in the canonical store. This list is evaluated in order.
-   * If not provided, a default list (which involves a DataBlobStore
-   * and a SimpleWebBlobStore) will be used.
+   * If not provided, only a DataBlobStore is used. Web URLs are fetched
+   * only when a SimpleWebBlobStore is listed here.
    */
   resolvers?: BlobStore[];
 }
@@ -628,7 +628,7 @@ export class MediaManager {
   }
 
   defaultResolvers(): BlobStore[] {
-    return [new DataBlobStore({}), new SimpleWebBlobStore({})];
+    return [new DataBlobStore({})];
   }
 
   async _isInvalid(blob: MediaBlob | undefined): Promise<boolean> {
@@ -652,11 +652,12 @@ export class MediaManager {
       }
     }
 
-    if (resolvedBlob) {
-      return await this.store.store(resolvedBlob);
-    } else {
-      return new MediaBlob({});
+    if (!resolvedBlob) {
+      throw new Error(
+        `Unable to resolve media URI: ${uri}. Add a resolver that handles it to the MediaManager's resolvers.`
+      );
     }
+    return await this.store.store(resolvedBlob);
   }
 
   async getMediaBlob(uri: string): Promise<MediaBlob | undefined> {

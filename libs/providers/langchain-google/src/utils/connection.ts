@@ -140,7 +140,7 @@ export function resolveGoogleApiVersion(params: {
   } else if (params.platform === "gai") {
     return "v1beta";
   } else {
-    return "v1";
+    return "v1beta1";
   }
 }
 

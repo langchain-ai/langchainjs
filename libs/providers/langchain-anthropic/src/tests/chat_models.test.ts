@@ -2999,7 +2999,7 @@ test.each(["claude-fable-5-2", "claude-mythos-5-2"])(
   }
 );
 
-describe("Opus 5.5 and Sonnet 5.5", () => {
+describe("Opus and Sonnet 5.5 and 5.6", () => {
   test("ChatAnthropic defaults to claude-sonnet-4-6", () => {
     const llm = new ChatAnthropic({ apiKey: "testing" });
     expect(llm.model).toBe("claude-sonnet-4-6");
@@ -3009,29 +3009,174 @@ describe("Opus 5.5 and Sonnet 5.5", () => {
     expect(params.temperature).toBeUndefined();
   });
 
-  test.each(["claude-opus-5-5", "claude-sonnet-5-5"])(
-    "withStructuredOutput does not force a tool call for %s",
-    (model) => {
-      const llm = new ChatAnthropic({ model, apiKey: "testing" });
-      const bind = vi.spyOn(llm, "withConfig");
-      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-      llm.withStructuredOutput(z.object({ answer: z.string() }));
-      expect(bind.mock.calls[0][0]).not.toHaveProperty("tool_choice");
-      warn.mockRestore();
-    }
-  );
+  test.each([
+    "claude-opus-5-5",
+    "claude-sonnet-5-5",
+    "claude-opus-5-6",
+    "claude-sonnet-5-6",
+  ])("withStructuredOutput does not force a tool call for %s", (model) => {
+    const llm = new ChatAnthropic({ model, apiKey: "testing" });
+    const bind = vi.spyOn(llm, "withConfig");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    llm.withStructuredOutput(z.object({ answer: z.string() }));
+    expect(bind.mock.calls[0][0]).not.toHaveProperty("tool_choice");
+    warn.mockRestore();
+  });
 
-  test.each(["claude-opus-5-5", "claude-sonnet-5-5"])(
-    "rejects explicitly disabled thinking for %s",
+  test.each([
+    "claude-opus-5-5",
+    "claude-sonnet-5-5",
+    "claude-opus-5-6",
+    "claude-sonnet-5-6",
+  ])("rejects explicitly disabled thinking for %s", (model) => {
+    const llm = new ChatAnthropic({
+      model,
+      apiKey: "testing",
+      thinking: { type: "disabled" },
+    });
+    expect(() => llm.invocationParams({})).toThrow(
+      `thinking.type="disabled" is not supported for ${model}; omit thinking to use adaptive thinking instead`
+    );
+  });
+
+  test.each(["claude-opus-5-6", "claude-sonnet-5-6"])(
+    "rejects disabled thinking for %s at low effort",
     (model) => {
       const llm = new ChatAnthropic({
         model,
         apiKey: "testing",
         thinking: { type: "disabled" },
+        outputConfig: { effort: "low" },
       });
       expect(() => llm.invocationParams({})).toThrow(
-        `thinking.type="disabled" is not supported for ${model}; omit thinking to use adaptive thinking instead`
+        `thinking.type="disabled" is not supported for ${model}`
       );
     }
   );
+
+  test.each(["claude-opus-5-6", "claude-sonnet-5-6"])(
+    "%s has a profile without forced tool choice",
+    (model) => {
+      const llm = new ChatAnthropic({ model, apiKey: "testing" });
+      expect(llm.profile).toMatchObject({
+        maxInputTokens: 1000000,
+        maxOutputTokens: 128000,
+        structuredOutput: true,
+        toolChoice: false,
+        midConversationSystemMessages: true,
+        midConversationTools: true,
+      });
+    }
+  );
+});
+
+describe("per-call maxTokens", () => {
+  function makeMockedModel(fields: Partial<ChatAnthropicInput> = {}) {
+    const mockFetch = vi.fn(
+      async (_url: string | URL | Request, _init?: RequestInit) =>
+        new Response(
+          JSON.stringify({
+            id: "msg_test",
+            type: "message",
+            role: "assistant",
+            model: "claude-sonnet-4-5-20250929",
+            content: [{ type: "text", text: "ok" }],
+            stop_reason: "end_turn",
+            stop_sequence: null,
+            usage: { input_tokens: 1, output_tokens: 1 },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        )
+    );
+    const model = new ChatAnthropic({
+      model: "claude-sonnet-4-5-20250929",
+      anthropicApiKey: "testing",
+      clientOptions: { fetch: mockFetch },
+      maxRetries: 0,
+      ...fields,
+    });
+    return { model, mockFetch };
+  }
+
+  function sentMaxTokens(mockFetch: ReturnType<typeof vi.fn>): unknown {
+    const [, init] = mockFetch.mock.calls[0];
+    return JSON.parse(init.body as string).max_tokens;
+  }
+
+  test("sends the model's maxTokens when no call sets one", async () => {
+    const { model, mockFetch } = makeMockedModel({ maxTokens: 1000 });
+    await model.invoke("hi");
+    expect(sentMaxTokens(mockFetch)).toBe(1000);
+  });
+
+  test("sends the model default when neither the model nor the call sets one", async () => {
+    const { model, mockFetch } = makeMockedModel();
+    await model.invoke("hi");
+    expect(sentMaxTokens(mockFetch)).toBe(model.maxTokens);
+  });
+
+  test("sends the maxTokens passed to invoke", async () => {
+    const { model, mockFetch } = makeMockedModel({ maxTokens: 1000 });
+    await model.invoke("hi", { maxTokens: 100 });
+    expect(sentMaxTokens(mockFetch)).toBe(100);
+  });
+
+  test("sends the maxTokens bound with withConfig", async () => {
+    const { model, mockFetch } = makeMockedModel({ maxTokens: 1000 });
+    await model.withConfig({ maxTokens: 200 }).invoke("hi");
+    expect(sentMaxTokens(mockFetch)).toBe(200);
+  });
+
+  test("sends the maxTokens bound with bindTools", async () => {
+    const { model, mockFetch } = makeMockedModel({ maxTokens: 1000 });
+    const weather = tool(async () => "sunny", {
+      name: "get_weather",
+      description: "Get the weather",
+      schema: z.object({ city: z.string() }),
+    });
+    await model.bindTools([weather], { maxTokens: 300 }).invoke("hi");
+    expect(sentMaxTokens(mockFetch)).toBe(300);
+  });
+
+  test("streams with the maxTokens passed to the call", async () => {
+    const { model, mockFetch } = makeMockedModel({ maxTokens: 1000 });
+    mockFetch.mockImplementation(
+      async () =>
+        new Response(
+          [
+            `event: message_start\ndata: ${JSON.stringify({
+              type: "message_start",
+              message: {
+                id: "msg_test",
+                type: "message",
+                role: "assistant",
+                model: "claude-sonnet-4-5-20250929",
+                content: [],
+                stop_reason: null,
+                stop_sequence: null,
+                usage: { input_tokens: 1, output_tokens: 1 },
+              },
+            })}\n\n`,
+            `event: message_delta\ndata: ${JSON.stringify({
+              type: "message_delta",
+              delta: { stop_reason: "end_turn", stop_sequence: null },
+              usage: { output_tokens: 1 },
+            })}\n\n`,
+            `event: message_stop\ndata: ${JSON.stringify({
+              type: "message_stop",
+            })}\n\n`,
+          ].join(""),
+          { status: 200, headers: { "content-type": "text/event-stream" } }
+        )
+    );
+    for await (const _ of await model.stream("hi", { maxTokens: 400 })) {
+      // drain the stream
+    }
+    expect(sentMaxTokens(mockFetch)).toBe(400);
+  });
+
+  test("reports the per-call maxTokens to LangSmith", () => {
+    const { model } = makeMockedModel({ maxTokens: 1000 });
+    expect(model.getLsParams({ maxTokens: 500 }).ls_max_tokens).toBe(500);
+  });
 });
