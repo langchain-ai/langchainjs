@@ -240,6 +240,54 @@ describe("ChatOpenAIResponses._streamChatModelEvents", () => {
       );
     });
 
+    test("streams reasoning_text deltas and marks extras for replay", async () => {
+      const model = new MockStreamChatOpenAIResponses([
+        {
+          type: "response.created",
+          response: { id: "resp_rt", model: "deepseek-flash" },
+        } as RawEvent,
+        {
+          type: "response.reasoning_text.delta",
+          delta: "Raw ",
+          content_index: 0,
+          output_index: 0,
+          item_id: "rs_1",
+          sequence_number: 1,
+        } as RawEvent,
+        {
+          type: "response.reasoning_text.delta",
+          delta: "thought",
+          content_index: 0,
+          output_index: 0,
+          item_id: "rs_1",
+          sequence_number: 2,
+        } as RawEvent,
+        {
+          type: "response.completed",
+          response: {
+            id: "resp_rt",
+            object: "response",
+            created_at: 0,
+            status: "completed",
+            model: "deepseek-flash",
+            output: [],
+            parallel_tool_calls: true,
+            tool_choice: "auto",
+            tools: [],
+          },
+        } as RawEvent,
+      ]);
+
+      const stream = model.streamEvents("Hello");
+      await expect(stream).toHaveStreamReasoning("Raw thought");
+      const msg = await stream;
+      expect(msg.contentBlocks[0]).toMatchObject({
+        type: "reasoning",
+        reasoning: "Raw thought",
+        extras: { reasoning_text: true },
+      });
+    });
+
     test("streams tool calls", async () => {
       const model = new MockStreamChatOpenAIResponses(toolEvents());
       await expect(model.streamEvents("Hello")).toHaveStreamToolCalls([

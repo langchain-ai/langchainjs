@@ -328,7 +328,7 @@ type ChatOpenAIResponseFormatJSONSchema = Omit<
  */
 export type ChatOpenAIReasoningSummary = Omit<
   OpenAIClient.Responses.ResponseReasoningItem,
-  "summary"
+  "summary" | "content"
 > & {
   /**
    * The summary of the reasoning step. The index field will be populated if the response was
@@ -337,6 +337,13 @@ export type ChatOpenAIReasoningSummary = Omit<
    */
   summary: Array<
     OpenAIClient.Responses.ResponseReasoningItem.Summary & { index?: number }
+  >;
+  /**
+   * Raw reasoning text blocks emitted by open-weight / compatible Responses API providers
+   * (e.g. DeepSeek and `gpt-oss` via `response.reasoning_text.delta`).
+   */
+  content?: Array<
+    OpenAIClient.Responses.ResponseReasoningItem.Content & { index?: number }
   >;
 };
 
