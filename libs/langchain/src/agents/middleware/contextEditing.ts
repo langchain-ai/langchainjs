@@ -951,15 +951,18 @@ export function contextEditingMiddleware(
       /**
        * Apply each edit in sequence
        */
+      // `request.messages` is the array held in agent state, so editing it
+      // directly would overwrite the saved history.
+      const messages = [...request.messages];
       for (const edit of edits) {
         await edit.apply({
-          messages: request.messages,
+          messages,
           model: request.model as BaseLanguageModel,
           countTokens,
         });
       }
 
-      return handler(request);
+      return handler({ ...request, messages });
     },
   });
 }
