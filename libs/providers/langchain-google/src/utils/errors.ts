@@ -649,6 +649,49 @@ export class RequestError extends ns.brand(GoogleError, "request") {
 }
 
 /**
+ * Shape of the `error` object the Gemini API can send as a chunk of a
+ * streamed `GenerateContent` response, e.g. when the model is overloaded
+ * mid-stream (`{ error: { code: 503, message: "...", status: "UNAVAILABLE" } }`).
+ * The generated `GenerateContentResponse` type does not declare it, so it is
+ * described structurally here.
+ */
+export type GeminiStreamErrorBody = {
+  code?: number | string;
+  message?: string;
+  status?: string;
+};
+
+/**
+ * Throws a {@link RequestError} when a streamed response chunk carries an
+ * `error` object, so a mid-stream failure surfaces instead of the partial
+ * response being returned as a success. Returns silently when the chunk has
+ * no error.
+ *
+ * The error's numeric `code` becomes the `statusCode` (so a 503 stays
+ * retryable), its `status` becomes the `statusText`, and its `message` is
+ * preserved.
+ */
+export function throwIfStreamErrorChunk(
+  chunk: { error?: GeminiStreamErrorBody },
+  url: string
+): void {
+  const error = chunk.error;
+  if (!error) {
+    return;
+  }
+  const statusCode = typeof error.code === "number" ? error.code : undefined;
+  throw new RequestError({
+    message:
+      error.message ??
+      `Request failed with status code ${statusCode ?? "unknown"}`,
+    url,
+    statusCode,
+    statusText: error.status,
+    data: chunk,
+  });
+}
+
+/**
  * Error thrown when the Gemini API returns no candidates in the response.
  *
  * This error is thrown when the API successfully processes a request but returns

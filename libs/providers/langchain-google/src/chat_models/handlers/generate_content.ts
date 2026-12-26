@@ -32,6 +32,7 @@ import {
   NoCandidatesError,
   promptBlockedError,
   RequestError,
+  throwIfStreamErrorChunk,
 } from "../../utils/errors.js";
 import {
   mapGeminiFinishReason,
@@ -331,6 +332,8 @@ export class GenerateContentApiHandler extends GoogleChatApiHandler<
                 throw promptBlockedError(chunk.promptFeedback);
               }
 
+              throwIfStreamErrorChunk(chunk, url);
+
               // Extract text delta from the chunk
               const candidate = chunk.candidates?.[0];
               if (!candidate) {
@@ -514,6 +517,7 @@ export class GenerateContentApiHandler extends GoogleChatApiHandler<
             break;
           }
           if (value !== null) {
+            throwIfStreamErrorChunk(value, url);
             yield value;
           }
         }
