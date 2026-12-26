@@ -382,6 +382,59 @@ export function messageToGroqRole(message: BaseMessage): GroqRoleEnum {
   }
 }
 
+const toBase64 = (data: string | Uint8Array): string => {
+  if (typeof data === "string") {
+    return data;
+  }
+  let binary = "";
+  for (const byte of data) {
+    binary += String.fromCharCode(byte);
+  }
+  return btoa(binary);
+};
+
+/**
+ * Groq chat completions accept a string, or text and `image_url` parts.
+ * LangChain content blocks use `image` and may include reasoning or tool-call
+ * blocks that the API rejects if they are forwarded unchanged.
+ */
+function convertGroqMessageContent(
+  message: BaseMessage
+): string | Array<ChatCompletionsAPI.ChatCompletionContentPart> {
+  if (typeof message.content === "string") {
+    return message.content;
+  }
+
+  const role = messageToGroqRole(message);
+  const parts: ChatCompletionsAPI.ChatCompletionContentPart[] = [];
+  for (const block of message.contentBlocks) {
+    if (block.type === "text") {
+      parts.push({ type: "text", text: block.text });
+    } else if (block.type === "image" && role === "user") {
+      if (typeof block.url === "string") {
+        parts.push({ type: "image_url", image_url: { url: block.url } });
+      } else if (block.data != null) {
+        parts.push({
+          type: "image_url",
+          image_url: {
+            url: `data:${block.mimeType};base64,${toBase64(block.data)}`,
+          },
+        });
+      } else {
+        throw new Error("ChatGroq image blocks require a URL or base64 data.");
+      }
+    }
+  }
+
+  if (parts.some((part) => part.type === "image_url")) {
+    return parts;
+  }
+  return parts
+    .filter((part) => part.type === "text")
+    .map((part) => part.text)
+    .join("");
+}
+
 function convertMessagesToGroqParams(
   messages: BaseMessage[]
 ): Array<ChatCompletionsAPI.ChatCompletionMessage> {
@@ -389,7 +442,7 @@ function convertMessagesToGroqParams(
     // oxlint-disable-next-line @typescript-eslint/no-explicit-any
     const completionParam: Record<string, any> = {
       role: messageToGroqRole(message),
-      content: message.content,
+      content: convertGroqMessageContent(message),
       name: message.name,
       function_call: message.additional_kwargs.function_call,
       tool_calls: message.additional_kwargs.tool_calls,
