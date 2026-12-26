@@ -904,6 +904,109 @@ describe("openaiTranslator", () => {
       ]);
     });
 
+    it("should translate responses/v1 reasoning blocks stored inside message.content", () => {
+      const message = new AIMessage({
+        content: [
+          {
+            type: "reasoning",
+            id: "rs_content_1",
+            summary: [
+              {
+                type: "summary_text",
+                text: "**Planning**\n\nInspect the translator.",
+              },
+            ],
+            encrypted_content: "enc_1",
+          },
+          { type: "text", text: "Done." },
+        ],
+        response_metadata: { model_provider: "openai" },
+      });
+
+      expect(message.contentBlocks).toEqual([
+        {
+          type: "reasoning",
+          reasoning: "**Planning**\n\nInspect the translator.",
+          id: "rs_content_1",
+          encrypted_content: "enc_1",
+        },
+        { type: "text", text: "Done." },
+      ]);
+    });
+
+    it("should translate streaming responses/v1 reasoning chunks inside message.content", () => {
+      const chunk1 = new AIMessageChunk({
+        content: [
+          {
+            type: "reasoning",
+            id: "rs_stream",
+            index: 0,
+            summary: [{ index: 0, type: "summary_text", text: "Checking " }],
+          },
+        ],
+        response_metadata: { model_provider: "openai" },
+      });
+      const chunk2 = new AIMessageChunk({
+        content: [
+          {
+            type: "reasoning",
+            index: 0,
+            summary: [{ index: 0, type: "summary_text", text: "tests." }],
+          },
+        ],
+        response_metadata: { model_provider: "openai" },
+      });
+
+      const full = chunk1.concat(chunk2);
+
+      expect(full.contentBlocks).toEqual([
+        {
+          type: "reasoning",
+          reasoning: "Checking tests.",
+          id: "rs_stream",
+        },
+      ]);
+    });
+
+    it("should not duplicate reasoning when response_metadata.output and content both carry it", () => {
+      const message = new AIMessage({
+        content: [
+          {
+            type: "reasoning",
+            id: "rs_dup",
+            summary: [{ type: "summary_text", text: "Thinking..." }],
+          },
+          { type: "text", text: "Done." },
+        ],
+        response_metadata: {
+          model_provider: "openai",
+          output: [
+            {
+              type: "reasoning",
+              id: "rs_dup",
+              summary: [{ type: "summary_text", text: "Thinking..." }],
+            },
+            {
+              type: "message",
+              id: "msg_1",
+              content: [{ type: "output_text", text: "Done." }],
+            },
+          ],
+        },
+      });
+
+      const reasoningBlocks = message.contentBlocks.filter(
+        (b) => b.type === "reasoning"
+      );
+      expect(reasoningBlocks).toEqual([
+        {
+          type: "reasoning",
+          reasoning: "Thinking...",
+          id: "rs_dup",
+        },
+      ]);
+    });
+
     it("should position custom_tool_call and computer_call correctly relative to reasoning", () => {
       const message = new AIMessage({
         content: [],

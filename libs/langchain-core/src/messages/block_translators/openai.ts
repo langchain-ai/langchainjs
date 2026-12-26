@@ -523,11 +523,13 @@ export function convertToV1FromResponses(
   function* iterateContent(): Iterable<
     [block: ContentBlock.Standard, key: string | undefined]
   > {
+    let emittedReasoning = false;
     if (hasRawOutput) {
       for (const rawItem of rawOutput as unknown[]) {
         if (_isObject(rawItem) && rawItem.type === "reasoning") {
           const block = mapReasoningItemToV1(rawItem);
           if (block) {
+            emittedReasoning = true;
             yield [
               block,
               _isString(rawItem.id) ? `reasoning:${rawItem.id}` : undefined,
@@ -540,7 +542,10 @@ export function convertToV1FromResponses(
       _isArray(message.additional_kwargs.reasoning.summary)
     ) {
       const block = mapReasoningItemToV1(message.additional_kwargs.reasoning);
-      if (block) yield [block, undefined];
+      if (block) {
+        emittedReasoning = true;
+        yield [block, undefined];
+      }
     }
 
     const content =
@@ -575,6 +580,19 @@ export function convertToV1FromResponses(
           },
           textBlockKey,
         ];
+      } else if (!emittedReasoning && _isContentBlock(block, "reasoning")) {
+        let reasoningBlock: ContentBlock.Standard | undefined;
+        if (_isArray(block.summary)) {
+          reasoningBlock = mapReasoningItemToV1(block);
+        } else if (_isString(block.reasoning)) {
+          reasoningBlock = block as ContentBlock.Standard;
+        }
+        if (reasoningBlock) {
+          yield [
+            reasoningBlock,
+            _isString(block.id) ? `reasoning:${block.id}` : undefined,
+          ];
+        }
       }
     }
     let hasRefusalPart = false;
