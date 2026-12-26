@@ -5,6 +5,7 @@ import {
 import { Operation, compare } from "../utils/json_patch.js";
 import { sax } from "../utils/sax-js/sax.js";
 import { ChatGeneration, Generation } from "../outputs.js";
+import type { BaseMessage } from "../messages/index.js";
 
 export const XML_FORMAT_INSTRUCTIONS = `The output should be formatted as a XML file.
 1. Output should conform to the tags below.
@@ -73,6 +74,15 @@ export class XMLOutputParser extends BaseCumulativeTransformOutputParser<XMLResu
 
   async parse(text: string): Promise<XMLResult> {
     return parseXMLMarkdown(text);
+  }
+
+  /**
+   * Extracts text from a message before XML parsing.
+   * Uses `message.text` so content-block arrays contribute their text
+   * instead of being JSON-serialized.
+   */
+  protected _baseMessageToString(message: BaseMessage): string {
+    return message.text;
   }
 
   getFormatInstructions(): string {
