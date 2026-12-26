@@ -97,6 +97,12 @@ export function _makeMessageChunkFromAnthropicEvent(
       "document",
       "server_tool_use",
       "web_search_tool_result",
+      "web_fetch_tool_result",
+      "code_execution_tool_result",
+      "bash_code_execution_tool_result",
+      "text_editor_code_execution_tool_result",
+      "mcp_tool_use",
+      "mcp_tool_result",
       "tool_search_tool_result",
       "tool_search_tool_bm25_tool_result",
       "tool_search_tool_regex_tool_result",
@@ -126,6 +132,7 @@ export function _makeMessageChunkFromAnthropicEvent(
                 ...data.content_block,
                 input:
                   contentBlock.type === "server_tool_use" ||
+                  contentBlock.type === "mcp_tool_use" ||
                   contentBlock.type === "tool_use"
                     ? ""
                     : undefined,
@@ -342,6 +349,11 @@ export function buildUsageMetadata(
   // ref: https://platform.claude.com/docs/en/api/messages
   const totalInputTokens =
     (usage.input_tokens ?? 0) + cacheCreationInputTokens + cacheReadInputTokens;
+  // Thinking tokens are already included in `output_tokens`.
+  const { output_tokens_details: outputTokensDetails } = usage as {
+    output_tokens_details?: { thinking_tokens?: number } | null;
+  };
+  const thinkingTokens = outputTokensDetails?.thinking_tokens;
   return {
     input_tokens: totalInputTokens,
     output_tokens: usage.output_tokens,
@@ -350,5 +362,8 @@ export function buildUsageMetadata(
       cache_creation: cacheCreationInputTokens,
       cache_read: cacheReadInputTokens,
     },
+    ...(typeof thinkingTokens === "number" && {
+      output_token_details: { reasoning: thinkingTokens },
+    }),
   };
 }

@@ -197,11 +197,11 @@ export class ChatOpenAICompletions<
     if (reasoning !== undefined && reasoning.effort !== undefined) {
       params.reasoning_effort = reasoning.effort;
     }
+    const maxTokens = options?.maxTokens ?? this.maxTokens;
     if (isReasoningModel(params.model)) {
-      params.max_completion_tokens =
-        this.maxTokens === -1 ? undefined : this.maxTokens;
+      params.max_completion_tokens = maxTokens === -1 ? undefined : maxTokens;
     } else {
-      params.max_tokens = this.maxTokens === -1 ? undefined : this.maxTokens;
+      params.max_tokens = maxTokens === -1 ? undefined : maxTokens;
     }
 
     return params as ChatCompletionsInvocationParams;

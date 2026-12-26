@@ -1,5 +1,13 @@
 # @langchain/openai
 
+## 1.9.1
+
+### Patch Changes
+
+- [#12591](https://github.com/langchain-ai/langchainjs/pull/12591) [`7638b17`](https://github.com/langchain-ai/langchainjs/commit/7638b17c5a99d49aa1201205b5161ab7e8f97493) Thanks [@byhow](https://github.com/byhow)! - feat(openai): accept `maxTokens` as a call option
+
+  `ChatOpenAI` now sends a `maxTokens` passed to `invoke`, `stream`, `withConfig`, or `bindTools` in place of the value set on the model, as `max_output_tokens` on the Responses API and as `max_tokens` or `max_completion_tokens` on Chat Completions. A call that leaves it unset sends the model's value, as before.
+
 ## 1.9.0
 
 ### Minor Changes

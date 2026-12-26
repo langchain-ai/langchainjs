@@ -2389,3 +2389,113 @@ describe("profile.midConversationTools", () => {
     expect(PROFILES["gpt-5.5"].midConversationTools).toBe(true);
   });
 });
+
+describe("per-call maxTokens", () => {
+  const apis = [
+    {
+      api: "Completions",
+      model: "gpt-4o-mini",
+      useResponsesApi: false,
+      key: "max_tokens",
+    },
+    {
+      api: "Completions with a reasoning model",
+      model: "o3-mini",
+      useResponsesApi: false,
+      key: "max_completion_tokens",
+    },
+    {
+      api: "Responses",
+      model: "gpt-4o-mini",
+      useResponsesApi: true,
+      key: "max_output_tokens",
+    },
+  ];
+
+  function makeMockedModel(
+    fields: { model: string; useResponsesApi: boolean },
+    maxTokens?: number
+  ) {
+    const mockFetch = vi.fn<(url: any, options?: any) => Promise<any>>();
+    // The mocked response is not a valid completion, so calls reject after
+    // the request is sent; only the request body matters here.
+    mockFetch.mockResolvedValue({ ok: true, json: async () => ({}) });
+    const model = new ChatOpenAI({
+      ...fields,
+      maxTokens,
+      apiKey: "test-key",
+      configuration: { fetch: mockFetch },
+      maxRetries: 0,
+    });
+    return { model, mockFetch };
+  }
+
+  function sentBody(mockFetch: ReturnType<typeof vi.fn>) {
+    expect(mockFetch).toHaveBeenCalled();
+    const [, init] = mockFetch.mock.calls[0];
+    return JSON.parse(init.body);
+  }
+
+  it.each(apis)(
+    "sends the model's maxTokens when no call sets one ($api)",
+    async ({ api: _api, key, ...fields }) => {
+      const { model, mockFetch } = makeMockedModel(fields, 1000);
+      await expect(model.invoke("hi")).rejects.toThrow();
+      expect(sentBody(mockFetch)[key]).toBe(1000);
+    }
+  );
+
+  it.each(apis)(
+    "omits the limit when neither the model nor the call sets one ($api)",
+    async ({ api: _api, key, ...fields }) => {
+      const { model, mockFetch } = makeMockedModel(fields);
+      await expect(model.invoke("hi")).rejects.toThrow();
+      expect(sentBody(mockFetch)).not.toHaveProperty(key);
+    }
+  );
+
+  it.each(apis)(
+    "sends the maxTokens passed to invoke ($api)",
+    async ({ api: _api, key, ...fields }) => {
+      const { model, mockFetch } = makeMockedModel(fields, 1000);
+      await expect(model.invoke("hi", { maxTokens: 100 })).rejects.toThrow();
+      expect(sentBody(mockFetch)[key]).toBe(100);
+    }
+  );
+
+  it.each(apis)(
+    "sends the maxTokens bound with withConfig ($api)",
+    async ({ api: _api, key, ...fields }) => {
+      const { model, mockFetch } = makeMockedModel(fields, 1000);
+      await expect(
+        model.withConfig({ maxTokens: 200 }).invoke("hi")
+      ).rejects.toThrow();
+      expect(sentBody(mockFetch)[key]).toBe(200);
+    }
+  );
+
+  it.each(apis)(
+    "sends the maxTokens bound with bindTools ($api)",
+    async ({ api: _api, key, ...fields }) => {
+      const { model, mockFetch } = makeMockedModel(fields, 1000);
+      const weather = tool(async () => "sunny", {
+        name: "get_weather",
+        description: "Get the weather",
+        schema: z.object({ city: z.string() }),
+      });
+      await expect(
+        model.bindTools([weather], { maxTokens: 300 }).invoke("hi")
+      ).rejects.toThrow();
+      expect(sentBody(mockFetch)[key]).toBe(300);
+    }
+  );
+
+  it.each(apis)(
+    "omits the limit when the call passes -1 ($api)",
+    async ({ api: _api, key, ...fields }) => {
+      const { model, mockFetch } = makeMockedModel(fields, 1000);
+      await expect(model.invoke("hi", { maxTokens: -1 })).rejects.toThrow();
+      expect(sentBody(mockFetch)).not.toHaveProperty(key);
+    }
+  );
+});

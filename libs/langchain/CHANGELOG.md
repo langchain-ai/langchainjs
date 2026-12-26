@@ -1,5 +1,13 @@
 # langchain
 
+## 1.6.14
+
+### Patch Changes
+
+- [#12621](https://github.com/langchain-ai/langchainjs/pull/12621) [`5db6123`](https://github.com/langchain-ai/langchainjs/commit/5db6123b99c0aa74d5e26ca40f22be1407928627) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - fix(anthropic): parse structured output from the last text block, so text or stale JSON written before a server tool call is ignored, and stream `jsonSchema` structured output when Claude streams content blocks
+
+- [#12409](https://github.com/langchain-ai/langchainjs/pull/12409) [`77a5a29`](https://github.com/langchain-ai/langchainjs/commit/77a5a2957c780412f7a4b396ce8b6d5e05160b17) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - feat(langchain): add `providers` option to `initChatModel` to choose the chat model class for a provider
+
 ## 1.6.13
 
 ### Patch Changes

@@ -1,5 +1,8 @@
 import { test, expect, describe } from "vitest";
-import { _makeMessageChunkFromAnthropicEvent } from "../message_outputs.js";
+import {
+  _makeMessageChunkFromAnthropicEvent,
+  anthropicResponseToChatMessages,
+} from "../message_outputs.js";
 
 const fields = { streamUsage: true, coerceContentToString: false };
 
@@ -259,4 +262,181 @@ describe("_makeMessageChunkFromAnthropicEvent", () => {
       });
     }
   );
+
+  test("content_block_start keeps a web_fetch_tool_result block", () => {
+    const contentBlock = {
+      type: "web_fetch_tool_result" as const,
+      tool_use_id: "srvtoolu_fetch",
+      content: {
+        type: "web_fetch_tool_result_error" as const,
+        error_code: "url_not_accessible" as const,
+      },
+    };
+    const event = {
+      type: "content_block_start" as const,
+      index: 2,
+      content_block: contentBlock,
+    };
+
+    // oxlint-disable-next-line @typescript-eslint/no-explicit-any
+    const result = _makeMessageChunkFromAnthropicEvent(event as any, fields);
+    expect(result).not.toBeNull();
+    expect(result!.chunk.content).toEqual([
+      { index: 2, ...contentBlock, input: undefined },
+    ]);
+  });
+
+  test("content_block_start keeps code execution and MCP blocks", () => {
+    const blocks = [
+      {
+        type: "code_execution_tool_result",
+        tool_use_id: "srvtoolu_code",
+        content: {
+          type: "code_execution_tool_result_error",
+          error_code: "unavailable",
+        },
+      },
+      {
+        type: "bash_code_execution_tool_result",
+        tool_use_id: "srvtoolu_bash",
+        content: {
+          type: "bash_code_execution_result",
+          stdout: "hi\n",
+          stderr: "",
+          return_code: 0,
+          content: [],
+        },
+      },
+      {
+        type: "text_editor_code_execution_tool_result",
+        tool_use_id: "srvtoolu_edit",
+        content: {
+          type: "text_editor_code_execution_tool_result_error",
+          error_code: "file_not_found",
+          error_message: null,
+        },
+      },
+      {
+        type: "mcp_tool_result",
+        tool_use_id: "mcptoolu_1",
+        is_error: true,
+        content: [{ type: "text", text: "Tool failed" }],
+      },
+    ];
+    for (const [index, contentBlock] of blocks.entries()) {
+      const event = {
+        type: "content_block_start",
+        index,
+        content_block: contentBlock,
+      };
+      // oxlint-disable-next-line @typescript-eslint/no-explicit-any
+      const result = _makeMessageChunkFromAnthropicEvent(event as any, fields);
+      expect(result?.chunk.content).toEqual([
+        { index, ...contentBlock, input: undefined },
+      ]);
+    }
+  });
+
+  test("content_block_start keeps mcp_tool_use with an empty input to stream into", () => {
+    const event = {
+      type: "content_block_start" as const,
+      index: 1,
+      content_block: {
+        type: "mcp_tool_use" as const,
+        id: "mcptoolu_1",
+        name: "echo",
+        server_name: "example",
+        input: {},
+      },
+    };
+
+    // oxlint-disable-next-line @typescript-eslint/no-explicit-any
+    const result = _makeMessageChunkFromAnthropicEvent(event as any, fields);
+    expect(result?.chunk.content).toEqual([
+      {
+        index: 1,
+        type: "mcp_tool_use",
+        id: "mcptoolu_1",
+        name: "echo",
+        server_name: "example",
+        input: "",
+      },
+    ]);
+    expect(result?.chunk.tool_call_chunks).toEqual([]);
+  });
+});
+
+describe("thinking tokens in usage_metadata", () => {
+  type AnthropicEvent = Parameters<
+    typeof _makeMessageChunkFromAnthropicEvent
+  >[0];
+  const textBlock = { type: "text" as const, text: "42", citations: null };
+
+  test("non-streaming response reports thinking tokens as reasoning", () => {
+    const [generation] = anthropicResponseToChatMessages([textBlock], {
+      id: "msg_01",
+      usage: {
+        input_tokens: 10,
+        output_tokens: 565,
+        output_tokens_details: { thinking_tokens: 562 },
+      },
+    });
+
+    expect(generation.message.usage_metadata).toMatchObject({
+      output_tokens: 565,
+      output_token_details: { reasoning: 562 },
+    });
+  });
+
+  test("non-streaming response without output_tokens_details has no output_token_details", () => {
+    const [generation] = anthropicResponseToChatMessages([textBlock], {
+      id: "msg_01",
+      usage: { input_tokens: 10, output_tokens: 3 },
+    });
+
+    expect(generation.message.usage_metadata).not.toHaveProperty(
+      "output_token_details"
+    );
+  });
+
+  test("streamed chunks report reasoning once, from message_delta", () => {
+    const messageStart = _makeMessageChunkFromAnthropicEvent(
+      {
+        type: "message_start" as const,
+        message: {
+          id: "msg_01",
+          type: "message" as const,
+          role: "assistant" as const,
+          content: [],
+          model: "claude-sonnet-4-5",
+          stop_reason: null,
+          stop_sequence: null,
+          usage: {
+            input_tokens: 10,
+            output_tokens: 1,
+            output_tokens_details: { thinking_tokens: 1 },
+          },
+        },
+      } as unknown as AnthropicEvent,
+      fields
+    )!.chunk;
+    const messageDelta = _makeMessageChunkFromAnthropicEvent(
+      {
+        type: "message_delta" as const,
+        delta: { stop_reason: "end_turn" as const, stop_sequence: null },
+        usage: {
+          output_tokens: 565,
+          output_tokens_details: { thinking_tokens: 562 },
+        },
+      } as unknown as AnthropicEvent,
+      fields
+    )!.chunk;
+
+    expect(messageDelta.usage_metadata?.output_token_details).toEqual({
+      reasoning: 562,
+    });
+    expect(
+      messageStart.concat(messageDelta).usage_metadata?.output_token_details
+    ).toEqual({ reasoning: 562 });
+  });
 });

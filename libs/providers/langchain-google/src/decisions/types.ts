@@ -174,7 +174,7 @@ export interface BaseGoogleClassifierParams
 
   /**
    * API version path segment. Defaults to `"v1beta"` for the Gemini Developer API
-   * and `"v1"` for Vertex AI.
+   * and `"v1beta1"` for Vertex AI.
    */
   apiVersion?: string;
 
