@@ -1413,6 +1413,47 @@ test("Streaming supports empty string chunks", async () => {
   expect(finalChunk.content).toBe("Hello world!");
 });
 
+test("Streaming keeps citation deltas instead of throwing", async () => {
+  const model = new ChatBedrockConverse({
+    model: "anthropic.claude-3-haiku-20240307-v1:0",
+    region: "us-east-1",
+    credentials: { accessKeyId: "fake", secretAccessKey: "fake" },
+  });
+  const citation = {
+    title: "doc",
+    sourceContent: [{ text: "quoted" }],
+    location: { documentChar: { documentIndex: 0, start: 0, end: 6 } },
+  };
+  vi.spyOn(model.client, "send").mockResolvedValue({
+    stream: (async function* () {
+      yield {
+        contentBlockDelta: {
+          contentBlockIndex: 0,
+          delta: { text: "Per the doc, " },
+        },
+      };
+      yield {
+        contentBlockDelta: { contentBlockIndex: 1, delta: { citation } },
+      };
+      yield { messageStop: { stopReason: "end_turn" } };
+    })(),
+  } as never);
+
+  let full: AIMessageChunk | undefined;
+  for await (const chunk of await model.stream("cite it")) {
+    full = full ? concat(full, chunk) : chunk;
+  }
+
+  expect(full?.content).toEqual([
+    { type: "text", text: "Per the doc, " },
+    {
+      type: "citations_content",
+      citationsContent: { citations: [citation] },
+      index: 1,
+    },
+  ]);
+});
+
 test("Streaming throws when Bedrock stream stalls between chunks", async () => {
   vi.useFakeTimers();
   try {
