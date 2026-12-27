@@ -10,6 +10,7 @@ import {
   isStructuredToolParams,
   tool,
 } from "../index.js";
+
 import { ToolCall, ToolMessage } from "../../messages/tool.js";
 import { RunnableConfig } from "../../runnables/types.js";
 import { awaitAllCallbacks } from "../../singletons/callbacks.js";
@@ -590,6 +591,31 @@ describe("tool()", () => {
     await awaitAllCallbacks();
 
     expect(collector.tracedRuns[0].error).toBeDefined();
+  });
+
+  it("rejects a no-schema tool invocation when the signal is already aborted", async () => {
+    const reason = new Error("already aborted");
+    const echo = tool(async () => "done", { name: "echo_without_schema" });
+
+    await expect(
+      echo.invoke("x", { signal: AbortSignal.abort(reason) })
+    ).rejects.toBe(reason);
+  });
+
+  it("rejects a no-schema tool invocation when the signal aborts mid-call", async () => {
+    let finish: (value: string) => void = () => {};
+    const slow = () =>
+      new Promise<string>((resolve) => {
+        finish = resolve;
+      });
+    const echo = tool(slow, { name: "echo_without_schema" });
+    const reason = new Error("stopped");
+    const controller = new AbortController();
+
+    const pending = echo.invoke("x", { signal: controller.signal });
+    controller.abort(reason);
+    await expect(pending).rejects.toBe(reason);
+    finish("late result");
   });
 });
 
