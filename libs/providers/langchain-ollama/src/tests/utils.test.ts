@@ -1,5 +1,5 @@
 import { test, expect } from "vitest";
-import { AIMessage } from "@langchain/core/messages";
+import { AIMessage, ToolMessage } from "@langchain/core/messages";
 import {
   convertOllamaMessagesToLangChain,
   convertToOllamaMessages,
@@ -82,4 +82,38 @@ test("convertToOllamaMessages returns string content for AIMessage without tool_
   expect(result).toHaveLength(1);
   expect(result[0].content).toBe("Hello!");
   expect(result[0].tool_calls).toBeUndefined();
+});
+
+test("convertToOllamaMessages sends tool_name with tool results", () => {
+  const aiMsg = new AIMessage({
+    content: "",
+    tool_calls: [
+      { id: "call_1", name: "get_weather", args: { city: "Tokyo" } },
+      { id: "call_2", name: "get_time", args: { city: "Tokyo" } },
+    ],
+  });
+  const result = convertToOllamaMessages([
+    aiMsg,
+    new ToolMessage({ content: "sunny", tool_call_id: "call_1" }),
+    new ToolMessage({ content: "10:00", tool_call_id: "call_2" }),
+  ]);
+
+  expect(result.slice(1)).toEqual([
+    { role: "tool", content: "sunny", tool_name: "get_weather" },
+    { role: "tool", content: "10:00", tool_name: "get_time" },
+  ]);
+});
+
+test("convertToOllamaMessages uses ToolMessage name when set", () => {
+  const result = convertToOllamaMessages([
+    new ToolMessage({
+      content: "sunny",
+      tool_call_id: "call_1",
+      name: "get_weather",
+    }),
+  ]);
+
+  expect(result).toEqual([
+    { role: "tool", content: "sunny", tool_name: "get_weather" },
+  ]);
 });
