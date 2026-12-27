@@ -351,7 +351,7 @@ export type $MergeOutputVersion<T, U> =
           ? Exclude<UV, undefined>
           : [UV] extends [undefined]
             ? Exclude<TV, undefined>
-            : UV
+            : Exclude<UV, undefined>
       : never
     : never;
 
