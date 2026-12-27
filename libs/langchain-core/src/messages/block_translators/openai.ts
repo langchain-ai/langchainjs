@@ -485,11 +485,16 @@ export function convertToV1FromResponses(
 ): Array<ContentBlock.Standard> {
   const rawOutput = message.response_metadata?.output;
   const hasRawOutput = _isArray(rawOutput) && rawOutput.length > 0;
+  const content =
+    typeof message.content === "string"
+      ? [{ type: "text", text: message.content }]
+      : message.content;
 
-  // Maps a per-item key (namespaced by type, since ids aren't globally unique) to its original response.output position.
+  // Maps a per-item key (namespaced by type, since ids aren't globally unique) to its original output position.
   const positionByKey = new Map<string, number>();
   let messageItemCount = 0;
   let onlyMessageItemIndex: number | undefined;
+  let hasContentPositions = false;
   if (hasRawOutput) {
     (rawOutput as unknown[]).forEach((rawItem, index) => {
       if (!_isObject(rawItem) || !_isString(rawItem.type)) return;
@@ -508,6 +513,37 @@ export function convertToV1FromResponses(
         onlyMessageItemIndex = index;
       } else if (_isString(rawItem.id)) {
         positionByKey.set(`other:${rawItem.type}:${rawItem.id}`, index);
+      }
+    });
+  } else if (
+    _isArray(message.content) &&
+    message.content.some(
+      (item) =>
+        _isObject(item) &&
+        (((item.type === "function_call" ||
+          item.type === "custom_tool_call" ||
+          item.type === "computer_call") &&
+          _isString(item.call_id)) ||
+          (item.type === "tool_call" && _isString(item.id)))
+    )
+  ) {
+    hasContentPositions = true;
+    (message.content as unknown[]).forEach((item, index) => {
+      positionByKey.set(`content:${index}`, index);
+      if (!_isObject(item) || !_isString(item.type)) return;
+      if (item.type === "reasoning" && _isString(item.id)) {
+        positionByKey.set(`reasoning:${item.id}`, index);
+      } else if (
+        (item.type === "function_call" ||
+          item.type === "custom_tool_call" ||
+          item.type === "computer_call") &&
+        _isString(item.call_id)
+      ) {
+        positionByKey.set(`tool_call:${item.call_id}`, index);
+      } else if (item.type === "tool_call" && _isString(item.id)) {
+        positionByKey.set(`tool_call:${item.id}`, index);
+      } else if (_isString(item.id)) {
+        positionByKey.set(`other:${item.type}:${item.id}`, index);
       }
     });
   }
@@ -544,15 +580,17 @@ export function convertToV1FromResponses(
       const block = mapReasoningItemToV1(message.additional_kwargs.reasoning);
       if (block) {
         emittedReasoning = true;
-        yield [block, undefined];
+        yield [
+          block,
+          _isString(message.additional_kwargs.reasoning.id)
+            ? `reasoning:${message.additional_kwargs.reasoning.id}`
+            : undefined,
+        ];
       }
     }
 
-    const content =
-      typeof message.content === "string"
-        ? [{ type: "text", text: message.content }]
-        : message.content;
-    for (const block of content) {
+    for (let i = 0; i < content.length; i += 1) {
+      const block = content[i];
       if (_isContentBlock(block, "text")) {
         const {
           text,
@@ -578,7 +616,7 @@ export function convertToV1FromResponses(
               ? { annotations: annotations.map(convertResponsesAnnotation) }
               : {}),
           },
-          textBlockKey,
+          hasContentPositions ? `content:${i}` : textBlockKey,
         ];
       } else if (!emittedReasoning && _isContentBlock(block, "reasoning")) {
         let reasoningBlock: ContentBlock.Standard | undefined;
@@ -590,13 +628,18 @@ export function convertToV1FromResponses(
         if (reasoningBlock) {
           yield [
             reasoningBlock,
-            _isString(block.id) ? `reasoning:${block.id}` : undefined,
+            hasContentPositions
+              ? `content:${i}`
+              : _isString(block.id)
+                ? `reasoning:${block.id}`
+                : undefined,
           ];
         }
       }
     }
     let hasRefusalPart = false;
-    for (const block of content) {
+    for (let i = 0; i < content.length; i += 1) {
+      const block = content[i];
       if (_isContentBlock(block, "refusal") && _isString(block.refusal)) {
         hasRefusalPart = true;
         yield [
@@ -605,7 +648,7 @@ export function convertToV1FromResponses(
             refusal: block.refusal,
             ...(_isString(block.id) ? { id: block.id } : {}),
           },
-          textBlockKey,
+          hasContentPositions ? `content:${i}` : textBlockKey,
         ];
       }
     }
@@ -644,7 +687,7 @@ export function convertToV1FromResponses(
   }
 
   const withKeys = Array.from(iterateContent());
-  if (!hasRawOutput) {
+  if (!hasRawOutput && !hasContentPositions) {
     return withKeys.map(([block]) => block);
   }
   // Stable sort by original position; unkeyed blocks sort last, in push order.

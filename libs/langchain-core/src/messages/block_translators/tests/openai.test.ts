@@ -1007,6 +1007,64 @@ describe("openaiTranslator", () => {
       ]);
     });
 
+    it("should preserve interleaved reasoning and tool_call order from message.content when response_metadata.output is absent", () => {
+      const message = new AIMessage({
+        content: [
+          {
+            type: "reasoning",
+            id: "rs_1",
+            summary: [{ type: "summary_text", text: "First step" }],
+            encrypted_content: "enc_1",
+          },
+          {
+            type: "function_call",
+            call_id: "call_1",
+            name: "add",
+            arguments: '{"a":1,"b":2}',
+          },
+          {
+            type: "reasoning",
+            id: "rs_2",
+            summary: [{ type: "summary_text", text: "Second step" }],
+            encrypted_content: "enc_2",
+          },
+          {
+            type: "function_call",
+            call_id: "call_2",
+            name: "multiply",
+            arguments: '{"a":3,"b":4}',
+          },
+        ],
+        tool_calls: [
+          { id: "call_1", name: "add", args: { a: 1, b: 2 } },
+          { id: "call_2", name: "multiply", args: { a: 3, b: 4 } },
+        ],
+        response_metadata: { model_provider: "openai" },
+      });
+
+      expect(message.contentBlocks).toEqual([
+        {
+          type: "reasoning",
+          reasoning: "First step",
+          id: "rs_1",
+          encrypted_content: "enc_1",
+        },
+        { type: "tool_call", id: "call_1", name: "add", args: { a: 1, b: 2 } },
+        {
+          type: "reasoning",
+          reasoning: "Second step",
+          id: "rs_2",
+          encrypted_content: "enc_2",
+        },
+        {
+          type: "tool_call",
+          id: "call_2",
+          name: "multiply",
+          args: { a: 3, b: 4 },
+        },
+      ]);
+    });
+
     it("should position custom_tool_call and computer_call correctly relative to reasoning", () => {
       const message = new AIMessage({
         content: [],
