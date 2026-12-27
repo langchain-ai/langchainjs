@@ -551,7 +551,11 @@ export abstract class ChatGoogleBase<AuthOptions>
       > {
     const schema = outputSchema;
     const name = config?.name;
-    const method = config?.method;
+    const method =
+      config?.method ??
+      (this.connection.modelFamily === "claude"
+        ? "functionCalling"
+        : "jsonSchema");
     const includeRaw = config?.includeRaw;
 
     if (method === "jsonMode") {
@@ -598,7 +602,6 @@ export abstract class ChatGoogleBase<AuthOptions>
 
       outputParser = createFunctionCallingParser(schema, functionName);
     } else {
-      // Default to jsonSchema method
       const jsonSchema = schemaToGeminiParameters(schema);
       llm = this.withConfig({
         responseSchema: jsonSchema as GeminiJsonSchema,

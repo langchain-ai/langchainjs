@@ -2361,7 +2361,7 @@ describe("Mock ChatGoogle - Gemini", () => {
     expect(data.generationConfig.responseMimeType).toBe("application/json");
   });
 
-  test("4. Functions withStructuredOutput - default uses jsonSchema method", async () => {
+  test("Gemini defaults to jsonSchema", async () => {
     const record: Record<string, any> = {};
     const projectId = mockId();
     const authOptions: MockClientAuthInfo = {
@@ -2375,6 +2375,7 @@ describe("Mock ChatGoogle - Gemini", () => {
     });
 
     const baseModel = new ChatGoogle({
+      model: "gemini-2.5-flash",
       authOptions,
     });
     // Not specifying method - should default to jsonSchema
@@ -3113,6 +3114,43 @@ describe("Mock ChatGoogle - Gemini", () => {
 });
 
 describe("Mock ChatGoogle - Anthropic", () => {
+  test("Claude defaults to functionCalling and parses tool arguments", async () => {
+    const baseModel = new ChatGoogle({
+      model: "claude-sonnet-4-5@20250929",
+      platformType: "gcp",
+      authOptions: {
+        record: {},
+        projectId: mockId(),
+        resultFile: "claude-chat-4-mock.json",
+      },
+    });
+    const bindTools = vi.spyOn(baseModel, "bindTools");
+    const schema = z.object({ location: z.string() });
+    const model = baseModel.withStructuredOutput(schema, {
+      name: "weather_poet",
+    });
+
+    expect(bindTools).toHaveBeenCalledOnce();
+    await expect(model.invoke("Weather in London?")).resolves.toEqual({
+      location: "London",
+    });
+  });
+
+  test("Claude honors an explicit jsonSchema method", () => {
+    const model = new ChatGoogle({
+      model: "claude-sonnet-4-5@20250929",
+      platformType: "gcp",
+      authOptions: { record: {}, projectId: mockId() },
+    });
+    const withConfig = vi.spyOn(model, "withConfig");
+    model.withStructuredOutput(z.object({ location: z.string() }), {
+      method: "jsonSchema",
+    });
+    expect(withConfig).toHaveBeenCalledWith(
+      expect.objectContaining({ responseSchema: expect.any(Object) })
+    );
+  });
+
   test("1. Invoke request format", async () => {
     const record: Record<string, any> = {};
     const projectId = mockId();
