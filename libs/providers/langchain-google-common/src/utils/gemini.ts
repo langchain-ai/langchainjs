@@ -1252,7 +1252,10 @@ export function getGeminiAPI(config?: GeminiAPIConfig): GoogleAIAPI {
       const input_token_details: InputTokenDetails = {};
       addModalityCounts(usageMetadata.promptTokensDetails, input_token_details);
       if (typeof usageMetadata?.cachedContentTokenCount === "number") {
-        input_token_details.cache_read = usageMetadata.cachedContentTokenCount;
+        input_token_details.cache_read =
+          usageMetadata.cachedContentTokenCount > input_tokens
+            ? 0
+            : usageMetadata.cachedContentTokenCount;
       }
 
       const output_token_details: OutputTokenDetails = {};

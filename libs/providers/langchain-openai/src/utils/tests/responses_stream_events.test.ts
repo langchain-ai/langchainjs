@@ -1,6 +1,7 @@
 import { describe, test, expect } from "vitest";
 import type { ChatModelStreamEvent } from "@langchain/core/language_models/event";
 import { OpenAI as OpenAIClient } from "openai";
+import { ChatModelStream } from "@langchain/core/language_models/stream";
 import { convertOpenAIResponsesStream } from "../responses_stream_events.js";
 
 type RawEvent = OpenAIClient.Responses.ResponseStreamEvent;
@@ -356,5 +357,37 @@ describe("convertOpenAIResponsesStream", () => {
       finishReason: "completed",
       normalizedFinishReason: "refusal",
     });
+  });
+});
+
+describe("refusals", () => {
+  test("keeps a streamed refusal as a refusal block", async () => {
+    const message = await new ChatModelStream(
+      convertOpenAIResponsesStream(
+        asAsyncIterable([
+          {
+            type: "response.refusal.delta",
+            item_id: "msg_1",
+            output_index: 0,
+            content_index: 0,
+            delta: "I can't",
+            sequence_number: 1,
+          },
+          {
+            type: "response.refusal.done",
+            item_id: "msg_1",
+            output_index: 0,
+            content_index: 0,
+            refusal: "I can't help with that.",
+            sequence_number: 2,
+          },
+          completedResponse(),
+        ] as RawEvent[])
+      )
+    );
+
+    expect(message.contentBlocks).toEqual([
+      { type: "refusal", refusal: "I can't help with that." },
+    ]);
   });
 });

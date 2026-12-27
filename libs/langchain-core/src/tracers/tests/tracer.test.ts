@@ -435,9 +435,11 @@ test("Test nested runs", async () => {
 test("Test tracer payload snapshots for run create and update", async () => {
   process.env.LANGSMITH_TRACING = "true";
   const client = new Client();
+  (client as any)._getServerInfo = vi.fn(async () => ({}));
+  let uploadFinished = false;
   (client as any).multipartIngestRuns = vi.fn(async () => {
     await new Promise((resolve) => setTimeout(resolve, 500));
-    return Promise.resolve();
+    uploadFinished = true;
   });
   setDefaultLangChainClientSingleton(client);
   const parentRunnable = RunnableLambda.from(async (input: string) => {
@@ -450,11 +452,7 @@ test("Test tracer payload snapshots for run create and update", async () => {
   });
   await parentRunnable.invoke("test input");
 
-  const beforeAwaitTime = new Date();
   await awaitAllCallbacks();
-  const afterAwaitTime = new Date();
-  expect(afterAwaitTime.getTime() - beforeAwaitTime.getTime()).toBeGreaterThan(
-    500
-  );
   expect((client as any).multipartIngestRuns).toHaveBeenCalled();
+  expect(uploadFinished).toBe(true);
 });

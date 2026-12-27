@@ -14,6 +14,10 @@ import {
 import { AsyncCaller } from "@langchain/core/utils/async_caller";
 import type { ApiClient } from "../clients/index.js";
 import {
+  GOOGLE_API_CLIENT_HEADER,
+  GOOGLE_CLIENT_USER_AGENT,
+} from "../const.js";
+import {
   convertDecisionsResponseToClassifierResponse,
   convertQuestionsToDecisionsQuestions,
   convertStateToDecisionsInput,
@@ -218,6 +222,8 @@ export abstract class BaseGoogleClassifier extends BaseDecisionModel {
   protected getHeaders(): Record<string, string> {
     return {
       "Content-Type": "application/json",
+      "User-Agent": GOOGLE_CLIENT_USER_AGENT,
+      [GOOGLE_API_CLIENT_HEADER]: GOOGLE_CLIENT_USER_AGENT,
       ...this._customHeaders,
     };
   }

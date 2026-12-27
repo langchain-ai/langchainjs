@@ -37,6 +37,8 @@ export function mapGeminiFinishReason(
     case "image_safety":
     case "image_prohibited_content":
     case "image_recitation":
+    case "escalation":
+    case "pup_limited_disabled":
       normalizedFinishReason = "content_filter";
       break;
     case "malformed_function_call":
@@ -54,13 +56,22 @@ export function mapGeminiFinishReason(
 }
 
 /**
+ * Statuses of an interaction that has not ended. A stream that stops in one of
+ * these was cut off, so it carries no finish reason.
+ */
+export const NON_TERMINAL_INTERACTION_STATUSES: ReadonlySet<string> = new Set([
+  "in_progress",
+  "queued",
+]);
+
+/**
  * Maps an Interactions API status onto the standard finish fields.
  */
 export function mapInteractionStatus(
   status: string | undefined,
   sawToolCall: boolean
 ): FinishFields {
-  if (!status) return {};
+  if (!status || NON_TERMINAL_INTERACTION_STATUSES.has(status)) return {};
   let normalizedFinishReason: FinishReason;
   switch (status) {
     case "completed":

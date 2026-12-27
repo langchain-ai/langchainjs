@@ -253,14 +253,6 @@
       },
     },
     {
-      "files": ["**/create-langchain-integration/**"],
-      "rules": {
-        "no-explicit-any": "off",
-        "import/extensions": "off",
-        "prefer-template": "off",
-      },
-    },
-    {
       "files": ["libs/providers/langchain-pgvector/**"],
       "rules": {
         "no-control-regex": "off",

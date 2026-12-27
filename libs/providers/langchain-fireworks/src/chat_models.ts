@@ -6,6 +6,7 @@ import { getEnvironmentVariable } from "@langchain/core/utils/env";
 import { resolveLangSmithGatewayConfig } from "@langchain/core/utils/gateway";
 import {
   ChatOpenAICompletions,
+  type BaseChatOpenAIFields,
   type ChatOpenAICallOptions,
   type OpenAIChatInput,
   type OpenAIClient,
@@ -27,6 +28,8 @@ type FireworksUnsupportedCallOptions = "functions" | "function_call";
 export interface ChatFireworksInput
   extends
     Partial<Omit<OpenAIChatInput, "openAIApiKey" | FireworksUnsupportedArgs>>,
+    // `configuration` moved from OpenAIChatInput to BaseChatOpenAIFields.
+    Pick<BaseChatOpenAIFields, "configuration">,
     BaseChatModelParams {
   /**
    * Prefer `apiKey`.
@@ -130,6 +133,15 @@ export class ChatFireworks extends ChatOpenAICompletions<ChatFireworksCallOption
 
   _llmType() {
     return "fireworks";
+  }
+
+  /**
+   * Require a finish signal by default. Fireworks ends every complete chat
+   * stream with a chunk that carries a `finish_reason`, so a stream without
+   * one was cut off.
+   */
+  protected override _requiresFinishSignal(): boolean {
+    return this.requireFinishSignal !== false;
   }
 
   get lc_secrets(): { [key: string]: string } | undefined {

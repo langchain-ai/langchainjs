@@ -92,6 +92,9 @@ export type {
 import { toolSearch } from "./toolSearch.js";
 export type { ToolSearchTool, ToolSearchOptions } from "./toolSearch.js";
 
+import { clock } from "./clock.js";
+export type { ClockTool } from "./clock.js";
+
 export const tools = {
   webSearch,
   mcp,
@@ -103,4 +106,5 @@ export const tools = {
   shell,
   applyPatch,
   toolSearch,
+  clock,
 };

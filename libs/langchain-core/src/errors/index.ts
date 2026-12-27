@@ -233,6 +233,29 @@ export class ContextOverflowError extends ns.brand(
   }
 }
 
+/**
+ * Abort reason for a run that is stopped on purpose, such as a user pressing
+ * stop or a newer run superseding this one.
+ *
+ * Pass it to `AbortController.abort()`. `LangChainTracer` then traces the run
+ * with status `cancelled` instead of a plain error. Aborts without it, and
+ * timeouts, stay errors.
+ *
+ * Detection goes by `name`, so a copy of this class from another package, or
+ * another copy of `@langchain/core`, is recognized too.
+ *
+ * @example
+ * ```typescript
+ * controller.abort(new ExpectedCancellation("user stopped the run"));
+ * ```
+ */
+export class ExpectedCancellation extends ns.brand(
+  LangChainError,
+  "expected-cancellation"
+) {
+  readonly name = "ExpectedCancellation";
+}
+
 const DEFAULT_REFUSAL_MESSAGE = "Model refused to produce the requested output";
 
 /**
@@ -299,5 +322,47 @@ export class ModelRefusalError extends ns.brand(
       message += `: ${refusal.refusal}`;
     }
     return new ModelRefusalError(message, { rawMessage });
+  }
+}
+
+/**
+ * Error thrown when a streamed model response ends without a finish signal.
+ *
+ * A provider can close a stream early without sending an error, for example
+ * when a connection drops partway through a response. The chunks received so
+ * far would otherwise be returned as a complete message, so an agent can
+ * mistake a truncated reply for a final answer.
+ *
+ * Chat models throw this when `requireFinishSignal` is enabled and no chunk
+ * carried a finish reason. Retrying the same request may succeed.
+ *
+ * @example
+ * ```typescript
+ * try {
+ *   await model.invoke(input);
+ * } catch (err) {
+ *   if (IncompleteStreamError.isInstance(err)) {
+ *     console.warn("Truncated response:", err.rawMessage?.text);
+ *   }
+ * }
+ * ```
+ */
+export class IncompleteStreamError extends ns.brand(
+  LangChainError,
+  "incomplete-stream"
+) {
+  readonly name = "IncompleteStreamError";
+
+  /**
+   * The partial message assembled from the chunks received before the stream
+   * ended, if any.
+   */
+  rawMessage?: BaseMessage;
+
+  constructor(message?: string, fields?: { rawMessage?: BaseMessage }) {
+    super(message ?? "Stream ended without a finish signal.");
+    this.rawMessage = fields?.rawMessage;
+    // The stream was cut off; a new request can complete.
+    stampRetryable(this, true);
   }
 }

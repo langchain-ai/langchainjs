@@ -180,6 +180,12 @@ describe("GenerateContentApiHandler", () => {
       const headers = handler.getHeaders({
         customHeaders: { "X-Custom-Call": "call-val" },
       });
+      expect(headers["User-Agent"]).toBe(
+        `langchainjs-google/${__PKG_VERSION__}`
+      );
+      expect(headers["x-goog-api-client"]).toBe(
+        `langchainjs-google/${__PKG_VERSION__}`
+      );
       expect(headers["X-Custom-Instance"]).toBe("inst-val");
       expect(headers["X-Custom-Call"]).toBe("call-val");
     });

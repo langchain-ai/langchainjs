@@ -177,18 +177,36 @@ export interface BaseChatGoogleFields {
 
   /**
    * Speech generation configuration.
-   * You can use either Google's definition of the speech configuration,
-   * or a simplified version we've defined (which can be as simple
-   * as the name of a pre-defined voice).
+   * Accepts GenerateContent `SpeechConfig`, Interactions `SpeakerConfig` or
+   * `Array<SpeechConfig>`, or a simplified version we've defined (which can be
+   * as simple as the name of a pre-defined voice).
    */
   speechConfig?:
     | Prettify<GenContentNamespace.SpeechConfig>
+    | Prettify<Gemini.Interactions.SpeakerConfig>
+    | Array<Prettify<Gemini.Interactions.SpeechConfig>>
     | SimplifiedSpeechConfig;
 
   /**
    * Configuration for image generation.
+   * Accepts GenerateContent `ImageConfig` fields (camelCase), Interactions
+   * `ImageResponseFormat` fields (snake_case), and lowercase or uppercase
+   * values for `background` and `task`.
    */
-  imageConfig?: Prettify<GenContentNamespace.ImageConfig>;
+  imageConfig?: Prettify<
+    Omit<GenContentNamespace.ImageConfig, "background" | "task"> &
+      Partial<
+        Omit<Gemini.Interactions.ImageResponseFormat, "type" | "background">
+      > & {
+        background?:
+          | GenContentNamespace.ImageConfig["background"]
+          | Gemini.Interactions.ImageResponseFormat["background"];
+        task?:
+          | GenContentNamespace.ImageConfig["task"]
+          | Gemini.Interactions.ImageConfig["task"];
+        mimeType?: Gemini.Interactions.ImageResponseFormat["mime_type"];
+      }
+  >;
 
   /**
    * Inference service tiers.
@@ -197,6 +215,28 @@ export interface BaseChatGoogleFields {
    * Other values are treated as the standard service tier.
    */
   serviceTier?: GenContentNamespace.ServiceTier;
+
+  /**
+   * Response output format configuration shared across both GenerateContent and
+   * Interactions APIs. Accepts a flat per-modality map (`{ text?, image?, audio?, video? }`),
+   * Interactions-style typed entry/entries (`{ type: "image", ... }` or array), or a
+   * JSON Schema object, using friendly case-insensitive strings (e.g. `"1:1"`, `"1K"`,
+   * `"image/png"`, `"inline"`). Unrecognized strings are passed through as-is.
+   *
+   * Note: `responseSchema`, `responseModalities`, `responseMimeType`, and `imageConfig`
+   * are also automatically translated into `response_format` when using the Interactions API.
+   */
+  responseFormat?: Prettify<Gemini.Shared.ResponseFormat>;
+
+  /**
+   * Whether to store/log the request and response on the server.
+   */
+  store?: boolean;
+
+  /**
+   * User-defined metadata labels for the request.
+   */
+  labels?: Record<string, unknown>;
 }
 
 export interface GenerateContentSpecificFields {
@@ -218,25 +258,33 @@ export interface GenerateContentSpecificFields {
    * If true, enables enhanced civic answers feature.
    */
   enableEnhancedCivicAnswers?: boolean;
+
+  /**
+   * Request-level prefix caching controls (`{ mode: "OFF" | "MODE_UNSPECIFIED" }`).
+   */
+  cacheControl?: Prettify<GenContentNamespace.RequestCacheControl>;
+
+  /**
+   * Configuration for audio transcription (speech recognition).
+   */
+  audioTranscriptionConfig?: Prettify<GenContentNamespace.AudioTranscriptionConfig>;
+
+  /**
+   * If enabled, the model will detect emotions and adapt its responses accordingly.
+   */
+  enableAffectiveDialog?: boolean;
+
+  /**
+   * Configuration for translation tasks.
+   */
+  translationConfig?: Prettify<GenContentNamespace.TranslationConfig>;
 }
 
 export interface InteractionsSpecificFields {
   /**
-   * Native Interactions API `response_format` configuration (JSON Schema or media response format).
-   * Note: `responseSchema`, `responseModalities`, `responseMimeType`, and `imageConfig` are also
-   * automatically translated into `response_format` when using the Interactions API.
-   */
-  responseFormat?: Gemini.Interactions.CreateInteractionParameters["response_format"];
-
-  /**
    * The ID of a previous interaction to continue a stateful server-side conversation.
    */
   previousInteractionId?: string;
-
-  /**
-   * Whether to store the interaction on the server.
-   */
-  store?: boolean;
 
   /**
    * Whether to execute the interaction in the background (primarily for agents).
@@ -258,6 +306,26 @@ export interface InteractionsSpecificFields {
    * Optional webhook configuration for receiving asynchronous interaction events.
    */
   webhookConfig?: Gemini.Interactions.WebhookConfig;
+
+  /**
+   * When true, streams function call arguments incrementally in multiple `arguments_delta` events.
+   */
+  streamFunctionCallArguments?: boolean;
+
+  /**
+   * Configuration for speech recognition (transcription) in the Interactions API.
+   */
+  transcriptionConfig?: Prettify<Gemini.Interactions.TranscriptionConfig>;
+
+  /**
+   * Configuration options for video generation in the Interactions API.
+   */
+  videoConfig?: Prettify<Gemini.Interactions.VideoConfig>;
+
+  /**
+   * Max total tokens for an agent run in the Interactions API.
+   */
+  maxTotalTokens?: string;
 }
 
 export interface GenerateContentFields
@@ -358,7 +426,14 @@ declare module "./api_types/generate_content.js" {
       >;
       export type FileData = Pick<
         GenContentNamespace.Part,
-        "fileData" | "videoMetadata"
+        | "fileData"
+        | "videoMetadata"
+        | "imageMetadata"
+        | "audioMetadata"
+        | "documentMetadata"
+        | "spreadsheetMetadata"
+        | "mediaProcessing"
+        | "mediaResolution"
       >;
       export type FunctionCall = Required<
         Pick<GenContentNamespace.Part, "functionCall">
@@ -368,16 +443,50 @@ declare module "./api_types/generate_content.js" {
         GenContentNamespace.Part,
         "functionResponse"
       >;
+      export type ImageMetadata = Pick<
+        GenContentNamespace.Part,
+        "imageMetadata"
+      >;
+      export type AudioMetadata = Pick<
+        GenContentNamespace.Part,
+        "audioMetadata"
+      >;
+      export type DocumentMetadata = Pick<
+        GenContentNamespace.Part,
+        "documentMetadata"
+      >;
+      export type SpreadsheetMetadata = Pick<
+        GenContentNamespace.Part,
+        "spreadsheetMetadata"
+      >;
+      export type SpeechMetadata = Pick<
+        GenContentNamespace.Part,
+        "speechMetadata"
+      >;
       export type InlineData = Pick<
         GenContentNamespace.Part,
-        "inlineData" | "videoMetadata"
+        | "inlineData"
+        | "videoMetadata"
+        | "imageMetadata"
+        | "audioMetadata"
+        | "documentMetadata"
+        | "spreadsheetMetadata"
+        | "mediaProcessing"
+        | "mediaResolution"
+      >;
+      export type MediaProcessing = Pick<
+        GenContentNamespace.Part,
+        "mediaProcessing"
       >;
       export type MediaResolution = Pick<
         GenContentNamespace.Part,
         "mediaResolution"
       >;
       export type PartMetadata = Pick<GenContentNamespace.Part, "partMetadata">;
-      export type Text = Pick<GenContentNamespace.Part, "text">;
+      export type Text = Pick<
+        GenContentNamespace.Part,
+        "text" | "speechMetadata"
+      >;
       export type Thought = Pick<GenContentNamespace.Part, "thought">;
       export type ThoughtSignature = Pick<
         GenContentNamespace.Part,
@@ -479,6 +588,100 @@ export declare namespace Gemini {
     export type MediaResolution =
       GenContentNamespace.GenerationConfig["mediaResolution"];
     export type ThinkingLevel = GenContentNamespace.ThinkingLevel;
+
+    export type ResponseFormatDelivery = "inline" | "uri" | (string & {});
+
+    /**
+     * Shared text output format configuration using friendly case-insensitive
+     * strings (e.g. `"application/json"`, `"text/plain"`). Accepts both
+     * camelCase and snake_case keys; unrecognized strings pass through as-is.
+     */
+    export interface TextResponseFormat {
+      mimeType?: "application/json" | "text/plain" | (string & {});
+      mime_type?: "application/json" | "text/plain" | (string & {});
+      schema?: Record<string, unknown>;
+    }
+
+    /**
+     * Shared image output format configuration using friendly case-insensitive
+     * strings (e.g. `"1:1"`, `"16:9"`, `"1K"`, `"2K"`, `"image/png"`, `"inline"`).
+     * Accepts both camelCase and snake_case keys; unrecognized strings pass
+     * through as-is.
+     *
+     * Note: `background` is supported by the Interactions API and is dropped on
+     * GenerateContent `responseFormat` (use `imageConfig.background` there).
+     */
+    export interface ImageResponseFormat {
+      aspectRatio?: Gemini.Interactions.ImageResponseFormat["aspect_ratio"];
+      aspect_ratio?: Gemini.Interactions.ImageResponseFormat["aspect_ratio"];
+      background?: Gemini.Interactions.ImageResponseFormat["background"];
+      delivery?: ResponseFormatDelivery;
+      imageSize?: Gemini.Interactions.ImageResponseFormat["image_size"];
+      image_size?: Gemini.Interactions.ImageResponseFormat["image_size"];
+      mimeType?: Gemini.Interactions.ImageResponseFormat["mime_type"];
+      mime_type?: Gemini.Interactions.ImageResponseFormat["mime_type"];
+    }
+
+    /**
+     * Shared audio output format configuration using friendly case-insensitive
+     * strings (e.g. `"audio/mp3"`, `"audio/wav"`, `"inline"`). Accepts both
+     * camelCase and snake_case keys; unrecognized strings pass through as-is.
+     */
+    export interface AudioResponseFormat {
+      bitRate?: number;
+      bit_rate?: number;
+      delivery?: ResponseFormatDelivery;
+      mimeType?: Gemini.Interactions.AudioResponseFormat["mime_type"];
+      mime_type?: Gemini.Interactions.AudioResponseFormat["mime_type"];
+      sampleRate?: number;
+      sample_rate?: number;
+    }
+
+    /**
+     * Shared video output format configuration (Interactions API only; dropped
+     * on GenerateContent `responseFormat`).
+     */
+    export interface VideoResponseFormat {
+      aspectRatio?: Gemini.Interactions.VideoResponseFormat["aspect_ratio"];
+      aspect_ratio?: Gemini.Interactions.VideoResponseFormat["aspect_ratio"];
+      delivery?: ResponseFormatDelivery;
+      duration?: string;
+      resolution?: Gemini.Interactions.VideoResponseFormat["resolution"];
+      mimeType?: string;
+      mime_type?: string;
+    }
+
+    /**
+     * Flat per-modality response format map (`{ text?, image?, audio?, video? }`).
+     */
+    export interface ResponseFormatConfig {
+      text?: TextResponseFormat;
+      image?: ImageResponseFormat;
+      audio?: AudioResponseFormat;
+      /** Interactions API only; dropped on GenerateContent. */
+      video?: VideoResponseFormat;
+    }
+
+    /**
+     * Discriminated-union response format entry (Interactions API style) using
+     * the shared friendly string values.
+     */
+    export type ResponseFormatEntry =
+      | ({ type: "text" } & TextResponseFormat)
+      | ({ type: "image" } & ImageResponseFormat)
+      | ({ type: "audio" } & AudioResponseFormat)
+      | ({ type: "video" } & VideoResponseFormat);
+
+    /**
+     * Unified `responseFormat` accepted by both GenerateContent and Interactions
+     * handlers: a flat modality map, a typed entry, an array of typed entries,
+     * or a raw JSON Schema object.
+     */
+    export type ResponseFormat =
+      | ResponseFormatConfig
+      | ResponseFormatEntry
+      | Array<ResponseFormatEntry>
+      | Record<string, unknown>;
   }
 
   export namespace GenContent {
@@ -509,6 +712,23 @@ export declare namespace Gemini {
     }
     export type ServiceTier = GenContentNamespace.ServiceTier;
     export type ImageConfig = GenContentNamespace.ImageConfig;
+    export type ImageMetadata = GenContentNamespace.ImageMetadata;
+    export type AudioMetadata = GenContentNamespace.AudioMetadata;
+    export type DocumentMetadata = GenContentNamespace.DocumentMetadata;
+    export type SpreadsheetMetadata = GenContentNamespace.SpreadsheetMetadata;
+    export type SpeechMetadata = GenContentNamespace.SpeechMetadata;
+    export type AudioTranscriptionConfig =
+      GenContentNamespace.AudioTranscriptionConfig;
+    export type AudioTranscription = GenContentNamespace.AudioTranscription;
+    export type TranslationConfig = GenContentNamespace.TranslationConfig;
+    export type RequestCacheControl = GenContentNamespace.RequestCacheControl;
+    export type ResponseFormatConfig = GenContentNamespace.ResponseFormatConfig;
+    export type AudioResponseFormat = GenContentNamespace.AudioResponseFormat;
+    export type ImageResponseFormat = GenContentNamespace.ImageResponseFormat;
+    export type TextResponseFormat = GenContentNamespace.TextResponseFormat;
+    export type ExecutableCode = GenContentNamespace.ExecutableCode;
+    export type V1mainMediaResolution =
+      GenContentNamespace.V1mainMediaResolution;
     export type Role = GenContentNamespace.Role;
     export type GroundingSupport = GenContentNamespace.GroundingSupport;
     export type GroundingMetadata = GenContentNamespace.GroundingMetadata;
@@ -517,15 +737,22 @@ export declare namespace Gemini {
     export type ModalityTokenCount = GenContentNamespace.ModalityTokenCount;
     export type Part = GenContentNamespace.Part;
     export namespace Part {
+      export type AudioMetadata = GenContentNamespace.Part.AudioMetadata;
       export type CodeExecutionResult =
         GenContentNamespace.Part.CodeExecutionResult;
+      export type DocumentMetadata = GenContentNamespace.Part.DocumentMetadata;
       export type ExecutableCode = GenContentNamespace.Part.ExecutableCode;
       export type FileData = GenContentNamespace.Part.FileData;
       export type FunctionCall = GenContentNamespace.Part.FunctionCall;
       export type FunctionResponse = GenContentNamespace.Part.FunctionResponse;
+      export type ImageMetadata = GenContentNamespace.Part.ImageMetadata;
       export type InlineData = GenContentNamespace.Part.InlineData;
+      export type MediaProcessing = GenContentNamespace.Part.MediaProcessing;
       export type MediaResolution = GenContentNamespace.Part.MediaResolution;
       export type PartMetadata = GenContentNamespace.Part.PartMetadata;
+      export type SpeechMetadata = GenContentNamespace.Part.SpeechMetadata;
+      export type SpreadsheetMetadata =
+        GenContentNamespace.Part.SpreadsheetMetadata;
       export type Text = GenContentNamespace.Part.Text;
       export type Thought = GenContentNamespace.Part.Thought;
       export type ThoughtSignature = GenContentNamespace.Part.ThoughtSignature;
@@ -583,6 +810,18 @@ export declare namespace Gemini {
   }
   export type ServiceTier = GenContentNamespace.ServiceTier;
   export type ImageConfig = GenContentNamespace.ImageConfig;
+  export type ImageMetadata = GenContentNamespace.ImageMetadata;
+  export type AudioMetadata = GenContentNamespace.AudioMetadata;
+  export type DocumentMetadata = GenContentNamespace.DocumentMetadata;
+  export type SpreadsheetMetadata = GenContentNamespace.SpreadsheetMetadata;
+  export type SpeechMetadata = GenContentNamespace.SpeechMetadata;
+  export type AudioTranscriptionConfig =
+    GenContentNamespace.AudioTranscriptionConfig;
+  export type AudioTranscription = GenContentNamespace.AudioTranscription;
+  export type TranslationConfig = GenContentNamespace.TranslationConfig;
+  export type RequestCacheControl = GenContentNamespace.RequestCacheControl;
+  export type ResponseFormatConfig = GenContentNamespace.ResponseFormatConfig;
+  export type ExecutableCode = GenContentNamespace.ExecutableCode;
   export type Role = GenContentNamespace.Role;
   export type GroundingSupport = GenContentNamespace.GroundingSupport;
   export type GroundingMetadata = GenContentNamespace.GroundingMetadata;
@@ -592,15 +831,22 @@ export declare namespace Gemini {
 
   export type Part = GenContentNamespace.Part;
   export namespace Part {
+    export type AudioMetadata = GenContentNamespace.Part.AudioMetadata;
     export type CodeExecutionResult =
       GenContentNamespace.Part.CodeExecutionResult;
+    export type DocumentMetadata = GenContentNamespace.Part.DocumentMetadata;
     export type ExecutableCode = GenContentNamespace.Part.ExecutableCode;
     export type FileData = GenContentNamespace.Part.FileData;
     export type FunctionCall = GenContentNamespace.Part.FunctionCall;
     export type FunctionResponse = GenContentNamespace.Part.FunctionResponse;
+    export type ImageMetadata = GenContentNamespace.Part.ImageMetadata;
     export type InlineData = GenContentNamespace.Part.InlineData;
+    export type MediaProcessing = GenContentNamespace.Part.MediaProcessing;
     export type MediaResolution = GenContentNamespace.Part.MediaResolution;
     export type PartMetadata = GenContentNamespace.Part.PartMetadata;
+    export type SpeechMetadata = GenContentNamespace.Part.SpeechMetadata;
+    export type SpreadsheetMetadata =
+      GenContentNamespace.Part.SpreadsheetMetadata;
     export type Text = GenContentNamespace.Part.Text;
     export type Thought = GenContentNamespace.Part.Thought;
     export type ThoughtSignature = GenContentNamespace.Part.ThoughtSignature;
@@ -650,6 +896,49 @@ export declare namespace Gemini {
     };
 
     export type MediaProcessing = StaticMediaProcessing;
+
+    // Narrowed from InteractionsNamespace.AudioStaticMediaProcessing because
+    // interactions-openapi.json uses `"const": "static"`, which sparktype outputs as `unknown`.
+    export type AudioStaticMediaProcessing = Omit<
+      InteractionsNamespace.AudioStaticMediaProcessing,
+      "type"
+    > & {
+      type: "static";
+    };
+
+    export type AudioMediaProcessing = AudioStaticMediaProcessing;
+
+    // Narrowed from InteractionsNamespace.DocumentStaticMediaProcessing because
+    // interactions-openapi.json uses `"const": "static"`, which sparktype outputs as `unknown`.
+    export type DocumentStaticMediaProcessing = Omit<
+      InteractionsNamespace.DocumentStaticMediaProcessing,
+      "type"
+    > & {
+      type: "static";
+    };
+
+    export type DocumentMediaProcessing = DocumentStaticMediaProcessing;
+
+    // Narrowed from InteractionsNamespace.ImageMetadata because
+    // interactions-openapi.json uses `"const": "image_metadata"`, which sparktype outputs as `unknown`.
+    export type ImageMetadata = Omit<
+      InteractionsNamespace.ImageMetadata,
+      "type"
+    > & {
+      type: "image_metadata";
+    };
+
+    // Narrowed from InteractionsNamespace.ImageUrlCitation because
+    // interactions-openapi.json uses `"const": "url_citation"`, which sparktype outputs as `unknown`.
+    export type ImageUrlCitation = Omit<
+      InteractionsNamespace.ImageUrlCitation,
+      "type"
+    > & {
+      type: "url_citation";
+    };
+
+    // Narrowed union of ImageAnnotation types with literal `type` discriminators.
+    export type ImageAnnotation = ImageMetadata | ImageUrlCitation;
 
     // Narrowed from InteractionsNamespace.UrlCitation because
     // interactions-openapi.json uses `"const": "url_citation"`, which sparktype outputs as `unknown`.
@@ -715,37 +1004,57 @@ export declare namespace Gemini {
     // interactions-openapi.json uses `"const": "image"`, which sparktype outputs as `unknown`.
     export type ImageContent = Omit<
       InteractionsNamespace.ImageContent,
-      "type"
+      "type" | "annotations"
     > & {
       type: "image";
+      annotations?: Array<ImageAnnotation>;
     };
 
-    // Narrowed from InteractionsNamespace.AudioContent because
-    // interactions-openapi.json uses `"const": "audio"`, which sparktype outputs as `unknown`.
+    // Narrowed from InteractionsNamespace.AudioContent / DocumentContent / VideoContent:
+    // - `type` is narrowed because interactions-openapi.json uses `"const"`, which
+    //   sparktype emits as `unknown`.
+    // - `processing` is omitted and reconstructed only to swap the generated
+    //   `*MediaProcessing` object variant (whose `type` is also `unknown`) for
+    //   our narrowed `type: "static"` variant, while `Exclude<...>` automatically
+    //   preserves all generated string literals (e.g. `"static" | "agentic" | "auto"`)
+    //   from the OpenAPI spec without manually repeating them here.
     export type AudioContent = Omit<
       InteractionsNamespace.AudioContent,
-      "type"
+      "type" | "processing"
     > & {
       type: "audio";
+      processing?:
+        | Exclude<
+            NonNullable<InteractionsNamespace.AudioContent["processing"]>,
+            InteractionsNamespace.AudioMediaProcessing
+          >
+        | AudioMediaProcessing;
     };
 
-    // Narrowed from InteractionsNamespace.DocumentContent because
-    // interactions-openapi.json uses `"const": "document"`, which sparktype outputs as `unknown`.
     export type DocumentContent = Omit<
       InteractionsNamespace.DocumentContent,
-      "type"
+      "type" | "processing"
     > & {
       type: "document";
+      processing?:
+        | Exclude<
+            NonNullable<InteractionsNamespace.DocumentContent["processing"]>,
+            InteractionsNamespace.DocumentMediaProcessing
+          >
+        | DocumentMediaProcessing;
     };
 
-    // Narrowed from InteractionsNamespace.VideoContent because
-    // interactions-openapi.json uses `"const": "video"`, which sparktype outputs as `unknown`.
     export type VideoContent = Omit<
       InteractionsNamespace.VideoContent,
       "type" | "processing"
     > & {
       type: "video";
-      processing?: MediaProcessing | "static" | "agentic" | (string & {});
+      processing?:
+        | Exclude<
+            NonNullable<InteractionsNamespace.VideoContent["processing"]>,
+            InteractionsNamespace.MediaProcessing
+          >
+        | MediaProcessing;
     };
 
     // Narrowed union of Content types with literal `type` discriminators.
@@ -755,6 +1064,8 @@ export declare namespace Gemini {
       | AudioContent
       | DocumentContent
       | VideoContent;
+
+    export type ThoughtSummaryContent = ImageContent | TextContent;
 
     // =========================================================================
     // Narrowed Step types
@@ -806,7 +1117,7 @@ export declare namespace Gemini {
       "type" | "result"
     > & {
       type: "function_result";
-      result: Array<Content> | string | Record<string, unknown>;
+      result: Array<Content | Function> | string | Record<string, unknown>;
     };
 
     // Narrowed from InteractionsNamespace.CodeExecutionCallStep because
@@ -917,7 +1228,7 @@ export declare namespace Gemini {
       "type" | "result"
     > & {
       type: "mcp_server_tool_result";
-      result: Array<Content> | string | Record<string, unknown>;
+      result: Array<Content | Function> | string | Record<string, unknown>;
     };
 
     // Narrowed from InteractionsNamespace.ProcessingCallStep because
@@ -936,6 +1247,37 @@ export declare namespace Gemini {
       "type"
     > & {
       type: "processing_result";
+    };
+
+    // Narrowed from InteractionsNamespace.SystemInputStep because
+    // interactions-openapi.json uses `"const": "system_input"`, which sparktype outputs as `unknown`.
+    export type SystemInputStep = Omit<
+      InteractionsNamespace.SystemInputStep,
+      "type" | "content" | "added_tools" | "removed_tools"
+    > & {
+      type: "system_input";
+      content?: Array<Content>;
+      added_tools?: Array<Tool>;
+      removed_tools?: Array<Tool>;
+    };
+
+    // Narrowed from InteractionsNamespace.ToolSearchCallStep because
+    // interactions-openapi.json uses `"const": "tool_search_call"`, which sparktype outputs as `unknown`.
+    export type ToolSearchCallStep = Omit<
+      InteractionsNamespace.ToolSearchCallStep,
+      "type"
+    > & {
+      type: "tool_search_call";
+    };
+
+    // Narrowed from InteractionsNamespace.ToolSearchResultStep because
+    // interactions-openapi.json uses `"const": "tool_search_result"`, which sparktype outputs as `unknown`.
+    export type ToolSearchResultStep = Omit<
+      InteractionsNamespace.ToolSearchResultStep,
+      "type" | "result"
+    > & {
+      type: "tool_search_result";
+      result?: Array<Function>;
     };
 
     // Narrowed union of Step types with literal `type` discriminators.
@@ -958,7 +1300,10 @@ export declare namespace Gemini {
       | McpServerToolCallStep
       | McpServerToolResultStep
       | ProcessingCallStep
-      | ProcessingResultStep;
+      | ProcessingResultStep
+      | SystemInputStep
+      | ToolSearchCallStep
+      | ToolSearchResultStep;
 
     // =========================================================================
     // Narrowed Tool types
@@ -1040,6 +1385,15 @@ export declare namespace Gemini {
       type: "mcp_server";
     };
 
+    // Narrowed from InteractionsNamespace.Tools.ToolSearch because
+    // interactions-openapi.json uses `"const": "tool_search"`, which sparktype outputs as `unknown`.
+    export type ToolSearch = Omit<
+      InteractionsNamespace.Tools.ToolSearch,
+      "type"
+    > & {
+      type: "tool_search";
+    };
+
     // Narrowed union of Tool types with literal `type` discriminators.
     export type Tool =
       | Function
@@ -1049,7 +1403,8 @@ export declare namespace Gemini {
       | ComputerUse
       | FileSearch
       | GoogleMaps
-      | McpServer;
+      | McpServer
+      | ToolSearch;
 
     export namespace Tools {
       export type AllowedTools = InteractionsNamespace.Tools.AllowedTools;
@@ -1061,6 +1416,7 @@ export declare namespace Gemini {
       export type GoogleSearch = Gemini.Interactions.GoogleSearch;
       export type McpServer = Gemini.Interactions.McpServer;
       export type Tool = Gemini.Interactions.Tool;
+      export type ToolSearch = Gemini.Interactions.ToolSearch;
       export type UrlContext = Gemini.Interactions.UrlContext;
     }
 
@@ -1220,11 +1576,13 @@ export declare namespace Gemini {
     export type CodeExecutionCallStepArguments =
       InteractionsNamespace.CodeExecutionCallStepArguments;
     export type Error = InteractionsNamespace.Error;
+    export type Status = InteractionsNamespace.Error;
     export interface FileSearchResultItem {
       title?: string;
       text?: string;
       file_search_store?: string;
     }
+    export type ImageConfig = InteractionsNamespace.ImageConfig;
     export type GenerationConfig = Omit<
       InteractionsNamespace.GenerationConfig,
       "image_config"
@@ -1256,6 +1614,8 @@ export declare namespace Gemini {
     export type ModalityTokens = InteractionsNamespace.ModalityTokens;
     export type Model = InteractionsNamespace.ModelOption;
     export type ModelOption = InteractionsNamespace.ModelOption;
+    export type PageProcessingOptions =
+      InteractionsNamespace.PageProcessingOptions;
     export type ResponseModality = InteractionsNamespace.ResponseModality;
     export type ReviewSnippet = InteractionsNamespace.ReviewSnippet;
     export type PlaceCitationReviewSnippet =
@@ -1264,6 +1624,8 @@ export declare namespace Gemini {
     export type ServiceTier = InteractionsNamespace.ServiceTier;
     export type SpeakerConfig = InteractionsNamespace.SpeakerConfig;
     export type SpeechConfig = InteractionsNamespace.SpeechConfig;
+    export type SpreadsheetProcessingOptions =
+      InteractionsNamespace.SpreadsheetProcessingOptions;
     export type ThinkingLevel = InteractionsNamespace.ThinkingLevel;
     export type ToolChoiceType =
       | "auto"
@@ -1273,6 +1635,9 @@ export declare namespace Gemini {
       | (string & {});
     export type ToolChoiceConfig = InteractionsNamespace.ToolChoiceConfig;
     export type ToolChoice = ToolChoiceType | ToolChoiceConfig;
+    export type ToolSearchCallStepArguments =
+      InteractionsNamespace.ToolSearchCallStepArguments;
+    export type TranscriptionConfig = InteractionsNamespace.TranscriptionConfig;
     export type UrlContextCallStepArguments =
       InteractionsNamespace.UrlContextCallArguments;
     export type UrlContextCallArguments =
@@ -1280,6 +1645,7 @@ export declare namespace Gemini {
     export type UrlContextResultItem = InteractionsNamespace.UrlContextResult;
     export type UrlContextResult = InteractionsNamespace.UrlContextResult;
     export type Usage = InteractionsNamespace.Usage;
+    export type VideoConfig = InteractionsNamespace.VideoConfig;
     export type WebhookConfig = InteractionsNamespace.WebhookConfig;
 
     // =========================================================================
@@ -1370,7 +1736,7 @@ export declare namespace Gemini {
       type: "code_execution_result";
       call_id?: string;
       is_error?: boolean;
-      result?: string;
+      result?: Array<Content> | string;
       signature?: string;
     }
 
@@ -1467,10 +1833,30 @@ export declare namespace Gemini {
       signature?: string;
     }
 
+    export interface ImageAnnotationDelta {
+      type: "image_annotation_delta";
+      annotations?: Array<ImageAnnotation>;
+    }
+
+    export interface ToolSearchCallDelta {
+      type: "tool_search_call";
+      id?: string;
+      arguments?: ToolSearchCallStepArguments;
+      signature?: string;
+    }
+
+    export interface ToolSearchResultDelta {
+      type: "tool_search_result";
+      call_id?: string;
+      result?: Array<Function>;
+      signature?: string;
+    }
+
     export type StepDeltaData =
       | TextDelta
       | TextAnnotationDelta
       | ImageDelta
+      | ImageAnnotationDelta
       | AudioDelta
       | DocumentDelta
       | VideoDelta
@@ -1490,7 +1876,9 @@ export declare namespace Gemini {
       | McpServerToolCallDelta
       | McpServerToolResultDelta
       | ProcessingCallDelta
-      | ProcessingResultDelta;
+      | ProcessingResultDelta
+      | ToolSearchCallDelta
+      | ToolSearchResultDelta;
 
     export interface InteractionCreatedEvent {
       event_id?: string;

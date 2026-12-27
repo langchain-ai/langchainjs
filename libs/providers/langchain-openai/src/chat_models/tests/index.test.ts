@@ -1093,6 +1093,116 @@ describe("ChatOpenAI", () => {
     });
   });
 
+  describe("explicit useResponsesApi vs model routing", () => {
+    async function routedEndpoint(
+      fields: ConstructorParameters<typeof ChatOpenAI>[0],
+      options?: ChatOpenAI["ParsedCallOptions"]
+    ) {
+      const mockFetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            error: { message: "mock", type: "invalid_request_error" },
+          }),
+          { status: 400, headers: { "content-type": "application/json" } }
+        )
+      );
+      const model = new ChatOpenAI({
+        apiKey: "test-key",
+        maxRetries: 0,
+        ...fields,
+        configuration: { fetch: mockFetch },
+      });
+      await model.invoke("Hello!", options).catch(() => {});
+      expect(mockFetch).toHaveBeenCalled();
+      const url = String(mockFetch.mock.calls[0][0]);
+      return url.includes("/responses") ? "responses" : "chat/completions";
+    }
+
+    it("routes gpt-5.6 to Responses when useResponsesApi is unset", async () => {
+      expect(await routedEndpoint({ model: "gpt-5.6" })).toBe("responses");
+    });
+
+    it("keeps gpt-5.6 on Chat Completions with useResponsesApi: false", async () => {
+      expect(
+        await routedEndpoint({ model: "gpt-5.6", useResponsesApi: false })
+      ).toBe("chat/completions");
+      expect(
+        await routedEndpoint({ model: "gpt-5.3-codex", useResponsesApi: false })
+      ).toBe("chat/completions");
+    });
+
+    it("honors useResponsesApi: false with the (model, fields) constructor", async () => {
+      const mockFetch = vi
+        .fn<typeof globalThis.fetch>()
+        .mockResolvedValue(new Response("{}", { status: 400 }));
+      const model = new ChatOpenAI("gpt-5.6", {
+        apiKey: "test-key",
+        maxRetries: 0,
+        useResponsesApi: false,
+        configuration: { fetch: mockFetch },
+      });
+      await model.invoke("Hello!").catch(() => {});
+      expect(String(mockFetch.mock.calls[0][0])).toContain("/chat/completions");
+    });
+
+    it("routes to Responses with useResponsesApi: true", async () => {
+      expect(
+        await routedEndpoint({ model: "gpt-4o", useResponsesApi: true })
+      ).toBe("responses");
+    });
+
+    it("leaves models that don't prefer Responses on Chat Completions", async () => {
+      expect(await routedEndpoint({ model: "gpt-4o" })).toBe(
+        "chat/completions"
+      );
+    });
+
+    it("still uses Responses for Responses-only features", async () => {
+      expect(
+        await routedEndpoint(
+          { model: "gpt-5.6", useResponsesApi: false },
+          { tools: [{ type: "web_search_preview" }] }
+        )
+      ).toBe("responses");
+      expect(
+        await routedEndpoint(
+          { model: "gpt-5.6", useResponsesApi: false },
+          { previous_response_id: "resp_123" }
+        )
+      ).toBe("responses");
+    });
+
+    it("reports the Chat Completions profile with useResponsesApi: false", () => {
+      const unset = new ChatOpenAI({ model: "gpt-5.6", apiKey: "test" });
+      const explicit = new ChatOpenAI({
+        model: "gpt-5.6",
+        apiKey: "test",
+        useResponsesApi: false,
+      });
+      const completions = new ChatOpenAICompletions({
+        model: "gpt-5.6",
+        apiKey: "test",
+      });
+      expect(explicit.profile).toEqual(completions.profile);
+      expect(unset.profile).not.toEqual(explicit.profile);
+    });
+
+    it("keeps an explicit false through withConfig", async () => {
+      const mockFetch = vi
+        .fn<typeof globalThis.fetch>()
+        .mockResolvedValue(new Response("{}", { status: 400 }));
+      const model = new ChatOpenAI({
+        model: "gpt-5.6",
+        apiKey: "test-key",
+        maxRetries: 0,
+        useResponsesApi: false,
+        configuration: { fetch: mockFetch },
+      }).withConfig({ tags: ["x"] });
+      await model.invoke("Hello!").catch(() => {});
+      expect(String(mockFetch.mock.calls[0][0])).toContain("/chat/completions");
+    });
+  });
+
   describe("Responses API usage metadata conversion", () => {
     it("should convert OpenAI Responses usage to LangChain format with cached tokens", () => {
       const usage = {
@@ -2189,19 +2299,14 @@ describe("profile.fileMimeTypes", () => {
     );
   });
 
-  // "o1" and "o3" are valid bare JS identifiers, so the generated profiles.ts
-  // emits their keys unquoted (`o1: {`) unlike every other model name — a
-  // shape worth covering directly since it has tripped up tooling before.
-  test.each(["o1", "o3"])(
-    "ChatOpenAIResponses includes file MIME types for %s",
-    (model) => {
-      const chatModel = new ChatOpenAIResponses({ model, apiKey: "test" });
-      expect(chatModel.profile.fileMimeTypes).toEqual(
-        PROFILES[model].fileMimeTypes
-      );
-      expect(chatModel.profile.fileMimeTypes).toBeDefined();
-    }
-  );
+  // "o3" is a valid bare JS identifier, so the generated profiles.ts emits its
+  // key unquoted (`o3: {`) unlike most model names — a shape worth covering
+  // directly since it has tripped up tooling before.
+  test("ChatOpenAIResponses includes file MIME types for o3", () => {
+    const chatModel = new ChatOpenAIResponses({ model: "o3", apiKey: "test" });
+    expect(chatModel.profile.fileMimeTypes).toEqual(PROFILES.o3.fileMimeTypes);
+    expect(chatModel.profile.fileMimeTypes).toBeDefined();
+  });
 
   test("omits file MIME types for models without file inputs", () => {
     const model = new ChatOpenAIResponses({
@@ -2283,4 +2388,114 @@ describe("profile.midConversationTools", () => {
     expect(model.profile.midConversationTools).toBe(false);
     expect(PROFILES["gpt-5.5"].midConversationTools).toBe(true);
   });
+});
+
+describe("per-call maxTokens", () => {
+  const apis = [
+    {
+      api: "Completions",
+      model: "gpt-4o-mini",
+      useResponsesApi: false,
+      key: "max_tokens",
+    },
+    {
+      api: "Completions with a reasoning model",
+      model: "o3-mini",
+      useResponsesApi: false,
+      key: "max_completion_tokens",
+    },
+    {
+      api: "Responses",
+      model: "gpt-4o-mini",
+      useResponsesApi: true,
+      key: "max_output_tokens",
+    },
+  ];
+
+  function makeMockedModel(
+    fields: { model: string; useResponsesApi: boolean },
+    maxTokens?: number
+  ) {
+    const mockFetch = vi.fn<(url: any, options?: any) => Promise<any>>();
+    // The mocked response is not a valid completion, so calls reject after
+    // the request is sent; only the request body matters here.
+    mockFetch.mockResolvedValue({ ok: true, json: async () => ({}) });
+    const model = new ChatOpenAI({
+      ...fields,
+      maxTokens,
+      apiKey: "test-key",
+      configuration: { fetch: mockFetch },
+      maxRetries: 0,
+    });
+    return { model, mockFetch };
+  }
+
+  function sentBody(mockFetch: ReturnType<typeof vi.fn>) {
+    expect(mockFetch).toHaveBeenCalled();
+    const [, init] = mockFetch.mock.calls[0];
+    return JSON.parse(init.body);
+  }
+
+  it.each(apis)(
+    "sends the model's maxTokens when no call sets one ($api)",
+    async ({ api: _api, key, ...fields }) => {
+      const { model, mockFetch } = makeMockedModel(fields, 1000);
+      await expect(model.invoke("hi")).rejects.toThrow();
+      expect(sentBody(mockFetch)[key]).toBe(1000);
+    }
+  );
+
+  it.each(apis)(
+    "omits the limit when neither the model nor the call sets one ($api)",
+    async ({ api: _api, key, ...fields }) => {
+      const { model, mockFetch } = makeMockedModel(fields);
+      await expect(model.invoke("hi")).rejects.toThrow();
+      expect(sentBody(mockFetch)).not.toHaveProperty(key);
+    }
+  );
+
+  it.each(apis)(
+    "sends the maxTokens passed to invoke ($api)",
+    async ({ api: _api, key, ...fields }) => {
+      const { model, mockFetch } = makeMockedModel(fields, 1000);
+      await expect(model.invoke("hi", { maxTokens: 100 })).rejects.toThrow();
+      expect(sentBody(mockFetch)[key]).toBe(100);
+    }
+  );
+
+  it.each(apis)(
+    "sends the maxTokens bound with withConfig ($api)",
+    async ({ api: _api, key, ...fields }) => {
+      const { model, mockFetch } = makeMockedModel(fields, 1000);
+      await expect(
+        model.withConfig({ maxTokens: 200 }).invoke("hi")
+      ).rejects.toThrow();
+      expect(sentBody(mockFetch)[key]).toBe(200);
+    }
+  );
+
+  it.each(apis)(
+    "sends the maxTokens bound with bindTools ($api)",
+    async ({ api: _api, key, ...fields }) => {
+      const { model, mockFetch } = makeMockedModel(fields, 1000);
+      const weather = tool(async () => "sunny", {
+        name: "get_weather",
+        description: "Get the weather",
+        schema: z.object({ city: z.string() }),
+      });
+      await expect(
+        model.bindTools([weather], { maxTokens: 300 }).invoke("hi")
+      ).rejects.toThrow();
+      expect(sentBody(mockFetch)[key]).toBe(300);
+    }
+  );
+
+  it.each(apis)(
+    "omits the limit when the call passes -1 ($api)",
+    async ({ api: _api, key, ...fields }) => {
+      const { model, mockFetch } = makeMockedModel(fields, 1000);
+      await expect(model.invoke("hi", { maxTokens: -1 })).rejects.toThrow();
+      expect(sentBody(mockFetch)).not.toHaveProperty(key);
+    }
+  );
 });

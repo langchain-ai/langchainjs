@@ -50,7 +50,7 @@ test("Serialization", () => {
 test("Serialization with no params", () => {
   const model = new ChatXAI();
   expect(JSON.stringify(model)).toEqual(
-    `{"lc":1,"type":"constructor","id":["langchain","chat_models","xai","ChatXAI"],"kwargs":{"model":"grok-3-fast"}}`
+    `{"lc":1,"type":"constructor","id":["langchain","chat_models","xai","ChatXAI"],"kwargs":{"model":"grok-4.7"}}`
   );
 });
 

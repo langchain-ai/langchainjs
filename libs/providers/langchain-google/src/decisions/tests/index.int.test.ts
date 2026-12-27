@@ -24,14 +24,20 @@ import {
  * Builds the callback handler list for integration tests.
  * Always includes a GoogleRequestRecorder for programmatic assertions.
  * Optionally includes a GoogleRequestLogger for console output when
- * the GOOGLE_LOG_REQUESTS env var is set (e.g. GOOGLE_LOG_REQUESTS=1).
+ * the GOOGLE_LOG_REQUESTS env var is set (e.g. GOOGLE_LOG_REQUESTS=1,
+ * or a larger number such as GOOGLE_LOG_REQUESTS=200 to raise shortenStringLength).
  */
 function buildTestCallbacks(
   recorder: GoogleRequestRecorder
 ): BaseCallbackHandler[] {
   const cbs: BaseCallbackHandler[] = [recorder];
   if (process.env.GOOGLE_LOG_REQUESTS) {
-    cbs.push(new GoogleRequestLogger());
+    const logger = new GoogleRequestLogger();
+    const maxLen = Number(process.env.GOOGLE_LOG_REQUESTS);
+    if (Number.isFinite(maxLen) && maxLen > logger.shortenStringLength) {
+      logger.shortenStringLength = maxLen;
+    }
+    cbs.push(logger);
   }
   return cbs;
 }
@@ -60,6 +66,9 @@ const allModelInfo: ModelInfo[] = [
   {
     model: "gemini-decision-1",
   },
+  {
+    model: "gemini-decision-2",
+  },
 ];
 
 // These are added to every element in `allModelInfo`
@@ -74,7 +83,6 @@ const expansionInfo: Partial<ModelInfo>[] = [
     testConfig: {
       desc: "Vertex - Decisions",
       node: true,
-      skip: true, // Google Cloud does not yet support decision model
     },
   },
   {
@@ -208,7 +216,7 @@ const sequentialTest = Object.assign(wrapSequentialCallable(test), {
 
 const decisionModelInfo: ModelInfo[] = filterTestableModels();
 
-describe.concurrent.each(decisionModelInfo)(
+describe.each(decisionModelInfo)(
   "Google Decisions ($model) $testConfig.desc",
   ({ model, defaultGoogleParams, testConfig }: ModelInfo) => {
     const test = sequentialTest;

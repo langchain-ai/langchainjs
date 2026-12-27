@@ -91,3 +91,27 @@ export function correctFinishFields(message: BaseMessage): void {
     normalized_finish_reason: corrected,
   };
 }
+
+/**
+ * Whether a provider set any finish field on `response_metadata`.
+ * @internal
+ */
+export function hasFinishSignal(
+  metadata: Record<string, unknown> | undefined
+): boolean {
+  return Object.keys(readFinishFields(metadata)).length > 0;
+}
+
+/**
+ * Whether a `message-finish` event carries a finish reason.
+ * @internal
+ */
+export function eventHasFinishSignal(event: MessageFinishEvent): boolean {
+  return Boolean(
+    event.finishReason ||
+    event.normalizedFinishReason ||
+    event.finishState ||
+    event.reason ||
+    hasFinishSignal(event.responseMetadata)
+  );
+}

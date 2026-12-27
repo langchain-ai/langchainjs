@@ -130,6 +130,33 @@ export interface ModelProfile {
   reasoningOutput?: boolean;
 
   /**
+   * Reasoning-effort levels the model accepts (e.g. `["low", "medium", "high"]`).
+   *
+   * Absent or empty when the model has no configurable reasoning effort, or
+   * when its levels are not known. Only meaningful when
+   * {@link reasoningOutput} is `true`.
+   *
+   * @example
+   * ```typescript
+   * const profile: ModelProfile = {
+   *   reasoningOutput: true,
+   *   reasoningEffortLevels: ["low", "medium", "high", "xhigh"],
+   * };
+   * ```
+   */
+  reasoningEffortLevels?: string[];
+
+  /**
+   * The provider's documented default reasoning-effort level, if known.
+   *
+   * Absent when no default is documented. Only meaningful when
+   * {@link reasoningEffortLevels} is non-empty. It is not necessarily one of
+   * those levels: a model may default to behavior that no explicit level
+   * selects.
+   */
+  reasoningEffortDefault?: string;
+
+  /**
    * Whether the model can generate image outputs.
    *
    * When `true`, the model can produce images as part of its response,

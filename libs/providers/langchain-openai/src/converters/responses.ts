@@ -52,6 +52,26 @@ import {
 } from "../utils/finish_reason.js";
 
 const _FUNCTION_CALL_IDS_MAP_KEY = "__openai_function_call_ids__";
+
+/** Output item types returned by persistent reasoning; `openai` < 7.73 has no types for them. */
+const PERSISTENT_REASONING_ITEM_TYPES: readonly string[] = [
+  "reasoning_deadline",
+  "current_time_reminder",
+  "clock_call",
+  "clock_call_output",
+];
+
+/** Like `toResponseInputItems`, but passes persistent reasoning items through unchanged. */
+function toStatelessResponseInputItems(
+  output: ResponseInputItemLike[]
+): ResponsesInputItem[] {
+  return output.flatMap((item) =>
+    PERSISTENT_REASONING_ITEM_TYPES.includes(item.type as string)
+      ? [item as unknown as ResponsesInputItem]
+      : toResponseInputItems([item])
+  );
+}
+
 const _CUSTOM_TOOL_CALL_IDS_MAP_KEY = "__openai_custom_tool_call_ids__";
 
 /** Streaming-only marker; not part of @langchain/core ToolCallChunk. */
@@ -849,6 +869,7 @@ export const convertResponsesDeltaToChatGenerationChunk: Converter<
       "custom_tool_call",
       "tool_search_call",
       "tool_search_output",
+      ...PERSISTENT_REASONING_ITEM_TYPES,
     ].includes(event.item.type)
   ) {
     additional_kwargs.tool_outputs = [event.item];
@@ -1674,7 +1695,7 @@ export const convertMessagesToResponsesInput: Converter<
         ) {
           const output = responseMetadata.output as ResponseInputItemLike[];
           return zdrEnabled
-            ? toResponseInputItems(output)
+            ? toStatelessResponseInputItems(output)
             : (output as ResponsesInputItem[]);
         }
 
@@ -1696,6 +1717,18 @@ export const convertMessagesToResponsesInput: Converter<
             convertReasoningSummaryToResponsesReasoningItem(reasoning);
           input.push(reasoningItem);
         }
+
+        const toolOutputs = (
+          (responseMetadata?.output as Array<ResponsesInputItem>)?.length
+            ? responseMetadata?.output
+            : additional_kwargs.tool_outputs
+        ) as Array<ResponsesInputItem> | undefined;
+
+        input.push(
+          ...(toolOutputs ?? []).filter((item) =>
+            PERSISTENT_REASONING_ITEM_TYPES.includes(item.type ?? "")
+          )
+        );
 
         // ai content
         let { content } = lcMsg;
@@ -1823,12 +1856,6 @@ export const convertMessagesToResponsesInput: Converter<
           );
         }
 
-        const toolOutputs = (
-          responseMetadata?.output as Array<ResponsesInputItem>
-        )?.length
-          ? responseMetadata?.output
-          : additional_kwargs.tool_outputs;
-
         const fallthroughCallTypes: ResponsesInputItem["type"][] = [
           "computer_call",
           "mcp_call",
@@ -1839,8 +1866,7 @@ export const convertMessagesToResponsesInput: Converter<
         ];
 
         if (toolOutputs != null) {
-          const castToolOutputs = toolOutputs as Array<ResponsesInputItem>;
-          const fallthroughCalls = castToolOutputs?.filter((item) =>
+          const fallthroughCalls = toolOutputs.filter((item) =>
             fallthroughCallTypes.includes(item.type)
           );
           if (fallthroughCalls.length > 0) input.push(...fallthroughCalls);

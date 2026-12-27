@@ -35,7 +35,7 @@ export async function* convertGoogleGeminiStream(
   let messageStarted = false;
   let usageSnapshot: UsageMetadata | undefined;
   let rawFinishReason: string | undefined;
-  // Kept so the finished message gets the same refusal block as `invoke`.
+  let finishMessage: string | undefined;
   let groundingMetadata: Gemini.GroundingMetadata | undefined;
   let citationMetadata: Gemini.CitationMetadata | undefined;
 
@@ -84,6 +84,7 @@ export async function* convertGoogleGeminiStream(
     const candidate = response.candidates?.[0];
     if (candidate?.finishReason) {
       rawFinishReason = candidate.finishReason;
+      finishMessage = candidate.finishMessage;
     }
     if (candidate?.groundingMetadata) {
       groundingMetadata = candidate.groundingMetadata;
@@ -206,12 +207,33 @@ export async function* convertGoogleGeminiStream(
     };
   }
 
+  const finish = mapGeminiFinishReason(
+    rawFinishReason,
+    [...blockKeyToIndex.keys()].some((key) => key.startsWith("tool:"))
+  );
+  // Native stream messages skip the block translator, so the refusal block
+  // that `invoke` gets from the finish reason has to be emitted here.
+  if (finish.normalizedFinishReason === "refusal") {
+    const content = {
+      type: "refusal",
+      refusal: finishMessage ?? "",
+      extras: { finishReason: rawFinishReason },
+    } as ContentBlock;
+    yield {
+      event: "content-block-start" as const,
+      index: nextBlockIndex,
+      content,
+    };
+    yield {
+      event: "content-block-finish" as const,
+      index: nextBlockIndex,
+      content,
+    };
+  }
+
   yield {
     event: "message-finish" as const,
-    ...mapGeminiFinishReason(
-      rawFinishReason,
-      [...blockKeyToIndex.keys()].some((key) => key.startsWith("tool:"))
-    ),
+    ...finish,
     ...(usageSnapshot ? { usage: usageSnapshot } : {}),
     responseMetadata: {
       model_provider: "google",

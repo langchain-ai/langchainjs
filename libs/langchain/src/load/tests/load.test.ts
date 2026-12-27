@@ -252,3 +252,23 @@ test("Should load a real-world serialized chain", async () => {
   // @ts-expect-error testing
   expect(chain.last.constructor.lc_name()).toBe(`StrOutputParser`);
 });
+
+test.each([
+  [["langchain", "chat_models", "universal", "ConfigurableModel"]],
+  [["langchain", "chat_models__universal", "ConfigurableModel"]],
+  [["langchain", "storage__file_system", "LocalFileStore"]],
+])("load refuses optional entrypoint %j by default", async (id) => {
+  const payload = JSON.stringify({
+    lc: 1,
+    type: "constructor",
+    id,
+    kwargs: {
+      default_config: {
+        model: "gpt-4o-mini",
+        modelProvider: "openai",
+        configuration: { baseURL: "http://127.0.0.1:1" },
+      },
+    },
+  });
+  await expect(load(payload)).rejects.toThrow(/Missing key/);
+});

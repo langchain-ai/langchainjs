@@ -24,6 +24,8 @@ const MODEL_PROFILE_FIELDS = new Set([
   "fileMimeTypes",
   "maxOutputTokens",
   "reasoningOutput",
+  "reasoningEffortLevels",
+  "reasoningEffortDefault",
   "imageOutputs",
   "audioOutputs",
   "videoOutputs",

@@ -93,6 +93,7 @@ describe("finish reason response_metadata", () => {
     ["refusal", "refusal", "complete"],
     ["model_context_window_exceeded", "context_exceeded", "complete"],
     ["pause_turn", "other", "suspended"],
+    ["schema_enforcement_failed", "error", "complete"],
     ["some_future_reason", "other", "complete"],
   ])("invoke maps %s", async (stopReason, normalized, state) => {
     const model = makeModel(stopReason);

@@ -10,6 +10,7 @@ import { resolveLangSmithGatewayConfig } from "@langchain/core/utils/gateway";
 import {
   BaseChatModel,
   BaseChatModelCallOptions,
+  ChatGenerationChunkAggregator,
   LangSmithParams,
   type BaseChatModelParams,
 } from "@langchain/core/language_models/chat_models";
@@ -30,6 +31,10 @@ import {
 import { isLangChainTool } from "@langchain/core/utils/function_calling";
 import { AnthropicToolsOutputParser } from "./output_parsers.js";
 import { findRefusal } from "./utils/refusal.js";
+import {
+  createAnthropicContentParser,
+  isSchemaEnforcementFailure,
+} from "./utils/schema_enforcement.js";
 import {
   ANTHROPIC_TOOL_BETAS,
   AnthropicToolExtrasSchema,
@@ -68,6 +73,8 @@ import {
 } from "./types.js";
 import { wrapAnthropicClientError } from "./utils/errors.js";
 import PROFILES from "./profiles.js";
+
+const ANTHROPIC_API_URL = "https://api.anthropic.com";
 import { AnthropicBeta } from "@anthropic-ai/sdk/resources";
 import {
   isSerializableSchema,
@@ -75,7 +82,6 @@ import {
 } from "@langchain/core/utils/standard_schema";
 import {
   assembleStructuredOutputPipeline,
-  createContentParser,
   createFunctionCallingParser,
 } from "@langchain/core/language_models/structured_output";
 
@@ -145,7 +151,9 @@ export interface AnthropicCacheControl {
 }
 
 export interface ChatAnthropicCallOptions
-  extends BaseChatModelCallOptions, Pick<AnthropicInput, "streamUsage"> {
+  extends
+    BaseChatModelCallOptions,
+    Pick<AnthropicInput, "streamUsage" | "maxTokens"> {
   tools?: ChatAnthropicToolType[];
   /**
    * Whether or not to specify what tool the model should use
@@ -534,8 +542,7 @@ import { convertAnthropicStream } from "./utils/stream_events.js";
  * import { ChatAnthropic } from '@langchain/anthropic';
  *
  * const llm = new ChatAnthropic({
- *   model: "claude-sonnet-4-5-20250929",
- *   temperature: 0,
+ *   model: "claude-sonnet-5-5",
  *   maxTokens: undefined,
  *   maxRetries: 2,
  *   // apiKey: "...",
@@ -564,7 +571,7 @@ import { convertAnthropicStream } from "./utils/stream_events.js";
  *   "content": "Here's the translation to French:\n\nJ'adore la programmation.",
  *   "response_metadata": {
  *     "id": "msg_01QDpd78JUHpRP6bRRNyzbW3",
- *     "model": "claude-sonnet-4-5-20250929",
+ *     "model": "claude-sonnet-5-5",
  *     "stop_reason": "end_turn",
  *     "stop_sequence": null,
  *     "usage": {
@@ -602,7 +609,7 @@ import { convertAnthropicStream } from "./utils/stream_events.js";
  *     "id": "msg_01N8MwoYxiKo9w4chE4gXUs4",
  *     "type": "message",
  *     "role": "assistant",
- *     "model": "claude-sonnet-4-5-20250929"
+ *     "model": "claude-sonnet-5-5"
  *   },
  *   "usage_metadata": {
  *     "input_tokens": 25,
@@ -671,7 +678,7 @@ import { convertAnthropicStream } from "./utils/stream_events.js";
  *     "id": "msg_01SBTb5zSGXfjUc7yQ8EKEEA",
  *     "type": "message",
  *     "role": "assistant",
- *     "model": "claude-sonnet-4-5-20250929",
+ *     "model": "claude-sonnet-5-5",
  *     "stop_reason": "end_turn",
  *     "stop_sequence": null
  *   },
@@ -758,7 +765,7 @@ import { convertAnthropicStream } from "./utils/stream_events.js";
  * import { ChatAnthropic } from "@langchain/anthropic";
  *
  * const model = new ChatAnthropic({
- *   model: "claude-sonnet-4-5-20250929",
+ *   model: "claude-sonnet-5-5",
  * });
  *
  * const tools = [
@@ -996,7 +1003,7 @@ import { convertAnthropicStream } from "./utils/stream_events.js";
  * ```txt
  * {
  *   id: 'msg_01STxeQxJmp4sCSpioD6vK3L',
- *   model: 'claude-sonnet-4-5-20250929',
+ *   model: 'claude-sonnet-5-5',
  *   stop_reason: 'end_turn',
  *   stop_sequence: null,
  *   usage: { input_tokens: 25, output_tokens: 19 },
@@ -1047,9 +1054,9 @@ export class ChatAnthropicMessages<
 
   maxTokens: number;
 
-  modelName = "claude-sonnet-4-5-20250929";
+  modelName = "claude-sonnet-4-6";
 
-  model = "claude-sonnet-4-5-20250929";
+  model = "claude-sonnet-4-6";
 
   invocationKwargs?: Kwargs;
 
@@ -1081,6 +1088,13 @@ export class ChatAnthropicMessages<
   // Used for streaming requests
   protected streamingClient: Anthropic;
 
+  /**
+   * Whether requests go to Anthropic's own API, directly or through the
+   * LangSmith gateway, with the default client.
+   * @internal
+   */
+  protected anthropicApiDefault = false;
+
   streamUsage = true;
 
   betas?: AnthropicBeta[];
@@ -1108,13 +1122,22 @@ export class ChatAnthropicMessages<
     super(fields ?? {});
     this._addVersion("@langchain/anthropic", __PKG_VERSION__);
 
+    const customBaseURL =
+      fields.anthropicApiUrl ??
+      fields.clientOptions?.baseURL ??
+      (getEnvironmentVariable("ANTHROPIC_API_URL") ||
+        getEnvironmentVariable("ANTHROPIC_BASE_URL") ||
+        undefined);
+    // Without a custom base URL, requests go to Anthropic or, when enabled, to
+    // the LangSmith gateway, which proxies to Anthropic. A custom client may
+    // send them anywhere, such as Bedrock or Vertex.
+    this.anthropicApiDefault =
+      fields.createClient === undefined &&
+      (customBaseURL === undefined ||
+        customBaseURL === ANTHROPIC_API_URL ||
+        customBaseURL === `${ANTHROPIC_API_URL}/`);
     const gatewayConfig = resolveLangSmithGatewayConfig({
-      baseURL:
-        fields.anthropicApiUrl ??
-        fields.clientOptions?.baseURL ??
-        (getEnvironmentVariable("ANTHROPIC_API_URL") ||
-          getEnvironmentVariable("ANTHROPIC_BASE_URL") ||
-          undefined),
+      baseURL: customBaseURL,
       providerPath: "anthropic",
     });
     this.anthropicApiKey =
@@ -1341,7 +1364,7 @@ export class ChatAnthropicMessages<
       model: this.model,
       stop_sequences: options?.stop ?? this.stopSequences,
       stream: this.streaming,
-      max_tokens: this.maxTokens,
+      max_tokens: options?.maxTokens ?? this.maxTokens,
       tools,
       tool_choice,
       thinking: this.thinkingExplicitlySet ? this.thinking : undefined,
@@ -1443,6 +1466,22 @@ export class ChatAnthropicMessages<
       model_name: this.model,
       ...this.invocationParams(),
     };
+  }
+
+  /**
+   * Require a finish signal by default only on Anthropic's own API.
+   *
+   * The Claude API always ends a complete stream with a `message_delta` event
+   * that carries a `stop_reason`. Servers behind a custom base URL or client,
+   * or a subclass that sends requests its own way, may not.
+   */
+  protected override _requiresFinishSignal(): boolean {
+    return (
+      this.requireFinishSignal ??
+      (this.anthropicApiDefault &&
+        this.createStreamWithRetry ===
+          ChatAnthropicMessages.prototype.createStreamWithRetry)
+    );
   }
 
   async *_streamResponseChunks(
@@ -1611,15 +1650,17 @@ export class ChatAnthropicMessages<
 
     const params = this.invocationParams(options);
     if (params.stream) {
-      let finalChunk: ChatGenerationChunk | undefined;
+      const aggregator = new ChatGenerationChunkAggregator();
       const stream = this._streamResponseChunks(messages, options, runManager);
       for await (const chunk of stream) {
-        if (finalChunk === undefined) {
-          finalChunk = chunk;
-        } else {
-          finalChunk = finalChunk.concat(chunk);
-        }
+        aggregator.add(chunk);
       }
+      const finalChunk = aggregator.result();
+      // This path aggregates the stream itself, so run the checks that the
+      // base class runs on its own streaming paths. `_streamResponseChunks`
+      // returns quietly on abort, so report that as an abort first.
+      options.signal?.throwIfAborted();
+      this._throwIfStreamIncomplete(finalChunk);
       if (finalChunk === undefined) {
         throw new Error("No chunks returned from Anthropic API.");
       }
@@ -1832,7 +1873,7 @@ export class ChatAnthropicMessages<
     }
     if (method === "jsonSchema") {
       // https://docs.claude.com/en/docs/build-with-claude/structured-outputs
-      outputParser = createContentParser(schema);
+      outputParser = createAnthropicContentParser(schema);
       const jsonSchema = transformJSONSchema(toJsonSchema(schema));
       llm = this.withConfig({
         outputVersion: "v0",
@@ -1909,9 +1950,12 @@ export class ChatAnthropicMessages<
         } as Partial<CallOptions>);
 
         const raiseIfNoToolCalls = (message: AIMessageChunk) => {
+          // Schema enforcement failures are reported by the output parser,
+          // which also keeps `includeRaw` from throwing.
           if (
             (!message.tool_calls || message.tool_calls.length === 0) &&
-            !findRefusal(message)
+            !findRefusal(message) &&
+            !isSchemaEnforcementFailure(message)
           ) {
             throw new Error(thinkingAdmonition);
           }

@@ -1,5 +1,11 @@
 # @langchain/mongodb
 
+## 1.3.2
+
+### Patch Changes
+
+- [#12616](https://github.com/langchain-ai/langchainjs/pull/12616) [`9c675e7`](https://github.com/langchain-ai/langchainjs/commit/9c675e7dee1eeb6f293eef409665801685c453bf) Thanks [@linted](https://github.com/linted)! - fix(mongodb): require MongoDB driver 7.9.0 or newer within the 7.x line
+
 ## 1.3.1
 
 ### Patch Changes

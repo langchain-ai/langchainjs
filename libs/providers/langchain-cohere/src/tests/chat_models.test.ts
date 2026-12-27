@@ -94,7 +94,9 @@ describe("finish reason response metadata", () => {
     }
 
     const withFinish = chunks.filter(
-      (c) => c.message.response_metadata.finish_reason !== undefined
+      (c) =>
+        (c.message.response_metadata as Record<string, unknown>)
+          .finish_reason !== undefined
     );
     expect(withFinish).toEqual([chunks[chunks.length - 1]]);
     expect(withFinish[0].message.response_metadata).toMatchObject({

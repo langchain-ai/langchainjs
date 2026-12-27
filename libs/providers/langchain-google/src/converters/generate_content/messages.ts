@@ -21,7 +21,7 @@ import {
 } from "@langchain/core/messages";
 import { v4 as uuidv4 } from "@langchain/core/utils/uuid";
 import { Converter } from "@langchain/core/utils/format";
-import type { Gemini } from "../../chat_models/types.js";
+import type { Gemini, GooglePlatformType } from "../../chat_models/types.js";
 import { iife } from "../../utils/misc.js";
 import {
   InvalidInputError,
@@ -31,6 +31,82 @@ import {
   mapGeminiFinishReason,
   toFinishReasonMetadata,
 } from "../../utils/finish_reason.js";
+import { requiresThoughtSignatures } from "../shared/params.js";
+
+function normalizeImageMetadata(
+  raw: unknown
+): Gemini.ImageMetadata | undefined {
+  if (typeof raw !== "object" || raw === null) {
+    return undefined;
+  }
+  const obj = raw as { referenceType?: string; reference_type?: string };
+  const refType = obj.referenceType ?? obj.reference_type;
+  if (!refType) {
+    return {};
+  }
+  const upper = refType.toUpperCase();
+  return {
+    referenceType: upper as Gemini.ImageMetadata["referenceType"],
+  };
+}
+
+function applyPartMetadataFromRecord(
+  source: Record<string, unknown> | undefined,
+  part: Gemini.Part
+): Gemini.Part {
+  if (!source) {
+    return part;
+  }
+  if ("imageMetadata" in source && source.imageMetadata) {
+    const normalized = normalizeImageMetadata(source.imageMetadata);
+    if (normalized) {
+      part.imageMetadata = normalized;
+    }
+  }
+  if ("videoMetadata" in source && source.videoMetadata) {
+    part.videoMetadata = source.videoMetadata as Gemini.Part["videoMetadata"];
+  }
+  if ("audioMetadata" in source && source.audioMetadata) {
+    part.audioMetadata = source.audioMetadata as Gemini.Part["audioMetadata"];
+  }
+  if ("documentMetadata" in source && source.documentMetadata) {
+    part.documentMetadata =
+      source.documentMetadata as Gemini.Part["documentMetadata"];
+  }
+  if ("spreadsheetMetadata" in source && source.spreadsheetMetadata) {
+    part.spreadsheetMetadata =
+      source.spreadsheetMetadata as Gemini.Part["spreadsheetMetadata"];
+  }
+  if ("speechMetadata" in source && source.speechMetadata) {
+    part.speechMetadata =
+      source.speechMetadata as Gemini.Part["speechMetadata"];
+  }
+  if (
+    "mediaProcessing" in source &&
+    typeof source.mediaProcessing === "string"
+  ) {
+    part.mediaProcessing =
+      source.mediaProcessing.toUpperCase() as Gemini.Part["mediaProcessing"];
+  }
+  if ("mediaResolution" in source && source.mediaResolution) {
+    part.mediaResolution =
+      typeof source.mediaResolution === "string"
+        ? {
+            level: source.mediaResolution as NonNullable<
+              Gemini.Part["mediaResolution"]
+            >["level"],
+          }
+        : (source.mediaResolution as Gemini.Part["mediaResolution"]);
+  }
+  if ("displayName" in source && typeof source.displayName === "string") {
+    if (part.inlineData && !part.inlineData.displayName) {
+      part.inlineData.displayName = source.displayName;
+    } else if (part.fileData && !part.fileData.displayName) {
+      part.fileData.displayName = source.displayName;
+    }
+  }
+  return part;
+}
 
 /**
  * Standard content block converter for Google Gemini API.
@@ -48,10 +124,14 @@ export const geminiContentBlockConverter: StandardContentBlockConverter<{
   providerName: "ChatGoogle",
 
   fromStandardTextBlock(block: Data.StandardTextBlock): Gemini.Part {
-    return { text: block.text };
+    return applyPartMetadataFromRecord(
+      block.metadata as Record<string, unknown> | undefined,
+      { text: block.text }
+    );
   },
 
   fromStandardImageBlock(block: Data.StandardImageBlock): Gemini.Part {
+    const metadata = block.metadata as Record<string, unknown> | undefined;
     if (isDataContentBlock(block)) {
       if (block.source_type === "base64") {
         if (!block.mime_type) {
@@ -70,12 +150,12 @@ export const geminiContentBlockConverter: StandardContentBlockConverter<{
                     .join("")
                 )
               : String(block.data);
-        return {
+        return applyPartMetadataFromRecord(metadata, {
           inlineData: {
             mimeType: block.mime_type,
             data: dataStr,
           },
-        };
+        });
       }
 
       if (block.source_type === "url") {
@@ -91,29 +171,29 @@ export const geminiContentBlockConverter: StandardContentBlockConverter<{
                     .map((byte) => String.fromCharCode(byte))
                     .join("")
                 );
-          return {
+          return applyPartMetadataFromRecord(metadata, {
             inlineData: {
               mimeType: parsed.mime_type || block.mime_type || "image/jpeg",
               data: dataStr,
             },
-          };
+          });
         }
         // Otherwise, treat as file URI
-        return {
+        return applyPartMetadataFromRecord(metadata, {
           fileData: {
             mimeType: block.mime_type || "image/jpeg",
             fileUri: block.url,
           },
-        };
+        });
       }
 
       if (block.source_type === "id") {
-        return {
+        return applyPartMetadataFromRecord(metadata, {
           fileData: {
             mimeType: block.mime_type || "image/jpeg",
             fileUri: block.id,
           },
-        };
+        });
       }
     }
 
@@ -125,6 +205,7 @@ export const geminiContentBlockConverter: StandardContentBlockConverter<{
   },
 
   fromStandardAudioBlock(block: Data.StandardAudioBlock): Gemini.Part {
+    const metadata = block.metadata as Record<string, unknown> | undefined;
     if (isDataContentBlock(block)) {
       if (block.source_type === "base64") {
         if (!block.mime_type) {
@@ -143,12 +224,12 @@ export const geminiContentBlockConverter: StandardContentBlockConverter<{
                     .join("")
                 )
               : String(block.data);
-        return {
+        return applyPartMetadataFromRecord(metadata, {
           inlineData: {
             mimeType: block.mime_type,
             data: dataStr,
           },
-        };
+        });
       }
 
       if (block.source_type === "url") {
@@ -164,29 +245,29 @@ export const geminiContentBlockConverter: StandardContentBlockConverter<{
                     .map((byte) => String.fromCharCode(byte))
                     .join("")
                 );
-          return {
+          return applyPartMetadataFromRecord(metadata, {
             inlineData: {
               mimeType: parsed.mime_type || block.mime_type || "audio/mpeg",
               data: dataStr,
             },
-          };
+          });
         }
         // Otherwise, treat as file URI
-        return {
+        return applyPartMetadataFromRecord(metadata, {
           fileData: {
             mimeType: block.mime_type || "audio/mpeg",
             fileUri: block.url,
           },
-        };
+        });
       }
 
       if (block.source_type === "id") {
-        return {
+        return applyPartMetadataFromRecord(metadata, {
           fileData: {
             mimeType: block.mime_type || "audio/mpeg",
             fileUri: block.id,
           },
-        };
+        });
       }
     }
 
@@ -198,6 +279,7 @@ export const geminiContentBlockConverter: StandardContentBlockConverter<{
   },
 
   fromStandardFileBlock(block: Data.StandardFileBlock): Gemini.Part {
+    const metadata = block.metadata as Record<string, unknown> | undefined;
     if (isDataContentBlock(block)) {
       if (block.source_type === "base64") {
         if (!block.mime_type) {
@@ -216,12 +298,12 @@ export const geminiContentBlockConverter: StandardContentBlockConverter<{
                     .join("")
                 )
               : String(block.data);
-        return {
+        return applyPartMetadataFromRecord(metadata, {
           inlineData: {
             mimeType: block.mime_type,
             data: dataStr,
           },
-        };
+        });
       }
 
       if (block.source_type === "url") {
@@ -237,7 +319,7 @@ export const geminiContentBlockConverter: StandardContentBlockConverter<{
                     .map((byte) => String.fromCharCode(byte))
                     .join("")
                 );
-          return {
+          return applyPartMetadataFromRecord(metadata, {
             inlineData: {
               mimeType:
                 parsed.mime_type ||
@@ -245,24 +327,24 @@ export const geminiContentBlockConverter: StandardContentBlockConverter<{
                 "application/octet-stream",
               data: dataStr,
             },
-          };
+          });
         }
         // Otherwise, treat as file URI
-        return {
+        return applyPartMetadataFromRecord(metadata, {
           fileData: {
             mimeType: block.mime_type || "application/octet-stream",
             fileUri: block.url,
           },
-        };
+        });
       }
 
       if (block.source_type === "id") {
-        return {
+        return applyPartMetadataFromRecord(metadata, {
           fileData: {
             mimeType: block.mime_type || "application/octet-stream",
             fileUri: block.id,
           },
-        };
+        });
       }
     }
 
@@ -272,9 +354,9 @@ export const geminiContentBlockConverter: StandardContentBlockConverter<{
       block.source_type === "text" &&
       "text" in block
     ) {
-      return {
+      return applyPartMetadataFromRecord(metadata, {
         text: block.text,
-      };
+      });
     }
 
     throw new InvalidInputError(
@@ -439,6 +521,16 @@ function convertStandardContentBlockToGeminiPart(
 
   const ret: Gemini.Part | null = baseGeminiPart();
   if (ret) {
+    if (
+      "metadata" in block &&
+      block.metadata &&
+      typeof block.metadata === "object"
+    ) {
+      applyPartMetadataFromRecord(
+        block.metadata as Record<string, unknown>,
+        ret
+      );
+    }
     if ("thoughtSignature" in block) {
       ret.thoughtSignature = block.thoughtSignature! as string;
     }
@@ -694,7 +786,7 @@ function convertLegacyPartToGeminiPart(
     content: MessageContentImageUrl
   ): Gemini.Part.InlineData | Gemini.Part.FileData {
     const ret = messageContentImageUrlData(content);
-    supplementVideoMetadata(content, ret);
+    supplementPartMetadata(content, ret);
     return ret;
   }
 
@@ -730,14 +822,27 @@ function convertLegacyPartToGeminiPart(
     );
   }
 
-  function supplementVideoMetadata(
+  function supplementPartMetadata(
     // oxlint-disable-next-line @typescript-eslint/no-explicit-any
     content: MessageContentImageUrl | Record<string, any>,
     ret: Gemini.Part.InlineData | Gemini.Part.FileData
   ): Gemini.Part.InlineData | Gemini.Part.FileData {
-    // Add videoMetadata if defined
-    if ("videoMetadata" in content && typeof ret === "object") {
-      ret.videoMetadata = content.videoMetadata;
+    if (
+      typeof ret === "object" &&
+      typeof content === "object" &&
+      content !== null
+    ) {
+      if (
+        "metadata" in content &&
+        typeof content.metadata === "object" &&
+        content.metadata !== null
+      ) {
+        applyPartMetadataFromRecord(
+          content.metadata as Record<string, unknown>,
+          ret
+        );
+      }
+      applyPartMetadataFromRecord(content as Record<string, unknown>, ret);
     }
     return ret;
   }
@@ -747,7 +852,7 @@ function convertLegacyPartToGeminiPart(
     content: Record<string, any>
   ): Gemini.Part.InlineData | Gemini.Part.FileData {
     const ret = messageContentMediaData(content);
-    supplementVideoMetadata(content, ret);
+    supplementPartMetadata(content, ret);
     return ret;
   }
 
@@ -759,12 +864,30 @@ function convertLegacyPartToGeminiPart(
         return { text: item.text };
       } else if (isDataContentBlock(item)) {
         return convertToProviderContentBlock(item, geminiContentBlockConverter);
+      } else if ("type" in item && item?.type === "inlineData") {
+        const { type, inlineData, ...etc } = item;
+        return {
+          ...etc,
+          inlineData,
+        } as Gemini.Part.InlineData;
+      } else if ("type" in item && item?.type === "fileData") {
+        const { type, fileData, ...etc } = item;
+        return {
+          ...etc,
+          fileData,
+        } as Gemini.Part.FileData;
       } else if ("type" in item && item?.type === "functionCall") {
         const { type, functionCall, ...etc } = item;
         return {
           ...etc,
           functionCall,
         } as Gemini.Part.FunctionCall;
+      } else if ("type" in item && item?.type === "functionResponse") {
+        const { type, functionResponse, ...etc } = item;
+        return {
+          ...etc,
+          functionResponse,
+        } as Gemini.Part.FunctionResponse;
       } else if ("type" in item && item?.type === "executableCode") {
         const { type, executableCode, ...etc } = item;
         return {
@@ -980,6 +1103,53 @@ export const convertMessagesToGeminiContents: Converter<
 
   return contents;
 };
+
+const SKIP_THOUGHT_SIGNATURE_VALIDATOR = "skip_thought_signature_validator";
+
+/**
+ * Adds Google's placeholder signature to unsigned function calls in the current
+ * turn, for models that reject them (e.g. history from older models or built by
+ * hand). Only the first call per model turn is patched, matching the Python port.
+ */
+export function addMissingThoughtSignatures(
+  contents: Gemini.Content[],
+  model?: string,
+  platform?: GooglePlatformType
+): Gemini.Content[] {
+  if (!requiresThoughtSignatures(model, platform)) {
+    return contents;
+  }
+  let turnStart = 0;
+  for (let i = contents.length - 1; i >= 0; i -= 1) {
+    const content = contents[i];
+    if (
+      content.role === "user" &&
+      !hasFunctionResponse(content) &&
+      content.parts?.some((part) => "text" in part || "inlineData" in part)
+    ) {
+      turnStart = i + 1;
+      break;
+    }
+  }
+  for (const content of contents.slice(turnStart)) {
+    if (content.role !== "model") {
+      continue;
+    }
+    const index =
+      content.parts?.findIndex((part) => "functionCall" in part) ?? -1;
+    const firstCall = content.parts?.[index] as
+      | Gemini.Part.FunctionCall
+      | undefined;
+    if (content.parts && firstCall && !firstCall.thoughtSignature) {
+      // Copy so we never write into a part the caller still owns.
+      content.parts[index] = {
+        ...firstCall,
+        thoughtSignature: SKIP_THOUGHT_SIGNATURE_VALIDATOR,
+      };
+    }
+  }
+  return contents;
+}
 
 /**
  * Returns true if any part of the given content is a functionResponse part
@@ -1430,7 +1600,9 @@ export const convertGeminiGenerateContentResponseToUsageMetadata: Converter<
 
   const input_token_details: InputTokenDetails = {};
   addModalityCounts(usageMetadata?.promptTokensDetails, input_token_details);
-  input_token_details.cache_read = usageMetadata?.cachedContentTokenCount ?? 0;
+  const cachedTokenCount = usageMetadata?.cachedContentTokenCount ?? 0;
+  input_token_details.cache_read =
+    cachedTokenCount > inputTokenCount ? 0 : cachedTokenCount;
 
   const output_token_details: OutputTokenDetails = {};
   addModalityCounts(

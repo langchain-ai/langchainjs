@@ -13,7 +13,7 @@ function mockPerplexity(chunks: ReturnType<typeof openAITextOnlyChunks>) {
     model: "sonar",
     streaming: true,
   });
-  vi.spyOn(model.client.chat.completions, "create").mockResolvedValue(
+  vi.spyOn(model["client"].chat.completions, "create").mockResolvedValue(
     asAsyncIterable(chunks) as never
   );
   return model;

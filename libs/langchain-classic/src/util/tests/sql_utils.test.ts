@@ -63,10 +63,10 @@ test("Throw Error when include tables are not there", () => {
   ).toThrow();
 });
 
-test.skip("return sqlite template when the DataSource is sqlite", () => {
+test("return sqlite template when the DataSource uses better-sqlite3", () => {
   const datasource = new DataSource({
-    type: "sqlite",
-    database: "Chinook.db",
+    type: "better-sqlite3",
+    database: ":memory:",
   });
 
   const promptTemplate = getPromptTemplateFromDataSource(datasource);
