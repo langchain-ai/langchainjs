@@ -1112,6 +1112,9 @@ export function getAnthropicAPI(config?: AnthropicAPIConfig): GoogleAIAPI {
     if (config?.thinking) {
       ret.thinking = config?.thinking;
     }
+    if (config?.outputConfig) {
+      ret.output_config = config.outputConfig;
+    }
 
     return ret;
   }

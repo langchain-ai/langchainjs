@@ -165,6 +165,10 @@ export type AnthropicThinking =
   | AnthropicThinkingEnabled
   | AnthropicThinkingDisabled;
 
+export interface AnthropicOutputConfig {
+  effort?: "low" | "medium" | "high" | "xhigh" | "max";
+}
+
 export interface AnthropicRequest {
   anthropic_version: string;
   messages: AnthropicMessage[];
@@ -179,6 +183,7 @@ export interface AnthropicRequest {
   tool_choice?: AnthropicToolChoice;
   tools?: AnthropicTool[];
   thinking?: AnthropicThinking;
+  output_config?: AnthropicOutputConfig;
 }
 
 export type AnthropicRequestSettings = Pick<
@@ -241,6 +246,8 @@ export interface AnthropicResponseMessage {
 export interface AnthropicAPIConfig {
   version?: string;
   thinking?: AnthropicThinking;
+  /** Controls how much effort Claude spends on its response. */
+  outputConfig?: AnthropicOutputConfig;
 }
 
 export type AnthropicStreamEventType =

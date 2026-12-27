@@ -3113,6 +3113,47 @@ describe("Mock ChatGoogle - Gemini", () => {
 });
 
 describe("Mock ChatGoogle - Anthropic", () => {
+  describe.each(["invoke", "stream"] as const)("%s", (method) => {
+    test.each([true, false])(
+      "outputConfig configured = %s",
+      async (configured) => {
+        const record: { opts?: { data: unknown } } = {};
+        const apiConfig: AnthropicAPIConfig = configured
+          ? { outputConfig: { effort: "medium" } }
+          : {};
+        const model = new ChatGoogle({
+          model: "claude-sonnet-4-6",
+          platformType: "gcp",
+          apiConfig,
+          authOptions: {
+            record,
+            projectId: mockId(),
+            resultFile:
+              method === "stream"
+                ? "claude-stream-mock.json"
+                : "claude-chat-1-mock.json",
+          },
+        });
+
+        if (method === "stream") {
+          for await (const chunk of await model.stream("Hello")) {
+            expect(chunk).toBeDefined();
+          }
+        } else {
+          await model.invoke("Hello");
+        }
+
+        const data = record.opts?.data;
+        expect(data).toHaveProperty("stream", method === "stream");
+        if (configured) {
+          expect(data).toHaveProperty("output_config", { effort: "medium" });
+        } else {
+          expect(data).not.toHaveProperty("output_config");
+        }
+      }
+    );
+  });
+
   test("1. Invoke request format", async () => {
     const record: Record<string, any> = {};
     const projectId = mockId();
