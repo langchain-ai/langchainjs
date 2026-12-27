@@ -876,3 +876,47 @@ test("Format image content messages and keep additional fields", async () => {
     type: "ephemeral",
   });
 });
+
+test("formatMessages does not rewrite the message it was built from", async () => {
+  const templateMessage = new HumanMessage({
+    content: [{ type: "image_url", image_url: "https://example.com/{id}.png" }],
+  });
+  const prompt = ChatPromptTemplate.fromMessages([templateMessage]);
+
+  const first = await prompt.formatMessages({ id: "one" });
+  const second = await prompt.formatMessages({ id: "two" });
+
+  expect((first[0].content[0] as any).image_url).toBe(
+    "https://example.com/one.png"
+  );
+  expect((second[0].content[0] as any).image_url).toBe(
+    "https://example.com/two.png"
+  );
+  expect((templateMessage.content[0] as any).image_url).toBe(
+    "https://example.com/{id}.png"
+  );
+});
+
+test("formatMessages keeps an object image_url of the template message intact", async () => {
+  const templateMessage = new HumanMessage({
+    content: [
+      {
+        type: "image_url",
+        image_url: { url: "https://example.com/{id}.png", detail: "high" },
+      },
+    ],
+  });
+  const prompt = ChatPromptTemplate.fromMessages([templateMessage]);
+
+  await prompt.formatMessages({ id: "one" });
+  const second = await prompt.formatMessages({ id: "two" });
+
+  expect((second[0].content[0] as any).image_url).toEqual({
+    url: "https://example.com/two.png",
+    detail: "high",
+  });
+  expect((templateMessage.content[0] as any).image_url).toEqual({
+    url: "https://example.com/{id}.png",
+    detail: "high",
+  });
+});
