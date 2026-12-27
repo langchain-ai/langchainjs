@@ -395,7 +395,7 @@ const usageSchema = z
       ...usage,
       input_tokens,
       output_tokens,
-      total_tokens: usage.total_tokens || input_tokens + output_tokens,
+      total_tokens: usage.total_tokens ?? input_tokens + output_tokens,
     } as UsageMetadata;
   });
 
