@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AIMessage, AIMessageChunk } from "../ai.js";
+import type { UsageMetadata } from "../metadata.js";
 import { ToolCallChunk } from "../tool.js";
 import * as json from "../../utils/json.js";
 import { load } from "../../load/index.js";
@@ -310,6 +311,41 @@ describe("AIMessage", () => {
 });
 
 describe("AIMessageChunk", () => {
+  it.each([
+    {
+      first: { input_tokens: 2 },
+      second: { output_tokens: 3 },
+      expected: { input_tokens: 2, output_tokens: 3 },
+    },
+    {
+      first: { total_tokens: 0 },
+      second: { output_tokens: 0 },
+      expected: { total_tokens: 0, output_tokens: 0 },
+    },
+    {
+      first: { input_tokens: 2, total_tokens: 2 },
+      second: { input_tokens: 3, total_tokens: 3 },
+      expected: { input_tokens: 5, total_tokens: 5 },
+    },
+  ])(
+    "merges only reported usage counts from $first and $second",
+    ({ first, second, expected }) => {
+      const chunkWithUsage = (usage: Partial<UsageMetadata>) =>
+        new AIMessageChunk({
+          content: "",
+          usage_metadata: usage as UsageMetadata,
+        });
+      const left = chunkWithUsage(first);
+      const right = chunkWithUsage(second);
+
+      expect(left.concat(right).usage_metadata).toStrictEqual({
+        ...expected,
+        input_token_details: {},
+        output_token_details: {},
+      });
+    }
+  );
+
   describe("lazy tool call collapsing", () => {
     afterEach(() => {
       vi.restoreAllMocks();

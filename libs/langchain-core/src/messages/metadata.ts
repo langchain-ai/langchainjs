@@ -170,15 +170,7 @@ export function mergeUsageMetadata(
   a?: UsageMetadata,
   b?: UsageMetadata
 ): UsageMetadata {
-  // A stream often reports usage only in its final chunk. Preserve omitted
-  // counts in that chunk instead of treating them as reported zeros.
-  const singleUsage = a && b ? undefined : (a ?? b);
-  return {
-    ...(singleUsage ?? {
-      input_tokens: (a?.input_tokens ?? 0) + (b?.input_tokens ?? 0),
-      output_tokens: (a?.output_tokens ?? 0) + (b?.output_tokens ?? 0),
-      total_tokens: (a?.total_tokens ?? 0) + (b?.total_tokens ?? 0),
-    }),
+  const merged: Partial<UsageMetadata> = {
     input_token_details: mergeInputTokenDetails(
       a?.input_token_details,
       b?.input_token_details
@@ -188,4 +180,18 @@ export function mergeUsageMetadata(
       b?.output_token_details
     ),
   };
+
+  // Streaming providers can report different counts in different chunks.
+  for (const key of [
+    "input_tokens",
+    "output_tokens",
+    "total_tokens",
+  ] as const) {
+    const left = a?.[key];
+    const right = b?.[key];
+    if (left != null || right != null) {
+      merged[key] = (left ?? 0) + (right ?? 0);
+    }
+  }
+  return merged as UsageMetadata;
 }
