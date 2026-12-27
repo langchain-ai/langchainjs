@@ -107,6 +107,12 @@ export function convertOpenRouterResponseToBaseMessage(
     message.additional_kwargs.reasoning_details =
       assistantMessage.reasoning_details;
   }
+  if (
+    typeof assistantMessage.refusal === "string" &&
+    assistantMessage.refusal.length > 0
+  ) {
+    message.additional_kwargs.refusal = assistantMessage.refusal;
+  }
 
   message.response_metadata = {
     ...message.response_metadata,
@@ -156,6 +162,9 @@ export function convertOpenRouterDeltaToBaseMessageChunk(
     delta.reasoning_details.length > 0
   ) {
     chunk.additional_kwargs.reasoning_details = delta.reasoning_details;
+  }
+  if (typeof delta.refusal === "string" && delta.refusal.length > 0) {
+    chunk.additional_kwargs.refusal = delta.refusal;
   }
 
   chunk.response_metadata = {

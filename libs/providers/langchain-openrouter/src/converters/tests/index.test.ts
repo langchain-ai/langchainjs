@@ -379,3 +379,65 @@ describe("convertOpenRouterDeltaToBaseMessageChunk reasoning", () => {
     ]);
   });
 });
+
+// ─── refusal ─────────────────────────────────────────────────────────
+
+describe("refusal", () => {
+  it("keeps message.refusal as a standard refusal block", () => {
+    const choice: OpenRouter.ChatResponseChoice = {
+      index: 0,
+      finish_reason: "stop",
+      message: {
+        role: "assistant",
+        content: null,
+        refusal: "I can't help with that.",
+      },
+    };
+    const rawResponse: OpenRouter.ChatResponse = {
+      id: "gen-refusal",
+      choices: [choice],
+      created: 0,
+      model: "openai/gpt-4o",
+      object: "chat.completion",
+    };
+
+    const msg = convertOpenRouterResponseToBaseMessage(choice, rawResponse);
+
+    expect(msg.additional_kwargs.refusal).toBe("I can't help with that.");
+    expect(msg.contentBlocks).toContainEqual({
+      type: "refusal",
+      refusal: "I can't help with that.",
+    });
+  });
+
+  it("keeps delta.refusal so streamed chunks assemble the refusal", () => {
+    const rawChunk = (delta: OpenRouter.ChatStreamingMessageChunk) => ({
+      id: "gen-refusal",
+      choices: [{ delta, finish_reason: null, index: 0 }],
+      created: 0,
+      model: "openai/gpt-4o",
+      object: "chat.completion.chunk" as const,
+    });
+    const first = { role: "assistant" as const, refusal: "I can't help " };
+    const second = { refusal: "with that." };
+
+    const chunk = (
+      convertOpenRouterDeltaToBaseMessageChunk(
+        first,
+        rawChunk(first),
+        "assistant"
+      ) as AIMessageChunk
+    ).concat(
+      convertOpenRouterDeltaToBaseMessageChunk(
+        second,
+        rawChunk(second),
+        "assistant"
+      ) as AIMessageChunk
+    );
+
+    expect(chunk.contentBlocks).toContainEqual({
+      type: "refusal",
+      refusal: "I can't help with that.",
+    });
+  });
+});

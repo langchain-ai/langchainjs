@@ -111,6 +111,12 @@ export function convertToV1FromOpenRouterMessage(
     }
   }
 
+  // Add the refusal the `@langchain/openrouter` converter keeps.
+  const refusal = message.additional_kwargs?.refusal;
+  if (_isString(refusal) && refusal.length > 0) {
+    blocks.push({ type: "refusal", refusal });
+  }
+
   // Add tool calls if present.
   for (const toolCall of message.tool_calls ?? []) {
     blocks.push({
