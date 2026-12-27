@@ -3,6 +3,7 @@ import {
   isDataContentBlock,
   convertToOpenAIImageBlock,
   convertToProviderContentBlock,
+  parseBase64DataUrl,
   type Data,
   type StandardContentBlockConverter,
 } from "../data.js";
@@ -244,5 +245,50 @@ describe("DataContentBlockAdapter", () => {
         )
       ).toThrow();
     });
+  });
+});
+
+describe("parseBase64DataUrl", () => {
+  it("should parse a mime type that contains a plus sign", () => {
+    expect(
+      parseBase64DataUrl({
+        dataUrl: "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=",
+      })
+    ).toEqual({
+      mime_type: "image/svg+xml",
+      data: "PHN2Zz48L3N2Zz4=",
+    });
+  });
+
+  it("should parse a mime type that contains a dot and a hyphen", () => {
+    expect(
+      parseBase64DataUrl({
+        dataUrl: "data:application/vnd.ms-excel;base64,AAAA",
+      })
+    ).toEqual({
+      mime_type: "application/vnd.ms-excel",
+      data: "AAAA",
+    });
+  });
+
+  it("should keep lower-casing the mime type", () => {
+    expect(
+      parseBase64DataUrl({ dataUrl: "data:IMAGE/SVG+XML;base64,AAAA" })
+    ).toEqual({
+      mime_type: "image/svg+xml",
+      data: "AAAA",
+    });
+  });
+
+  it("should still return undefined when the url is not a base64 data url", () => {
+    expect(
+      parseBase64DataUrl({ dataUrl: "data:image/png,AAAA" })
+    ).toBeUndefined();
+    expect(
+      parseBase64DataUrl({ dataUrl: "https://example.com/a.png" })
+    ).toBeUndefined();
+    expect(
+      parseBase64DataUrl({ dataUrl: "data:image/png;base64," })
+    ).toBeUndefined();
   });
 });

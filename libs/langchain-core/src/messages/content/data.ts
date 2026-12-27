@@ -361,8 +361,10 @@ export function parseBase64DataUrl({
   dataUrl: string;
   asTypedArray?: boolean;
 }): { data: string | Uint8Array; mime_type: string } | undefined {
+  // A subtype may contain "+", "-" and "." (e.g. "image/svg+xml",
+  // "application/vnd.ms-excel"), so "\w" alone rejects valid data URLs.
   const formatMatch = data_url.match(
-    /^data:(\w+\/\w+);base64,([A-Za-z0-9+/]+=*)$/
+    /^data:([\w.+-]+\/[\w.+-]+);base64,([A-Za-z0-9+/]+=*)$/
   );
   let mime_type: string | undefined;
 
