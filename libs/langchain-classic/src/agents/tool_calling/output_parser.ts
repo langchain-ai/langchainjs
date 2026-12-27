@@ -1,9 +1,5 @@
 import { AgentAction, AgentFinish, AgentStep } from "@langchain/core/agents";
-import {
-  AIMessage,
-  BaseMessage,
-  isBaseMessage,
-} from "@langchain/core/messages";
+import { BaseMessage, isBaseMessage } from "@langchain/core/messages";
 import { OutputParserException } from "@langchain/core/output_parsers";
 import { ChatGeneration } from "@langchain/core/outputs";
 import { ToolCall } from "@langchain/core/messages/tool";
@@ -22,14 +18,18 @@ export type ToolsAgentStep = AgentStep & {
 };
 
 export function parseAIMessageToToolAction(
-  message: AIMessage
+  message: BaseMessage
 ): ToolsAgentAction[] | AgentFinish {
   const stringifiedMessageContent =
     typeof message.content === "string"
       ? message.content
       : JSON.stringify(message.content);
   let toolCalls: ToolCall[] = [];
-  if (message.tool_calls !== undefined && message.tool_calls.length > 0) {
+  if (
+    "tool_calls" in message &&
+    Array.isArray(message.tool_calls) &&
+    message.tool_calls.length > 0
+  ) {
     toolCalls = message.tool_calls;
   } else {
     if (
