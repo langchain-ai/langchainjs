@@ -169,7 +169,6 @@ export abstract class MiddlewareNode<
           throw result.error;
         }
         return {
-          ...state,
           ...(result.result || {}),
           jumpTo: result.jumpTo,
         };
@@ -179,9 +178,10 @@ export abstract class MiddlewareNode<
     }
 
     /**
-     * If result is a state update, merge it with current state
+     * Return only the hook's update so graph reducers and update streams
+     * receive the values actually written by the middleware.
      */
-    return { ...state, ...result, jumpTo: result.jumpTo };
+    return { ...result, jumpTo: result.jumpTo };
   }
 
   get nodeOptions() {
