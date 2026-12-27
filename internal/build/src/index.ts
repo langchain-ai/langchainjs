@@ -14,10 +14,6 @@ export {
   type ImportMapPluginOptions,
   importMapPlugin,
 } from "./plugins/import-map.ts";
-export {
-  type SecretPluginOptions,
-  lcSecretsPlugin,
-} from "./plugins/lc-secrets.ts";
 
 /** Declaration build options shared by every package. */
 const sharedDts: DtsOptions = {
@@ -79,10 +75,11 @@ export function getBuildConfig(options?: BuildConfigOptions): BuildOptions {
     sourcemap: true,
     unbundle: true,
     // In unbundle (transpile-only) mode, dependencies remain as external imports
-    // and should not trigger "bundled dependency" warnings. Setting inlineOnly
-    // to false suppresses these warnings for all packages. Individual packages
-    // can override this with a specific allowlist if needed.
-    inlineOnly: false,
+    // and should not trigger "bundled dependency" hints. Setting
+    // deps.onlyBundle to false disables these hints and checks for all
+    // packages. Individual packages can override this with a specific allowlist
+    // if needed.
+    deps: { onlyBundle: false },
     exports: {
       customExports: async (exports, context) => {
         // context.pkg holds the original package.json (including any hand-authored
