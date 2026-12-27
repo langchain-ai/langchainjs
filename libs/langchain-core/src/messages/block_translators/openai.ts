@@ -580,12 +580,18 @@ export function convertToV1FromResponses(
       const block = mapReasoningItemToV1(message.additional_kwargs.reasoning);
       if (block) {
         emittedReasoning = true;
-        yield [
-          block,
-          _isString(message.additional_kwargs.reasoning.id)
-            ? `reasoning:${message.additional_kwargs.reasoning.id}`
-            : undefined,
-        ];
+        const reasoningKey = _isString(message.additional_kwargs.reasoning.id)
+          ? `reasoning:${message.additional_kwargs.reasoning.id}`
+          : undefined;
+        let fallbackKey = reasoningKey;
+        if (
+          hasContentPositions &&
+          (fallbackKey == null || !positionByKey.has(fallbackKey))
+        ) {
+          fallbackKey = "fallback:reasoning";
+          positionByKey.set(fallbackKey, -1);
+        }
+        yield [block, fallbackKey];
       }
     }
 

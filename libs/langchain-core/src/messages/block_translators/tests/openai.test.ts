@@ -1065,6 +1065,37 @@ describe("openaiTranslator", () => {
       ]);
     });
 
+    it("should keep additional_kwargs.reasoning before content tool calls when response_metadata.output is absent", () => {
+      const message = new AIMessage({
+        content: [
+          {
+            type: "function_call",
+            call_id: "call_1",
+            name: "add",
+            arguments: '{"a":1,"b":2}',
+          },
+        ],
+        tool_calls: [{ id: "call_1", name: "add", args: { a: 1, b: 2 } }],
+        additional_kwargs: {
+          reasoning: {
+            type: "reasoning",
+            id: "rs_fallback",
+            summary: [{ type: "summary_text", text: "Thinking..." }],
+          },
+        },
+        response_metadata: { model_provider: "openai" },
+      });
+
+      expect(message.contentBlocks).toEqual([
+        {
+          type: "reasoning",
+          reasoning: "Thinking...",
+          id: "rs_fallback",
+        },
+        { type: "tool_call", id: "call_1", name: "add", args: { a: 1, b: 2 } },
+      ]);
+    });
+
     it("should position custom_tool_call and computer_call correctly relative to reasoning", () => {
       const message = new AIMessage({
         content: [],
