@@ -897,11 +897,12 @@ export function getGeminiAPI(config?: GeminiAPIConfig): GoogleAIAPI {
               ""
             )
           : JSON.stringify(message.content);
-    // Hacky :(
     const responseName =
+      message.name ??
       (isAIMessage(prevMessage) && !!prevMessage.tool_calls?.length
         ? prevMessage.tool_calls[0].name
-        : prevMessage.name) ?? message.tool_call_id;
+        : prevMessage.name) ??
+      message.tool_call_id;
     try {
       const content = JSON.parse(contentStr);
       return [
