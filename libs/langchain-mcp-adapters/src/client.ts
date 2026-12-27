@@ -13,6 +13,7 @@ import {
 import type {
   AuthProvider,
   CacheMode,
+  FetchLike,
   OAuthClientProvider,
   LoggingLevel,
 } from "@modelcontextprotocol/client";
@@ -297,6 +298,7 @@ export class MCPAdapter {
           serverName,
           headers: mergeHeaders(options?.headers, connection.headers),
           authProvider: options?.authProvider ?? connection.authProvider,
+          fetch: options?.fetch ?? connection.fetch,
         };
   }
 
@@ -672,11 +674,16 @@ export class MCPAdapter {
       /**
        * Users may want to use different connection options for tool calls or tool discovery.
        */
-      const { authProvider, headers } = customTransportOptions ?? {};
+      const {
+        authProvider,
+        headers,
+        fetch: customFetch,
+      } = customTransportOptions ?? {};
       const updatedConnection = {
         ...connection,
         authProvider: authProvider ?? connection.authProvider,
         headers: mergeHeaders(headers, connection.headers),
+        fetch: customFetch ?? connection.fetch,
       };
 
       /**
@@ -686,6 +693,7 @@ export class MCPAdapter {
         serverName,
         headers: updatedConnection.headers,
         authProvider: updatedConnection.authProvider,
+        fetch: updatedConnection.fetch,
       };
       if (this.#clientConnections.has(key)) {
         return;
@@ -912,7 +920,8 @@ export class MCPAdapter {
     serverName: string,
     connection: ResolvedSSEConnection
   ): Promise<void> {
-    const { url, headers, reconnect, authProvider } = connection;
+    const { url, headers, reconnect, authProvider, fetch: customFetch } =
+      connection;
 
     try {
       await this.#clientConnections.createClient("sse", serverName, connection);
@@ -920,6 +929,7 @@ export class MCPAdapter {
         serverName,
         headers,
         authProvider,
+        fetch: customFetch,
       }) as SSEClientTransport;
 
       // Set up auto-reconnect if configured
@@ -972,6 +982,7 @@ export class MCPAdapter {
           serverName,
           headers: connection.headers,
           authProvider: connection.authProvider,
+          fetch: connection.fetch,
         })
       ) {
         await this._attemptReconnect(
@@ -1097,9 +1108,18 @@ export class MCPAdapter {
     let lastError: unknown;
 
     // Clean up previous connection resources
-    if ("headers" in connection || "authProvider" in connection) {
-      const { headers, authProvider } = connection;
-      await this.#cleanupServerResources({ serverName, authProvider, headers });
+    if (
+      "headers" in connection ||
+      "authProvider" in connection ||
+      "fetch" in connection
+    ) {
+      const { headers, authProvider, fetch: customFetch } = connection;
+      await this.#cleanupServerResources({
+        serverName,
+        authProvider,
+        headers,
+        fetch: customFetch,
+      });
     } else {
       await this.#cleanupServerResources({ serverName });
     }
@@ -1132,6 +1152,7 @@ export class MCPAdapter {
                 serverName,
                 headers: connection.headers,
                 authProvider: connection.authProvider,
+                fetch: connection.fetch,
               }
             : { serverName };
         if (this.#clientConnections.has(key)) {
@@ -1170,14 +1191,21 @@ export class MCPAdapter {
     serverName: string;
     authProvider?: AuthProvider | OAuthClientProvider;
     headers?: Record<string, string>;
+    fetch?: FetchLike;
   }): Promise<void> {
-    const { serverName, authProvider, headers } = transportOptions;
+    const { serverName, authProvider, headers, fetch: customFetch } =
+      transportOptions;
     const client = this.#clientConnections.get(transportOptions);
 
     if (client) {
       this.#toolsByClient.delete(client);
     }
-    await this.#clientConnections.delete({ serverName, authProvider, headers });
+    await this.#clientConnections.delete({
+      serverName,
+      authProvider,
+      headers,
+      fetch: customFetch,
+    });
   }
 }
 
