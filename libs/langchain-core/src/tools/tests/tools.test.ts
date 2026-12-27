@@ -591,6 +591,36 @@ describe("tool()", () => {
 
     expect(collector.tracedRuns[0].error).toBeDefined();
   });
+
+  it("ends its run when the signal is already aborted and there is no schema", async () => {
+    const collector = new RunCollectorCallbackHandler();
+    const controller = new AbortController();
+    controller.abort();
+    const echo = tool(() => "done", { name: "echo" });
+
+    await expect(
+      echo.invoke("hi", { callbacks: [collector], signal: controller.signal })
+    ).rejects.toThrow();
+    await awaitAllCallbacks();
+
+    expect(collector.tracedRuns[0].error).toBeDefined();
+  });
+
+  it("rejects when the signal is aborted while a tool without a schema runs", async () => {
+    const controller = new AbortController();
+    const slow = tool(
+      async () => {
+        controller.abort();
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        return "done";
+      },
+      { name: "slow" }
+    );
+
+    await expect(
+      slow.invoke("hi", { signal: controller.signal })
+    ).rejects.toThrow();
+  });
 });
 
 describe("Generator tools (async function*)", () => {
