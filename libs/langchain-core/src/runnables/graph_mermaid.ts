@@ -263,12 +263,13 @@ export async function drawMermaidImage(
 
   const mermaidSyntaxEncoded = toBase64Url(mermaidSyntax);
 
-  // Check if the background color is a hexadecimal color code using regex
+  // Mermaid.INK takes hex colors without the leading "#", which would otherwise
+  // start the URL fragment, and named colors with a "!" prefix.
   if (backgroundColor !== undefined) {
     const hexColorPattern = /^#(?:[0-9a-fA-F]{3}){1,2}$/;
-    if (!hexColorPattern.test(backgroundColor)) {
-      backgroundColor = `!${backgroundColor}`;
-    }
+    backgroundColor = hexColorPattern.test(backgroundColor)
+      ? backgroundColor.slice(1)
+      : `!${backgroundColor}`;
   }
   const imageUrl = `https://mermaid.ink/img/${mermaidSyntaxEncoded}?bgColor=${backgroundColor}&type=${imageType}`;
   const res = await fetch(imageUrl);

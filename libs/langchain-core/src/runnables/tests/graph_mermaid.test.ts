@@ -93,7 +93,7 @@ describe("drawMermaidImage", () => {
 
     expect(result).toBe(mockBlob);
     const expectedEncodedSyntax = toBase64Url(mermaidSyntax);
-    const expectedUrl = `https://mermaid.ink/img/${expectedEncodedSyntax}?bgColor=#FF5733&type=png`;
+    const expectedUrl = `https://mermaid.ink/img/${expectedEncodedSyntax}?bgColor=FF5733&type=png`;
     expect(mockFetch).toHaveBeenCalledWith(expectedUrl);
   });
 
@@ -111,8 +111,24 @@ describe("drawMermaidImage", () => {
 
     expect(result).toBe(mockBlob);
     const expectedEncodedSyntax = toBase64Url(mermaidSyntax);
-    const expectedUrl = `https://mermaid.ink/img/${expectedEncodedSyntax}?bgColor=#FFF&type=png`;
+    const expectedUrl = `https://mermaid.ink/img/${expectedEncodedSyntax}?bgColor=FFF&type=png`;
     expect(mockFetch).toHaveBeenCalledWith(expectedUrl);
+  });
+
+  test("should keep the image type when the background is a hex color", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      blob: async () => new Blob(),
+    } as Response);
+
+    await drawMermaidImage("flowchart TD; A --> B;", {
+      backgroundColor: "#FF5733",
+      imageType: "webp",
+    });
+
+    const url = new URL(mockFetch.mock.calls[0][0] as string);
+    expect(url.searchParams.get("bgColor")).toBe("FF5733");
+    expect(url.searchParams.get("type")).toBe("webp");
   });
 
   test("should handle named color backgrounds", async () => {
