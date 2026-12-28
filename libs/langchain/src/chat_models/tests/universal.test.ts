@@ -276,20 +276,55 @@ describe("initChatModel providers", () => {
 
 describe("ConfigurableModel.withConfig strict type compatibility", () => {
   const testDir = path.dirname(fileURLToPath(import.meta.url));
-  const pkgRoot = path.resolve(testDir, "../../..");
+  const pkgRoot = fs.realpathSync(path.resolve(testDir, "../../.."));
+  const pkgDistDir = path.resolve(pkgRoot, "dist");
   const coreDistDir = path.resolve(pkgRoot, "../langchain-core/dist");
-  const universalDts = path.resolve(pkgRoot, "dist/chat_models/universal.d.ts");
-  const tscBin = path.resolve(
-    pkgRoot,
-    "node_modules/.bin",
-    process.platform === "win32" ? "tsc.cmd" : "tsc"
-  );
+  const universalDts = path.resolve(pkgDistDir, "chat_models/universal.d.ts");
+  const tscScript = path.resolve(pkgRoot, "node_modules/typescript/bin/tsc");
+
+  function isPathInside(targetPath: string, parentDir: string): boolean {
+    const rel = path.relative(parentDir, targetPath);
+    return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+  }
+
+  function isAllowedUnrelatedDependencyDiagnostic(
+    line: string,
+    cwd: string
+  ): boolean {
+    const match = line.match(/^(.+?)\(\d+,\d+\): error TS\d+:/);
+    if (!match) {
+      return false;
+    }
+    const resolvedFile = path.resolve(cwd, match[1]);
+    if (
+      isPathInside(resolvedFile, cwd) ||
+      isPathInside(resolvedFile, pkgDistDir)
+    ) {
+      return false;
+    }
+    const normalized = resolvedFile.split(path.sep).join("/");
+    return (
+      isPathInside(resolvedFile, coreDistDir) ||
+      normalized.includes("/node_modules/")
+    );
+  }
 
   function compileFixture(options: {
     exactOptionalPropertyTypes: boolean;
     skipLibCheck: boolean;
   }) {
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "langchain-eopt-"));
+    expect(
+      fs.existsSync(universalDts),
+      `Expected built declaration file at ${universalDts}`
+    ).toBe(true);
+    expect(
+      fs.existsSync(tscScript),
+      `Expected TypeScript CLI script at ${tscScript}`
+    ).toBe(true);
+
+    const tmpDir = fs.realpathSync(
+      fs.mkdtempSync(path.join(os.tmpdir(), "langchain-eopt-"))
+    );
     try {
       const fixturePath = path.join(tmpDir, "check.ts");
       const tsconfigPath = path.join(tmpDir, "tsconfig.json");
@@ -348,16 +383,30 @@ describe("ConfigurableModel.withConfig strict type compatibility", () => {
           2
         )
       );
-      const result = spawnSync(tscBin, ["-p", tsconfigPath], {
-        encoding: "utf8",
-      });
+      const result = spawnSync(
+        process.execPath,
+        [tscScript, "--pretty", "false", "-p", tsconfigPath],
+        {
+          cwd: tmpDir,
+          encoding: "utf8",
+        }
+      );
       return {
+        cwd: tmpDir,
         status: result.status,
+        signal: result.signal,
+        error: result.error,
         output: `${result.stdout ?? ""}\n${result.stderr ?? ""}`,
       };
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
+  }
+
+  function assertCompilerCompleted(result: ReturnType<typeof compileFixture>) {
+    expect(result.error, result.output).toBeUndefined();
+    expect(result.signal, result.output).toBeNull();
+    expect(result.status, result.output).not.toBeNull();
   }
 
   it.each([true, false])(
@@ -367,6 +416,7 @@ describe("ConfigurableModel.withConfig strict type compatibility", () => {
         exactOptionalPropertyTypes,
         skipLibCheck: true,
       });
+      assertCompilerCompleted(result);
       expect(result.status, result.output).toBe(0);
     }
   );
@@ -376,11 +426,16 @@ describe("ConfigurableModel.withConfig strict type compatibility", () => {
       exactOptionalPropertyTypes: true,
       skipLibCheck: false,
     });
-    const relevantLines = result.output
+    assertCompilerCompleted(result);
+    const diagnosticLines = result.output
       .split(/\r?\n/)
-      .filter(
-        (line) => line.includes("check.ts(") || line.includes("universal.d.ts(")
-      );
-    expect(relevantLines).toEqual([]);
+      .filter((line) => /\berror TS\d+:/.test(line));
+    if (result.status !== 0) {
+      expect(diagnosticLines.length, result.output).toBeGreaterThan(0);
+    }
+    const unexpectedDiagnostics = diagnosticLines.filter(
+      (line) => !isAllowedUnrelatedDependencyDiagnostic(line, result.cwd)
+    );
+    expect(unexpectedDiagnostics, result.output).toEqual([]);
   });
 });
