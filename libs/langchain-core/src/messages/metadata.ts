@@ -170,6 +170,16 @@ export function mergeUsageMetadata(
   a?: UsageMetadata,
   b?: UsageMetadata
 ): UsageMetadata {
+  if (a === undefined && b === undefined) {
+    return {
+      input_tokens: 0,
+      output_tokens: 0,
+      total_tokens: 0,
+      input_token_details: {},
+      output_token_details: {},
+    };
+  }
+
   const merged: Partial<UsageMetadata> = {
     input_token_details: mergeInputTokenDetails(
       a?.input_token_details,
