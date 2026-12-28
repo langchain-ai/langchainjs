@@ -2498,4 +2498,20 @@ describe("per-call maxTokens", () => {
       expect(sentBody(mockFetch)).not.toHaveProperty(key);
     }
   );
+
+  it.each(apis)(
+    "reports the per-call maxTokens to LangSmith ($api)",
+    ({ api: _api, key: _key, ...fields }) => {
+      const { model } = makeMockedModel(fields, 1000);
+      expect(model.getLsParams({ maxTokens: 100 }).ls_max_tokens).toBe(100);
+    }
+  );
+
+  it.each(apis)(
+    "reports the constructor maxTokens to LangSmith ($api)",
+    ({ api: _api, key: _key, ...fields }) => {
+      const { model } = makeMockedModel(fields, 1000);
+      expect(model.getLsParams({}).ls_max_tokens).toBe(1000);
+    }
+  );
 });
