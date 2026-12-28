@@ -1,3 +1,8 @@
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatOpenAI } from "@langchain/openai";
 import type { ChatAnthropic } from "@langchain/anthropic";
@@ -266,5 +271,116 @@ describe("initChatModel providers", () => {
     });
 
     expect(chat).toBeInstanceOf(RecordingChatModel);
+  });
+});
+
+describe("ConfigurableModel.withConfig strict type compatibility", () => {
+  const testDir = path.dirname(fileURLToPath(import.meta.url));
+  const pkgRoot = path.resolve(testDir, "../../..");
+  const coreDistDir = path.resolve(pkgRoot, "../langchain-core/dist");
+  const universalDts = path.resolve(pkgRoot, "dist/chat_models/universal.d.ts");
+  const tscBin = path.resolve(
+    pkgRoot,
+    "node_modules/.bin",
+    process.platform === "win32" ? "tsc.cmd" : "tsc"
+  );
+
+  function compileFixture(options: {
+    exactOptionalPropertyTypes: boolean;
+    skipLibCheck: boolean;
+  }) {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "langchain-eopt-"));
+    try {
+      const fixturePath = path.join(tmpDir, "check.ts");
+      const tsconfigPath = path.join(tmpDir, "tsconfig.json");
+      fs.writeFileSync(
+        fixturePath,
+        [
+          "import {",
+          "  initChatModel,",
+          "  type ConfigurableModel,",
+          "  type ConfigurableChatModelCallOptions,",
+          '} from "langchain/chat_models/universal";',
+          'import type { RunnableConfig } from "@langchain/core/runnables";',
+          "",
+          "export async function existingCallers<",
+          "  C extends ConfigurableChatModelCallOptions",
+          ">(",
+          "  name: string,",
+          "  runnableConfig: RunnableConfig,",
+          "  partialOptions: Partial<C>,",
+          "  concreteModel: ConfigurableModel",
+          ") {",
+          "  const genericModel = await initChatModel<string, C>(name);",
+          "  genericModel.withConfig();",
+          '  genericModel.withConfig({ tags: ["batch"] });',
+          "  genericModel.withConfig(runnableConfig);",
+          "  genericModel.withConfig(partialOptions);",
+          "",
+          "  concreteModel.withConfig();",
+          '  concreteModel.withConfig({ tags: ["batch"], runName: "test" });',
+          "  concreteModel.withConfig(runnableConfig);",
+          "  concreteModel.withConfig({ timeout: 1000 });",
+          "}",
+          "",
+        ].join("\n")
+      );
+      fs.writeFileSync(
+        tsconfigPath,
+        JSON.stringify(
+          {
+            compilerOptions: {
+              target: "ES2022",
+              module: "NodeNext",
+              moduleResolution: "NodeNext",
+              strict: true,
+              exactOptionalPropertyTypes: options.exactOptionalPropertyTypes,
+              noEmit: true,
+              skipLibCheck: options.skipLibCheck,
+              paths: {
+                "langchain/chat_models/universal": [universalDts],
+                "@langchain/core/*": [path.join(coreDistDir, "*")],
+              },
+            },
+            include: ["check.ts"],
+          },
+          null,
+          2
+        )
+      );
+      const result = spawnSync(tscBin, ["-p", tsconfigPath], {
+        encoding: "utf8",
+      });
+      return {
+        status: result.status,
+        output: `${result.stdout ?? ""}\n${result.stderr ?? ""}`,
+      };
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  }
+
+  it.each([true, false])(
+    "type-checks existing and generic withConfig callers with exactOptionalPropertyTypes=%s",
+    (exactOptionalPropertyTypes) => {
+      const result = compileFixture({
+        exactOptionalPropertyTypes,
+        skipLibCheck: true,
+      });
+      expect(result.status, result.output).toBe(0);
+    }
+  );
+
+  it("emits no declaration errors in universal.d.ts with exactOptionalPropertyTypes=true", () => {
+    const result = compileFixture({
+      exactOptionalPropertyTypes: true,
+      skipLibCheck: false,
+    });
+    const relevantLines = result.output
+      .split(/\r?\n/)
+      .filter(
+        (line) => line.includes("check.ts(") || line.includes("universal.d.ts(")
+      );
+    expect(relevantLines).toEqual([]);
   });
 });
