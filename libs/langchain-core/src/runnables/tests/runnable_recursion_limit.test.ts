@@ -37,6 +37,21 @@ test("RunnableLambda still enforces the recursion limit", async () => {
   );
 });
 
+test("RunnableLambda treats a negative recursionLimit as exhausted", async () => {
+  const inner = RunnableLambda.from((input: unknown) => input);
+  const outer = RunnableLambda.from(() => inner);
+  await expect(outer.invoke("x", { recursionLimit: -1 })).rejects.toThrow(
+    "Recursion limit reached."
+  );
+});
+
+test("RunnableLambda transform treats a negative recursionLimit as exhausted", async () => {
+  const inner = RunnableLambda.from((input: unknown) => input);
+  const outer = RunnableLambda.from(() => inner);
+  const stream = await outer.transform(["x"], { recursionLimit: -1 });
+  await expect(stream.next()).rejects.toThrow("Recursion limit reached.");
+});
+
 test("RunnableLambda transform passes the caller's recursionLimit to the function", async () => {
   let seen: number | undefined;
   const fn = RunnableLambda.from(

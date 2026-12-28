@@ -2672,7 +2672,7 @@ export class RunnableLambda<
               ...childConfig,
             });
             if (output && Runnable.isRunnable(output)) {
-              if (config?.recursionLimit === 0) {
+              if (config?.recursionLimit <= 0) {
                 throw new Error("Recursion limit reached.");
               }
               output = await output.invoke(input, {
@@ -2785,7 +2785,7 @@ export class RunnableLambda<
       }
     );
     if (output && Runnable.isRunnable(output)) {
-      if (config?.recursionLimit === 0) {
+      if (config?.recursionLimit <= 0) {
         throw new Error("Recursion limit reached.");
       }
       const stream = await output.stream(finalChunk as RunInput, {
