@@ -287,11 +287,36 @@ describe("ConfigurableModel.withConfig strict type compatibility", () => {
     return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
   }
 
+  const knownUnrelatedDependencyDiagnostics: ReadonlyArray<{
+    code: string;
+    matchesFile: (resolvedFile: string, normalizedFile: string) => boolean;
+  }> = [
+    {
+      code: "TS2416",
+      matchesFile: (resolvedFile) =>
+        isPathInside(resolvedFile, coreDistDir) &&
+        path.relative(coreDistDir, resolvedFile).split(path.sep).join("/") ===
+          "tools/index.d.ts",
+    },
+    {
+      code: "TS2550",
+      matchesFile: (resolvedFile) =>
+        isPathInside(resolvedFile, coreDistDir) &&
+        path.relative(coreDistDir, resolvedFile).split(path.sep).join("/") ===
+          "utils/stream.d.ts",
+    },
+    {
+      code: "TS2420",
+      matchesFile: (_resolvedFile, normalizedFile) =>
+        normalizedFile.endsWith("/node_modules/langsmith/lib/run_trees.d.mts"),
+    },
+  ];
+
   function isAllowedUnrelatedDependencyDiagnostic(
     line: string,
     cwd: string
   ): boolean {
-    const match = line.match(/^(.+?)\(\d+,\d+\): error TS\d+:/);
+    const match = line.match(/^(.+?)\(\d+,\d+\): error (TS\d+):/);
     if (!match) {
       return false;
     }
@@ -302,10 +327,11 @@ describe("ConfigurableModel.withConfig strict type compatibility", () => {
     ) {
       return false;
     }
-    const normalized = resolvedFile.split(path.sep).join("/");
-    return (
-      isPathInside(resolvedFile, coreDistDir) ||
-      normalized.includes("/node_modules/")
+    const normalizedFile = resolvedFile.split(path.sep).join("/");
+    const code = match[2];
+    return knownUnrelatedDependencyDiagnostics.some(
+      (entry) =>
+        entry.code === code && entry.matchesFile(resolvedFile, normalizedFile)
     );
   }
 
