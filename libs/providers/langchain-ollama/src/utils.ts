@@ -222,10 +222,11 @@ export function convertToOllamaMessages(
     } else if (SystemMessage.isInstance(msg)) {
       return convertSystemMessageToOllama(msg);
     } else if (ToolMessage.isInstance(msg)) {
-      return convertToolMessageToOllama(
-        msg,
-        msg.name ?? toolNamesById.get(msg.tool_call_id)
-      );
+      const toolName = msg.name ?? toolNamesById.get(msg.tool_call_id);
+      // Each call gets one result, so drop the entry once it is used. A later
+      // tool message that reuses the id then can't pick up a stale name.
+      toolNamesById.delete(msg.tool_call_id);
+      return convertToolMessageToOllama(msg, toolName);
     } else {
       throw new Error(`Unsupported message type: ${msg._getType()}`);
     }

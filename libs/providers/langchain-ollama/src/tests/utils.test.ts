@@ -117,3 +117,29 @@ test("convertToOllamaMessages uses ToolMessage name when set", () => {
     { role: "tool", content: "sunny", tool_name: "get_weather" },
   ]);
 });
+
+test("convertToOllamaMessages leaves out tool_name for an unmatched tool_call_id", () => {
+  const result = convertToOllamaMessages([
+    new ToolMessage({ content: "sunny", tool_call_id: "call_1" }),
+  ]);
+
+  expect(result).toEqual([{ role: "tool", content: "sunny" }]);
+});
+
+test("convertToOllamaMessages does not reuse a tool name once its result is sent", () => {
+  const result = convertToOllamaMessages([
+    new AIMessage({
+      content: "",
+      tool_calls: [
+        { id: "call_1", name: "get_weather", args: { city: "Tokyo" } },
+      ],
+    }),
+    new ToolMessage({ content: "sunny", tool_call_id: "call_1" }),
+    new ToolMessage({ content: "rainy", tool_call_id: "call_1" }),
+  ]);
+
+  expect(result.slice(1)).toEqual([
+    { role: "tool", content: "sunny", tool_name: "get_weather" },
+    { role: "tool", content: "rainy" },
+  ]);
+});
