@@ -88,7 +88,7 @@ describe("convertAnthropicStream", () => {
     });
   });
 
-  test("adds no response metadata when no cost is present", async () => {
+  test("adds only the provider to the response metadata when no cost is present", async () => {
     const events = await convert();
 
     expect(messageFinish(events).responseMetadata).toEqual({
