@@ -104,3 +104,36 @@ test("Test format", async () => {
 
   await expect(chainWithBoundModel.invoke({})).resolves.toEqual(schema);
 });
+
+test("partial returns a StructuredPrompt", async () => {
+  const schema = {
+    name: "yo",
+    description: "a structured output",
+    parameters: {
+      value: { type: "integer" },
+    },
+  };
+  const prompt = StructuredPrompt.fromMessagesAndSchema(
+    [["human", "{greeting}, {name}"]],
+    schema,
+    "jsonMode"
+  );
+
+  const partial = await prompt.partial({ greeting: "Hello" });
+
+  expect(partial).toBeInstanceOf(StructuredPrompt);
+  expect(partial).toMatchObject({ schema, method: "jsonMode" });
+  expect(partial.inputVariables).toEqual(["name"]);
+  const messages = await partial.formatMessages({ name: "Bob" });
+  expect(messages[0].content).toBe("Hello, Bob");
+
+  const model = new FakeStructuredChatModel({ responses: ["plain text"] });
+  await expect(partial.pipe(model).invoke({ name: "Bob" })).resolves.toEqual(
+    schema
+  );
+
+  // The original prompt is unchanged, and the result can be partialed again.
+  expect(prompt.inputVariables).toEqual(["greeting", "name"]);
+  const full = await partial.partial({ name: "Bob" });
+  await expect(full.pipe(model).invoke({})).resolves.toEqual(schema);
+});
