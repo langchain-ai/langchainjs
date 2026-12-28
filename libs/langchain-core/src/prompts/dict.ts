@@ -1,4 +1,5 @@
 import { Runnable } from "../runnables/base.js";
+import type { RunnableConfig } from "../runnables/config.js";
 import type { InputValues } from "../utils/types/index.js";
 import { TypedPromptInputValues } from "./base.js";
 import { parseTemplate, renderTemplate, TemplateFormat } from "./template.js";
@@ -49,9 +50,11 @@ export class DictPromptTemplate<
   }
 
   async invoke(
-    values: TypedPromptInputValues<InputValues>
+    values: TypedPromptInputValues<InputValues>,
+    options?: RunnableConfig
   ): Promise<RunOutput> {
     return await this._callWithConfig(this.format.bind(this), values, {
+      ...options,
       runType: "prompt",
     });
   }
