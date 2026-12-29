@@ -4,7 +4,12 @@ import { describe, it, expect } from "vitest";
 import { HumanMessage, ToolMessage } from "@langchain/core/messages";
 import { tool } from "@langchain/core/tools";
 import { registry } from "@langchain/langgraph/zod";
-import { Command } from "@langchain/langgraph";
+import {
+  Command,
+  MemorySaver,
+  ReducedValue,
+  StateSchema,
+} from "@langchain/langgraph";
 
 import { createMiddleware, createAgent } from "../index.js";
 import { FakeToolCallingModel } from "./utils.js";
@@ -254,6 +259,42 @@ describe("middleware state management", () => {
       middlewareCBeforeModelState: "CBefore",
       middlewareCAfterModelState: "middlewareCAfterModelState",
     });
+  });
+
+  it("should not write a thread's saved state again on later calls", async () => {
+    const checkpointer = new MemorySaver();
+    const middleware = createMiddleware({
+      name: "middleware",
+      stateSchema: new StateSchema({
+        log: new ReducedValue(z4.array(z4.string()).default([]), {
+          reducer: (current, next) => [...current, ...next],
+        }),
+        title: z4.string().default("untitled"),
+      }),
+    });
+    const agent = createAgent({
+      model: new FakeToolCallingModel(),
+      checkpointer,
+      middleware: [middleware],
+    });
+    const config = { configurable: { thread_id: "1" } };
+    const input = { messages: ["hi"] };
+    const saved = async () => (await checkpointer.getTuple(config))!.checkpoint;
+
+    await agent.invoke({ ...input, log: ["a"], title: "saved" }, config);
+    const before = await saved();
+
+    await agent.invoke(input, config);
+    for await (const _chunk of await agent.stream(input, config)) {
+      // Drain the stream so the run finishes.
+    }
+    const run = await agent.streamEvents(input, { ...config, version: "v3" });
+    await run.output;
+
+    const after = await saved();
+    expect(after.channel_values).toMatchObject({ log: ["a"], title: "saved" });
+    // Every write raises the version, even one of the same value.
+    expect(after.channel_versions.title).toBe(before.channel_versions.title);
   });
 });
 
