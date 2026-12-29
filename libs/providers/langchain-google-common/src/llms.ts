@@ -55,6 +55,9 @@ type ProxyChatInput<AuthOptions> = GoogleAIBaseLLMInput<AuthOptions> & {
 class ProxyChatGoogle<AuthOptions> extends ChatGoogleBase<AuthOptions> {
   constructor(fields: ProxyChatInput<AuthOptions>) {
     super(fields);
+    // The connection holds the client and its credentials, so keep it out of
+    // the serialized model that callbacks receive.
+    delete this.lc_kwargs.connection;
     this._addVersion("@langchain/google-common", __PKG_VERSION__);
   }
 
@@ -80,6 +83,7 @@ export abstract class GoogleBaseLLM<AuthOptions>
   get lc_secrets(): { [key: string]: string } | undefined {
     return {
       authOptions: "GOOGLE_AUTH_OPTIONS",
+      apiKey: "GOOGLE_API_KEY",
     };
   }
 

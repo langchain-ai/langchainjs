@@ -193,6 +193,7 @@ export abstract class ChatGoogleBase<AuthOptions>
   get lc_secrets(): { [key: string]: string } | undefined {
     return {
       authOptions: "GOOGLE_AUTH_OPTIONS",
+      apiKey: "GOOGLE_API_KEY",
     };
   }
 
