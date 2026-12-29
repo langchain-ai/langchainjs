@@ -70,7 +70,9 @@ const documents = [
   }),
 ];
 
-await vectorStore.addDocuments(documents, { ids: ["doc1", "doc2"] });
+// The default id column is a UUID
+const ids = [crypto.randomUUID(), crypto.randomUUID()];
+await vectorStore.addDocuments(documents, { ids });
 ```
 
 ### Similarity Search
@@ -115,7 +117,7 @@ Available filter operators: `in`, `notIn`, `gt`, `gte`, `lt`, `lte`, `neq`, `arr
 
 ```typescript
 // Delete by IDs
-await vectorStore.delete({ ids: ["doc1"] });
+await vectorStore.delete({ ids: [ids[0]] });
 
 // Delete by metadata filter
 await vectorStore.delete({ filter: { source: "blog" } });
