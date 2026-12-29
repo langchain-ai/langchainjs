@@ -5,6 +5,7 @@ import { tool } from "@langchain/core/tools";
 import {
   piiMiddleware,
   PIIDetectionError,
+  applyStrategy,
   detectEmail,
   detectCreditCard,
   detectIP,
@@ -132,6 +133,56 @@ describe("IP Detection", () => {
     const matches = detectIP(content);
 
     expect(matches.length).toBe(0);
+  });
+
+  it.each([
+    "2001:0DB8:0:0:0:0:0:1",
+    "2001:db8::1",
+    "::1",
+    "::",
+    "fe80::abcd",
+    "::ffff:192.0.2.1",
+  ])("should detect the IPv6 address %s", (address) => {
+    const content = `Connect to [${address}]:443 or 192.0.2.2.`;
+    const matches = detectIP(content);
+
+    expect(matches.map((match) => match.text)).toEqual([address, "192.0.2.2"]);
+    for (const { text, start, end } of matches) {
+      expect(content.slice(start, end)).toBe(text);
+    }
+  });
+
+  it.each([
+    "12:30:45",
+    "00:1A:2B:3C:4D:5E",
+    "std::vector",
+    "2001:db8:::1",
+    "2001:db8::1g",
+    "1:2:3:4:5:6:7:8:9",
+  ])("should not detect %s as an IP", (text) => {
+    expect(detectIP(`Value: ${text}.`)).toEqual([]);
+  });
+
+  it("should detect an IPv4 address that follows a clock time", () => {
+    expect(detectIP("12:30:45:10.0.0.1 connected")).toEqual([
+      { text: "10.0.0.1", start: 9, end: 17 },
+    ]);
+  });
+
+  it("should not backtrack on long input", () => {
+    const n = 200_000;
+
+    expect(detectIP(`${"a:".repeat(n)}g`)).toEqual([]);
+    expect(detectIP(`${"a".repeat(n)}g`)).toEqual([]);
+    expect(detectIP(`1:2:${"a".repeat(n)}.1.1.1.g`)).toEqual([]);
+  });
+
+  it("should mask an IPv6 address completely", () => {
+    const content = "From 2001:db8::1 and ::1 to 192.168.1.100";
+
+    expect(applyStrategy(content, detectIP(content), "mask", "ip")).toBe(
+      "From **** and **** to *********.100"
+    );
   });
 });
 
