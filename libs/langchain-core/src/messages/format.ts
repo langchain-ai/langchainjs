@@ -48,12 +48,12 @@ function convertToPrettyString(message: BaseMessage): string {
     }
   }
 
-  // Add content if it's a string and not empty
-  if (typeof message.content === "string" && message.content.trim()) {
+  const { text } = message;
+  if (text.trim()) {
     if (lines.length > 1) {
       lines.push(""); // blank line before content
     }
-    lines.push(message.content);
+    lines.push(text);
   }
 
   return lines.join("\n");
