@@ -350,11 +350,20 @@ export function convertToV1FromAnthropicMessage(
         _isString(block.name) &&
         _isString(block.id)
       ) {
+        // After streaming, `block.input` is the joined `input_json_delta`
+        // text while `message.tool_calls` already carries the parsed args.
+        // Prefer the parsed args of the tool call with the same id.
+        const toolCall = _isString(block.input)
+          ? message.tool_calls?.find((toolCall) => toolCall.id === block.id)
+          : undefined;
         yield {
           type: "tool_call",
           id: block.id,
           name: block.name,
-          args: block.input,
+          args:
+            toolCall !== undefined && _isObject(toolCall.args)
+              ? toolCall.args
+              : block.input,
         };
         continue;
       }
