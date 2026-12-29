@@ -538,6 +538,45 @@ test("failed discovery releases its client and can be retried", async () => {
   await adapter.close();
 });
 
+test.each(["listResources", "listResourceTemplates"] as const)(
+  "%s queries servers concurrently and preserves requested order",
+  async (method) => {
+    mockConnect();
+    vi.spyOn(SDKClient.prototype, "listTools").mockResolvedValue({ tools: [] });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const response = (name: string) => ({
+      resources: [{ name, uri: "file:///example" }],
+      resourceTemplates: [{ name, uriTemplate: "file:///{path}" }],
+    });
+    const list = vi
+      .spyOn(SDKClient.prototype, method)
+      .mockImplementationOnce(async () => {
+        await held;
+        return response("slow");
+      })
+      .mockResolvedValueOnce(response("fast"));
+    const adapter = new MCPAdapter({
+      servers: { first: connection, second: connection },
+    });
+    const pending = adapter[method]("second", "first");
+
+    try {
+      await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+      release();
+      const result = await pending;
+      expect(Object.keys(result)).toEqual(["second", "first"]);
+      expect(result.second[0].name).toBe("slow");
+      expect(result.first[0].name).toBe("fast");
+    } finally {
+      release();
+      await adapter.close();
+    }
+  }
+);
+
 test("resource discovery failure is not an empty catalog", async () => {
   mockConnect();
   vi.spyOn(SDKClient.prototype, "listTools").mockResolvedValue({ tools: [] });
