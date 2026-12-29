@@ -306,6 +306,156 @@ describe("PGVectorStore", () => {
       expect(insertCalls.length).toBe(3);
     });
 
+    test("updates existing rows when ids are provided", async () => {
+      const pool = createMockPool();
+      const store = new PGVectorStore(new MockEmbeddings(), {
+        tableName: "test_table",
+        pool,
+      });
+
+      await store.addVectors(
+        [[0.1, 0.2]],
+        [new Document({ pageContent: "test", metadata: {} })],
+        { ids: ["test-id-1"] }
+      );
+
+      const [query, values] = pool.query.mock.calls[0];
+      expect(query).toContain(
+        'ON CONFLICT ("id") DO UPDATE SET "text" = EXCLUDED."text", "embedding" = EXCLUDED."embedding", "metadata" = EXCLUDED."metadata"'
+      );
+      expect(values).toContain("test-id-1");
+    });
+
+    test("uses custom column names in the ON CONFLICT clause", async () => {
+      const pool = createMockPool();
+      const store = new PGVectorStore(new MockEmbeddings(), {
+        tableName: "test_table",
+        pool,
+        columns: {
+          idColumnName: "doc_id",
+          vectorColumnName: "vec",
+          contentColumnName: "body",
+          metadataColumnName: "meta",
+        },
+      });
+
+      await store.addVectors(
+        [[0.1, 0.2]],
+        [new Document({ pageContent: "test", metadata: {} })],
+        { ids: ["test-id-1"] }
+      );
+
+      const [query] = pool.query.mock.calls[0];
+      expect(query).toContain(
+        'ON CONFLICT ("doc_id") DO UPDATE SET "body" = EXCLUDED."body", "vec" = EXCLUDED."vec", "meta" = EXCLUDED."meta"'
+      );
+    });
+
+    describe("with a collection", () => {
+      function createCollectionStore(
+        idsInOtherCollections: string[],
+        chunkSize?: number
+      ) {
+        const pool = createMockPool();
+        pool.query.mockImplementation(
+          async (query: string, values: string[][]) => {
+            if (query.includes("SELECT uuid")) {
+              return { rows: [{ uuid: "collection-1" }] };
+            }
+            if (query.includes("IS DISTINCT FROM")) {
+              const foundIds = values[0].filter((id) =>
+                idsInOtherCollections.includes(id)
+              );
+              return { rows: foundIds.map((id) => ({ id })) };
+            }
+            return { rows: [] };
+          }
+        );
+        const store = new PGVectorStore(new MockEmbeddings(), {
+          tableName: "test_table",
+          pool,
+          collectionTableName: "collections",
+          chunkSize,
+        });
+        return { pool, store };
+      }
+
+      function findInsertCall(pool: ReturnType<typeof createMockPool>) {
+        return pool.query.mock.calls.find(([query]: [string]) =>
+          query.includes("INSERT INTO test_table")
+        );
+      }
+
+      test("only updates rows of the same collection", async () => {
+        const { pool, store } = createCollectionStore([]);
+
+        await store.addVectors(
+          [[0.1, 0.2]],
+          [new Document({ pageContent: "test", metadata: {} })],
+          { ids: ["test-id-1"] }
+        );
+
+        const [query, values] = findInsertCall(pool);
+        expect(query).toContain(
+          'WHERE target."collection_id" = EXCLUDED."collection_id"'
+        );
+        expect(query).not.toContain(', "collection_id" = EXCLUDED');
+        expect(values).toContain("collection-1");
+      });
+
+      test("throws before writing when an id is in another collection", async () => {
+        const { pool, store } = createCollectionStore(["test-id-1"]);
+
+        await expect(
+          store.addVectors(
+            [[0.1, 0.2]],
+            [new Document({ pageContent: "test", metadata: {} })],
+            { ids: ["test-id-1"] }
+          )
+        ).rejects.toThrow(
+          "Error inserting: 1 of 1 ids already exist outside this collection."
+        );
+        expect(findInsertCall(pool)).toBeUndefined();
+      });
+
+      test("checks the ids of each chunk", async () => {
+        const { pool, store } = createCollectionStore(["test-id-2"], 1);
+
+        await expect(
+          store.addVectors(
+            [[0.1], [0.2]],
+            [
+              new Document({ pageContent: "first", metadata: {} }),
+              new Document({ pageContent: "second", metadata: {} }),
+            ],
+            { ids: ["test-id-1", "test-id-2"] }
+          )
+        ).rejects.toThrow("1 of 1 ids already exist outside this collection.");
+
+        const insertCalls = pool.query.mock.calls.filter(([query]: [string]) =>
+          query.includes("INSERT INTO test_table")
+        );
+        expect(insertCalls).toHaveLength(1);
+        expect(insertCalls[0][1]).toContain("test-id-1");
+      });
+    });
+
+    test("does not add an ON CONFLICT clause without ids", async () => {
+      const pool = createMockPool();
+      const store = new PGVectorStore(new MockEmbeddings(), {
+        tableName: "test_table",
+        pool,
+      });
+
+      await store.addVectors(
+        [[0.1, 0.2]],
+        [new Document({ pageContent: "test", metadata: {} })]
+      );
+
+      const [query] = pool.query.mock.calls[0];
+      expect(query).not.toContain("ON CONFLICT");
+    });
+
     test("wraps insertion errors", async () => {
       const pool = createMockPool();
       pool.query.mockRejectedValueOnce(new Error("connection refused"));
