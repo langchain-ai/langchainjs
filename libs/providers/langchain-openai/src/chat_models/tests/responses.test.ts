@@ -370,6 +370,74 @@ describe("tool_choice", () => {
     const params = model.invocationParams({ tools });
     expect(params.tool_choice).toBeUndefined();
   });
+
+  it("flattens Chat Completions allowed_tools, including nested function entries", () => {
+    const params = model.invocationParams({
+      tools,
+      tool_choice: {
+        type: "allowed_tools",
+        allowed_tools: {
+          mode: "required",
+          tools: [
+            { type: "function", function: { name: "lookup" } },
+            { type: "function", name: "other" },
+            { type: "web_search_preview" },
+          ],
+        },
+      },
+    });
+
+    expect(params.tool_choice).toEqual({
+      type: "allowed_tools",
+      mode: "required",
+      tools: [
+        { type: "function", name: "lookup" },
+        { type: "function", name: "other" },
+        { type: "web_search_preview" },
+      ],
+    });
+  });
+
+  it("flattens Chat Completions custom tool_choice", () => {
+    const params = model.invocationParams({
+      tools,
+      tool_choice: { type: "custom", custom: { name: "grammar_tool" } },
+    });
+
+    expect(params.tool_choice).toEqual({
+      type: "custom",
+      name: "grammar_tool",
+    });
+  });
+
+  it("preserves already-native Responses allowed_tools", () => {
+    const tool_choice = {
+      type: "allowed_tools" as const,
+      mode: "required" as const,
+      tools: [{ type: "function" as const, name: "lookup" }],
+    };
+
+    expect(model.invocationParams({ tools, tool_choice }).tool_choice).toBe(
+      tool_choice
+    );
+  });
+
+  it("preserves already-native Responses custom tool_choice", () => {
+    const tool_choice = { type: "custom" as const, name: "grammar_tool" };
+
+    expect(model.invocationParams({ tools, tool_choice }).tool_choice).toBe(
+      tool_choice
+    );
+  });
+
+  it.each([
+    ["web_search_preview", { type: "web_search_preview" as const }],
+    ["file_search", { type: "file_search" as const }],
+  ])("preserves built-in %s tool choices", (_type, tool_choice) => {
+    expect(model.invocationParams({ tools, tool_choice }).tool_choice).toBe(
+      tool_choice
+    );
+  });
 });
 
 describe("_generate with streaming", () => {
