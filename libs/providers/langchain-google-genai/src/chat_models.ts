@@ -1070,6 +1070,7 @@ export class ChatGoogleGenerativeAI
     let prevPromptTokenCount = 0;
     let prevCandidatesTokenCount = 0;
     let prevTotalTokenCount = 0;
+    const prevInputTokenDetails: Record<string, number> = {};
     let index = 0;
     for await (const response of stream) {
       if (options.signal?.aborted) {
@@ -1110,6 +1111,23 @@ export class ChatGoogleGenerativeAI
           newTotalTokenCount - prevTotalTokenCount
         );
         prevTotalTokenCount = newTotalTokenCount;
+
+        // `input_token_details` (e.g. `cache_read`) is also cumulative on every
+        // chunk, and is summed when chunks are concatenated, so it needs the
+        // same delta treatment or it is counted once per chunk. Track the
+        // highest value seen so the deltas still add up to the final count if
+        // a chunk reports a lower value partway through.
+        const inputTokenDetails = usageMetadata.input_token_details as
+          | Record<string, number | undefined>
+          | undefined;
+        if (inputTokenDetails) {
+          for (const [key, value] of Object.entries(inputTokenDetails)) {
+            if (typeof value !== "number") continue;
+            const prev = prevInputTokenDetails[key] ?? 0;
+            inputTokenDetails[key] = Math.max(0, value - prev);
+            prevInputTokenDetails[key] = Math.max(prev, value);
+          }
+        }
       }
 
       const chunk = convertResponseContentToChatGenerationChunk(response, {
