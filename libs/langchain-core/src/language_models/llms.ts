@@ -399,10 +399,14 @@ export abstract class BaseLLM<
       })
     );
 
-    // Map run managers to the results before filtering out null results
+    // Map original indices and run managers to the results before filtering out null results.
     // Null results are just absent from the cache.
     const cachedResults = results
-      .map((result, index) => ({ result, runManager: runManagers?.[index] }))
+      .map((result, index) => ({
+        result,
+        index,
+        runManager: runManagers?.[index],
+      }))
       .filter(
         ({ result }) =>
           (result.status === "fulfilled" && result.value != null) ||
@@ -412,44 +416,46 @@ export abstract class BaseLLM<
     // Handle results and call run managers
     const generations: Generation[][] = [];
     await Promise.all(
-      cachedResults.map(async ({ result: promiseResult, runManager }, i) => {
-        if (promiseResult.status === "fulfilled") {
-          const result = promiseResult.value as Generation[];
-          generations[i] = result.map((result) => {
-            result.generationInfo = {
-              ...result.generationInfo,
-              tokenUsage: {},
-            };
-            return result;
-          });
-          if (result.length) {
-            await runManager?.handleLLMNewToken(result[0].text);
+      cachedResults.map(
+        async ({ result: promiseResult, index, runManager }) => {
+          if (promiseResult.status === "fulfilled") {
+            const result = promiseResult.value as Generation[];
+            generations[index] = result.map((result) => {
+              result.generationInfo = {
+                ...result.generationInfo,
+                tokenUsage: {},
+              };
+              return result;
+            });
+            if (result.length) {
+              await runManager?.handleLLMNewToken(result[0].text);
+            }
+            return runManager?.handleLLMEnd(
+              {
+                generations: [result],
+              },
+              undefined,
+              undefined,
+              undefined,
+              {
+                cached: true,
+              }
+            );
+          } else {
+            // status === "rejected"
+            await runManager?.handleLLMError(
+              promiseResult.reason,
+              undefined,
+              undefined,
+              undefined,
+              {
+                cached: true,
+              }
+            );
+            return Promise.reject(promiseResult.reason);
           }
-          return runManager?.handleLLMEnd(
-            {
-              generations: [result],
-            },
-            undefined,
-            undefined,
-            undefined,
-            {
-              cached: true,
-            }
-          );
-        } else {
-          // status === "rejected"
-          await runManager?.handleLLMError(
-            promiseResult.reason,
-            undefined,
-            undefined,
-            undefined,
-            {
-              cached: true,
-            }
-          );
-          return Promise.reject(promiseResult.reason);
         }
-      })
+      )
     );
 
     const output = {
