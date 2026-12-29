@@ -1,8 +1,10 @@
 import { test, expect } from "vitest";
 import { FakeStreamingLLM } from "../../utils/testing/index.js";
 import { BytesOutputParser } from "../bytes.js";
+import { OutputParserException } from "../base.js";
 import {
   CommaSeparatedListOutputParser,
+  CustomListOutputParser,
   ListOutputParser,
   MarkdownListOutputParser,
   NumberedListOutputParser,
@@ -27,6 +29,31 @@ async function acc(iter: AsyncGenerator<string[]>): Promise<string[][]> {
   }
   return acc;
 }
+
+test("CustomListOutputParser validates the length of the complete stream", async () => {
+  const parser = new CustomListOutputParser({ length: 3, separator: "\n" });
+  async function* chunks() {
+    yield "one\n";
+    yield "two\nth";
+    yield "ree";
+  }
+  expect(await acc(parser.transform(chunks(), {}))).toEqual([
+    ["one"],
+    ["two"],
+    ["three"],
+  ]);
+});
+
+test("CustomListOutputParser rejects a stream with too few items", async () => {
+  const parser = new CustomListOutputParser({ length: 3 });
+  async function* chunks() {
+    yield "one,";
+    yield "two";
+  }
+  await expect(acc(parser.transform(chunks(), {}))).rejects.toThrow(
+    OutputParserException
+  );
+});
 
 const listTestCases: [new () => ListOutputParser, string, string[]][] = [
   [CommaSeparatedListOutputParser, "a,b,c", ["a", "b", "c"]],

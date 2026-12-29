@@ -114,6 +114,24 @@ export class CustomListOutputParser extends ListOutputParser {
     this.separator = separator || ",";
   }
 
+  override async *_transform(
+    inputGenerator: AsyncGenerator<string | BaseMessage>
+  ): AsyncGenerator<string[]> {
+    if (this.length === undefined) {
+      yield* super._transform(inputGenerator);
+      return;
+    }
+
+    // The required item count applies to the full response, not each chunk.
+    let text = "";
+    for await (const input of inputGenerator) {
+      text += typeof input === "string" ? input : input.text;
+    }
+    for (const item of await this.parse(text)) {
+      yield [item];
+    }
+  }
+
   /**
    * Parses the given text into an array of strings, using the specified
    * separator. If the parsing fails or the number of items in the list
