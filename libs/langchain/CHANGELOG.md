@@ -1,5 +1,11 @@
 # langchain
 
+## 1.6.16
+
+### Patch Changes
+
+- [#12679](https://github.com/langchain-ai/langchainjs/pull/12679) [`118f113`](https://github.com/langchain-ai/langchainjs/commit/118f1132b5a7fb641030f6e763022d0e134248db) Thanks [@eliornl](https://github.com/eliornl)! - fix(langchain): `createAgent` with middleware no longer passes a thread's saved state back in as input on every call. Reducers ran again on saved values, so a list that a hook appends to once per call held 15 items after 4 calls instead of 4, and every other field was saved again.
+
 ## 1.6.15
 
 ### Patch Changes
