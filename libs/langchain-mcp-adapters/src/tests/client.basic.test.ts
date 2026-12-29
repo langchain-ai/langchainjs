@@ -1029,6 +1029,47 @@ describe("MultiServerMCPClient", () => {
         ]);
       });
 
+      test("explains a collision that the server-name prefix itself creates", async () => {
+        // "a" + "b_c" and "a_b" + "c" both become "a_b_c".
+        mockClientsWithTools(
+          [{ name: "b_c", description: "Tool b_c", inputSchema: {} }],
+          [{ name: "c", description: "Tool c", inputSchema: {} }]
+        );
+
+        const client = new MultiServerMCPClient({
+          mcpServers: {
+            a: {
+              mode: "legacy",
+              transport: "stdio",
+              command: "python",
+              args: ["./a.py"],
+            },
+            a_b: {
+              mode: "legacy",
+              transport: "stdio",
+              command: "python",
+              args: ["./a_b.py"],
+            },
+          },
+        });
+
+        let error: unknown;
+        try {
+          await client.listTools();
+        } catch (caught) {
+          error = caught;
+        }
+
+        expect(error).toBeInstanceOf(MCPClientError);
+        const message = (error as Error).message;
+        expect(message).toContain('"a_b_c"');
+        expect(message).toContain('"a"');
+        expect(message).toContain('"a_b"');
+        expect(message).toMatch(/rename/i);
+        // Prefixing is already on, so recommending it is wrong.
+        expect(message).not.toMatch(/prefixToolNameWithServerName/);
+      });
+
       test("listToolsets keeps the duplicate name, one per server", async () => {
         mockClientsWithTools(
           [{ name: "search", description: "Search alpha", inputSchema: {} }],
