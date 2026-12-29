@@ -199,6 +199,25 @@ export function handleConverseStreamContentBlockDelta(
         ],
       }),
     });
+  } else if (contentBlockDelta.delta.citation) {
+    // Same block shape as `citationsContent` in non-streaming responses. The
+    // index keeps each citation block apart from the text streamed at other
+    // indices, and citations for one block are concatenated when merged.
+    const index = contentBlockDelta.contentBlockIndex;
+    return new ChatGenerationChunk({
+      text: "",
+      message: new AIMessageChunk({
+        content: [
+          {
+            type: "citations_content",
+            citationsContent: {
+              citations: [contentBlockDelta.delta.citation],
+            },
+            ...(index !== undefined ? { index } : {}),
+          },
+        ],
+      }),
+    });
   } else {
     throw new Error(
       `Unsupported content block type(s): ${JSON.stringify(

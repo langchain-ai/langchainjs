@@ -282,3 +282,97 @@ describe("thinking token usage conversion", () => {
     });
   });
 });
+
+describe("citation stream deltas", () => {
+  const citation: Bedrock.CitationsDelta = {
+    title: "doc",
+    sourceContent: [{ text: "quoted" }],
+    location: { documentChar: { documentIndex: 0, start: 0, end: 6 } },
+  };
+
+  test("maps a citation delta to a citations_content block", () => {
+    const chunk = handleConverseStreamContentBlockDelta({
+      contentBlockIndex: 1,
+      delta: { citation },
+    });
+
+    expect(chunk.text).toBe("");
+    expect(chunk.message.content).toEqual([
+      {
+        type: "citations_content",
+        citationsContent: { citations: [citation] },
+        index: 1,
+      },
+    ]);
+  });
+
+  test("keeps streamed text and merges citations of the same block", () => {
+    const secondCitation: Bedrock.CitationsDelta = {
+      title: "doc",
+      sourceContent: [{ text: "more" }],
+      location: { documentChar: { documentIndex: 0, start: 10, end: 14 } },
+    };
+    const chunks = [
+      handleConverseStreamContentBlockDelta({
+        contentBlockIndex: 0,
+        delta: { text: "Per the doc, " },
+      }),
+      handleConverseStreamContentBlockDelta({
+        contentBlockIndex: 1,
+        delta: { citation },
+      }),
+      handleConverseStreamContentBlockDelta({
+        contentBlockIndex: 1,
+        delta: { citation: secondCitation },
+      }),
+    ];
+
+    const result = chunks
+      .map((chunk) => chunk.message)
+      .reduce((acc: AIMessageChunk, chunk) => concat(acc, chunk));
+
+    expect(result.content).toEqual([
+      { type: "text", text: "Per the doc, " },
+      {
+        type: "citations_content",
+        citationsContent: { citations: [citation, secondCitation] },
+        index: 1,
+      },
+    ]);
+  });
+
+  test("exposes streamed citations as annotations in contentBlocks", () => {
+    const text = handleConverseStreamContentBlockDelta({
+      contentBlockIndex: 0,
+      delta: { text: "Per the doc, " },
+    });
+    const cited = handleConverseStreamContentBlockDelta({
+      contentBlockIndex: 1,
+      delta: { citation },
+    });
+    const metadata = handleConverseStreamMetadata(
+      { usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 } },
+      { streamUsage: false }
+    );
+
+    const result = concat(
+      concat(text.message, cited.message),
+      metadata.message
+    );
+
+    expect(result.contentBlocks).toContainEqual(
+      expect.objectContaining({
+        type: "text",
+        annotations: [
+          {
+            type: "citation",
+            citedText: "quoted",
+            source: "0",
+            startIndex: 0,
+            endIndex: 6,
+          },
+        ],
+      })
+    );
+  });
+});
