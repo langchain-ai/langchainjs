@@ -1,5 +1,9 @@
 import type { ContentBlock } from "./content/index.js";
-import type { ResponseMetadata, UsageMetadata } from "./metadata.js";
+import type {
+  MessageResponseMetadata,
+  ResponseMetadata,
+  UsageMetadata,
+} from "./metadata.js";
 import type { $MergeDiscriminatedUnion, $MergeObjects } from "./utils.js";
 
 /**
@@ -485,15 +489,15 @@ export interface StandardMessageStructure extends MessageStructure {
     };
     human: {
       /** Metadata about the human message */
-      response_metadata: Record<string, unknown>;
+      response_metadata: MessageResponseMetadata;
     };
     system: {
       /** Metadata about the system message */
-      response_metadata: Record<string, unknown>;
+      response_metadata: MessageResponseMetadata;
     };
     tool: {
       /** Metadata about the tool message */
-      response_metadata: Record<string, unknown>;
+      response_metadata: MessageResponseMetadata;
     };
   };
 }
@@ -840,11 +844,6 @@ export interface Message<
   name?: string;
   /** Array of content blocks that make up the message content */
   content: $InferMessageContent<TStructure, TRole>;
-  /**
-   * Optional RFC 3339 / ISO-8601 timestamp string for when this message was created
-   * (explicit offsets on strings are preserved; `Date` inputs are normalized to UTC `Z`).
-   */
-  timestamp?: string;
   /** Metadata about the message */
   response_metadata?: Partial<$InferResponseMetadata<TStructure, TRole>>;
 }

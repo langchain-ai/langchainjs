@@ -191,7 +191,6 @@ export class ToolMessageChunk<
 
   concat(chunk: ToolMessageChunk<TStructure>) {
     const Cls = this.constructor as Constructor<this>;
-    const timestamp = this.timestamp ?? chunk.timestamp;
     return new Cls({
       content: mergeContent(this.content, chunk.content),
       additional_kwargs: _mergeDicts(
@@ -206,7 +205,6 @@ export class ToolMessageChunk<
       tool_call_id: this.tool_call_id,
       id: this.id ?? chunk.id,
       status: _mergeStatus(this.status, chunk.status),
-      ...(timestamp !== undefined ? { timestamp } : {}),
     });
   }
 

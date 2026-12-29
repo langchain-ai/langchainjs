@@ -45,12 +45,10 @@ export class SystemMessage<
         response_metadata: this.response_metadata,
         id: this.id,
         name: this.name,
-        ...(this.timestamp !== undefined ? { timestamp: this.timestamp } : {}),
       } as SystemMessageFields<TStructure>);
     }
 
     if (SystemMessage.isInstance(chunk)) {
-      const timestamp = this.timestamp ?? chunk.timestamp;
       return new SystemMessage({
         content: mergeContent(this.content, chunk.content),
         additional_kwargs: {
@@ -63,7 +61,6 @@ export class SystemMessage<
         },
         id: this.id ?? chunk.id,
         name: this.name ?? chunk.name,
-        ...(timestamp !== undefined ? { timestamp } : {}),
       } as SystemMessageFields<TStructure>);
     }
 
@@ -102,7 +99,6 @@ export class SystemMessageChunk<
 
   concat(chunk: SystemMessageChunk<TStructure>) {
     const Cls = this.constructor as Constructor<this>;
-    const timestamp = this.timestamp ?? chunk.timestamp;
     return new Cls({
       content: mergeContent(this.content, chunk.content),
       additional_kwargs: _mergeDicts(
@@ -114,7 +110,6 @@ export class SystemMessageChunk<
         chunk.response_metadata
       ),
       id: this.id ?? chunk.id,
-      ...(timestamp !== undefined ? { timestamp } : {}),
     });
   }
 

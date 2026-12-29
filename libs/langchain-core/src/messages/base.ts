@@ -31,7 +31,6 @@ export interface StoredMessageData {
   // oxlint-disable-next-line @typescript-eslint/no-explicit-any
   response_metadata?: Record<string, any>;
   id?: string;
-  timestamp?: string;
 }
 
 export interface StoredMessage {
@@ -73,11 +72,6 @@ export type BaseMessageFields<
 > = Pick<Message, "id" | "name"> & {
   content?: $InferMessageContent<TStructure, TRole>;
   contentBlocks?: Array<ContentBlock.Standard>;
-  /**
-   * Optional RFC 3339 / ISO-8601 timestamp string or `Date` for when this message was created
-   * (explicit offsets on strings are preserved; `Date` inputs are normalized to UTC `Z`).
-   */
-  timestamp?: string | Date | null;
   /** @deprecated */
   additional_kwargs?: {
     /**
@@ -92,24 +86,6 @@ export type BaseMessageFields<
   };
   response_metadata?: Partial<$InferResponseMetadata<TStructure, TRole>>;
 };
-
-function normalizeTimestamp(
-  timestamp: string | Date | null | undefined
-): string | undefined {
-  if (timestamp == null) {
-    return undefined;
-  }
-  if (typeof timestamp === "string") {
-    return timestamp;
-  }
-  if (
-    typeof timestamp === "object" &&
-    typeof timestamp.toISOString === "function"
-  ) {
-    return timestamp.toISOString();
-  }
-  return undefined;
-}
 
 /**
  * Normalize non-string `firstContent` to a block array for merge/spread.
@@ -279,12 +255,6 @@ export abstract class BaseMessage<
 
   content: $InferMessageContent<TStructure, TRole>;
 
-  /**
-   * Optional RFC 3339 / ISO-8601 timestamp string for when this message was created
-   * (explicit offsets on strings are preserved; `Date` inputs are normalized to UTC `Z`).
-   */
-  timestamp?: string;
-
   additional_kwargs: NonNullable<
     BaseMessageFields<TStructure, TRole>["additional_kwargs"]
   >;
@@ -331,17 +301,7 @@ export abstract class BaseMessage<
     if (!fields.response_metadata) {
       fields.response_metadata = {};
     }
-    const normalizedTimestamp = normalizeTimestamp(fields.timestamp);
-    let superFields = fields;
-    if (normalizedTimestamp !== undefined) {
-      if (fields.timestamp !== normalizedTimestamp) {
-        superFields = { ...fields, timestamp: normalizedTimestamp };
-      }
-    } else if ("timestamp" in fields) {
-      const { timestamp: _timestamp, ...rest } = fields;
-      superFields = rest as BaseMessageFields<TStructure, TRole>;
-    }
-    super(superFields);
+    super(fields);
     this.name = fields.name;
     if (fields.content === undefined && fields.contentBlocks !== undefined) {
       this.content = fields.contentBlocks as $InferMessageContent<
@@ -361,27 +321,6 @@ export abstract class BaseMessage<
     }
     this.additional_kwargs = fields.additional_kwargs;
     this.id = fields.id;
-    let timestampValue = normalizedTimestamp;
-    Object.defineProperty(this, "timestamp", {
-      get: () => timestampValue,
-      set: (value: string | undefined) => {
-        const normalized = normalizeTimestamp(value);
-        timestampValue = normalized;
-        if (
-          this.lc_kwargs != null &&
-          typeof this.lc_kwargs === "object" &&
-          !Array.isArray(this.lc_kwargs)
-        ) {
-          if (normalized !== undefined) {
-            this.lc_kwargs.timestamp = normalized;
-          } else {
-            delete this.lc_kwargs.timestamp;
-          }
-        }
-      },
-      enumerable: true,
-      configurable: true,
-    });
   }
 
   /** Get text content of the message. */
@@ -432,7 +371,6 @@ export abstract class BaseMessage<
       name: this.name,
       additional_kwargs: this.additional_kwargs,
       response_metadata: this.response_metadata,
-      ...(this.timestamp !== undefined ? { timestamp: this.timestamp } : {}),
     };
   }
 
@@ -1108,11 +1046,6 @@ export type MessageFieldWithRole = {
   role: MessageType;
   content: MessageContent;
   name?: string;
-  /**
-   * Optional RFC 3339 / ISO-8601 timestamp string or `Date` for when this message was created
-   * (explicit offsets on strings are preserved; `Date` inputs are normalized to UTC `Z`).
-   */
-  timestamp?: string | Date | null;
 } & Record<string, unknown>;
 
 export function _isMessageFieldWithRole(

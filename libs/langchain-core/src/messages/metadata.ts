@@ -1,7 +1,19 @@
 import { _mergeDicts } from "./base.js";
 import type { MessageOutputVersion } from "./message.js";
 
-export type ResponseMetadata = {
+type MessageCreationMetadata = {
+  /**
+   * When stamped by an agent runtime, the message creation time as a UTC ISO 8601
+   * string. Providers can also supply their own values, such as numeric epochs.
+   * Check the value is a string before treating it as a runtime stamp.
+   */
+  created_at?: unknown;
+};
+
+export type MessageResponseMetadata = Record<string, unknown> &
+  MessageCreationMetadata;
+
+export type ResponseMetadata = MessageCreationMetadata & {
   model_provider?: string;
   model_name?: string;
   output_version?: MessageOutputVersion;
