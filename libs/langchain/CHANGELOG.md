@@ -1,5 +1,16 @@
 # langchain
 
+## 1.6.15
+
+### Patch Changes
+
+- [#12166](https://github.com/langchain-ai/langchainjs/pull/12166) [`7d0effb`](https://github.com/langchain-ai/langchainjs/commit/7d0effb30091afd9e5c37de024b5e6b018cf364d) Thanks [@tomwangcn](https://github.com/tomwangcn)! - Middleware lifecycle hooks now save only the fields they return. Before, a hook that returned any update also wrote the rest of the state again. That ran each field's reducer a second time, so appended lists doubled, and it saved the whole message list every time.
+
+  Two behavior changes follow:
+
+  - `streamMode: "updates"` shows only what the hook returned.
+  - A field that a hook assigns on `state` is no longer saved unless the hook returns it.
+
 ## 1.6.14
 
 ### Patch Changes
