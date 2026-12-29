@@ -42,7 +42,7 @@ export abstract class ListOutputParser extends BaseTransformOutputParser<
           // if there are multiple matches, yield all but the last one
           for (const match of matches.slice(0, -1)) {
             yield [match[1]];
-            doneIdx += (match.index ?? 0) + match[0].length;
+            doneIdx = (match.index ?? 0) + match[0].length;
           }
           // keep the last match in the buffer
           buffer = buffer.slice(doneIdx);

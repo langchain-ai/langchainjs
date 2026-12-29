@@ -82,4 +82,13 @@ for (const [Parser, input, output] of listTestCases) {
     expect(chunks).toEqual(output.map((x) => [x]));
     await expect(parser.parse(input)).resolves.toEqual(output);
   });
+
+  test(`${Parser.name} parses single chunk ${input} to ${output}`, async () => {
+    async function* singleChunkGenerator() {
+      yield input;
+    }
+    const parser = new Parser();
+    const chunks = await acc(parser.transform(singleChunkGenerator(), {}));
+    expect(chunks).toEqual(output.map((x) => [x]));
+  });
 }
