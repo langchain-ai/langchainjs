@@ -91,7 +91,7 @@ If you're upgrading to `langchain` v1.0 but want to keep using legacy functional
    import { LLMChain } from "langchain";
 
    // After (v1.0)
-   import { LLMChain } from "@langchain/classic";
+   import { LLMChain } from "@langchain/classic/chains";
    ```
 
 ### From `@langchain/classic` to `langchain` v1.0
@@ -174,7 +174,7 @@ console.log(result.text);
 import { ConversationalRetrievalQAChain } from "@langchain/classic/chains";
 import { ChatOpenAI } from "@langchain/openai";
 import { OpenAIEmbeddings } from "@langchain/openai";
-import { MemoryVectorStore } from "langchain/vectorstores/memory";
+import { MemoryVectorStore } from "@langchain/classic/vectorstores/memory";
 
 // Create vector store with documents
 const vectorStore = await MemoryVectorStore.fromTexts(
