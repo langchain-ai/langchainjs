@@ -209,6 +209,20 @@ export type ResponsesTool = NonNullable<
   OpenAIClient.Responses.ResponseCreateParams["tools"]
 >[number];
 
+function isFlatFunctionToolChoice(
+  toolChoice: unknown
+): toolChoice is { type: "function"; name: string } {
+  return (
+    typeof toolChoice === "object" &&
+    toolChoice !== null &&
+    "type" in toolChoice &&
+    toolChoice.type === "function" &&
+    !("function" in toolChoice) &&
+    "name" in toolChoice &&
+    typeof toolChoice.name === "string"
+  );
+}
+
 export function formatToOpenAIToolChoice(
   toolChoice?: OpenAIToolChoice
 ): OpenAIClient.ChatCompletionToolChoiceOption | undefined {
@@ -227,6 +241,11 @@ export function formatToOpenAIToolChoice(
         name: toolChoice,
       },
     };
+  } else if (isFlatFunctionToolChoice(toolChoice)) {
+    // `tool_choice` is typed to accept the Responses API shape too, so a
+    // flat `{ type: "function", name }` can reach Chat Completions, which
+    // requires the name nested under `function`.
+    return { type: "function", function: { name: toolChoice.name } };
   } else {
     return toolChoice;
   }

@@ -681,3 +681,52 @@ describe("ChatOpenAICompletions _generate with streaming", () => {
     }
   });
 });
+
+describe("ChatOpenAICompletions forced function tool choice", () => {
+  const tools = [
+    {
+      type: "function" as const,
+      function: {
+        name: "lookup",
+        parameters: { type: "object", properties: {} },
+      },
+    },
+  ];
+
+  it.each([
+    ["Responses", { type: "function" as const, name: "lookup" }],
+    [
+      "Chat Completions",
+      { type: "function" as const, function: { name: "lookup" } },
+    ],
+    ["bare tool name", "lookup"],
+  ])("serializes the %s format", (_format, tool_choice) => {
+    const model = new ChatOpenAICompletions({
+      model: "gpt-4o",
+      apiKey: "test-key",
+    });
+
+    expect(
+      model.invocationParams({
+        tools,
+        tool_choice: tool_choice as NonNullable<
+          Parameters<ChatOpenAICompletions["invocationParams"]>[0]
+        >["tool_choice"],
+      }).tool_choice
+    ).toEqual({ type: "function", function: { name: "lookup" } });
+  });
+
+  it("keeps string tool choices as they are", () => {
+    const model = new ChatOpenAICompletions({
+      model: "gpt-4o",
+      apiKey: "test-key",
+    });
+
+    expect(
+      model.invocationParams({ tools, tool_choice: "auto" }).tool_choice
+    ).toBe("auto");
+    expect(
+      model.invocationParams({ tools, tool_choice: "any" }).tool_choice
+    ).toBe("required");
+  });
+});
