@@ -5,6 +5,7 @@ import { tool } from "@langchain/core/tools";
 import {
   piiMiddleware,
   PIIDetectionError,
+  applyStrategy,
   detectEmail,
   detectCreditCard,
   detectIP,
@@ -775,6 +776,70 @@ describe("Custom Detector", () => {
       HumanMessage.isInstance(m)
     );
     expect(String(humanMessage?.content)).toContain("[REDACTED_CONFIDENTIAL]");
+  });
+
+  it("should replace matches that are not in order of position", async () => {
+    // The emails come first in the result whatever their position in the text
+    const detectEmailAndIP = (content: string): PIIMatch[] => [
+      ...detectEmail(content),
+      ...detectIP(content),
+    ];
+    const agent = createAgent({
+      model: new FakeToolCallingChatModel({
+        responses: [new AIMessage("Response")],
+      }),
+      middleware: [
+        piiMiddleware("contact", {
+          detector: detectEmailAndIP,
+          strategy: "redact",
+        }),
+      ],
+    });
+
+    const result = await agent.invoke({
+      messages: [new HumanMessage("IP: 10.0.0.1, Email: jane.doe@example.com")],
+    });
+
+    expect(result.messages[0].content).toBe(
+      "IP: [REDACTED_CONTACT], Email: [REDACTED_CONTACT]"
+    );
+  });
+
+  it.each(["redact", "mask", "hash"] as const)(
+    "should give the same %s result for any order of the matches",
+    (strategy) => {
+      const content =
+        "From a@test.com to jane.doe@example.com and bob@test.com";
+      const sorted = detectEmail(content);
+      const shuffled = [sorted[1], sorted[2], sorted[0]];
+      const expected = applyStrategy(content, sorted, strategy, "email");
+
+      expect(applyStrategy(content, shuffled, strategy, "email")).toBe(
+        expected
+      );
+      // The array belongs to the caller
+      expect(shuffled).toEqual([sorted[1], sorted[2], sorted[0]]);
+    }
+  );
+
+  it("should replace overlapping matches once", () => {
+    const content = "see http://10.0.0.1/users/jane-doe-42 now";
+    const url = detectUrl(content);
+    const ip = detectIP(content);
+    const tail = { text: "jane-doe-42 now", start: 26, end: 41 };
+
+    for (const matches of [
+      [...url, ...ip],
+      [...ip, ...url],
+      [...url, ...url],
+    ]) {
+      expect(applyStrategy(content, matches, "redact", "url")).toBe(
+        "see [REDACTED_URL] now"
+      );
+    }
+    expect(applyStrategy(content, [...url, tail], "redact", "url")).toBe(
+      "see [REDACTED_URL]"
+    );
   });
 
   it("should throw error for unknown builtin type without detector", () => {
