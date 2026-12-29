@@ -169,7 +169,6 @@ export abstract class MiddlewareNode<
           throw result.error;
         }
         return {
-          ...state,
           ...(result.result || {}),
           jumpTo: result.jumpTo,
         };

@@ -36,9 +36,21 @@ describe("middleware", () => {
     "afterModel",
     "afterAgent",
   ] as const)("%s partial updates", (hook) => {
-    it.each([false, true])(
-      "does not re-emit untouched reducer state (empty update: %s)",
-      async (emptyUpdate) => {
+    it.each([
+      { name: "empty update", update: {}, other: "initial" },
+      {
+        name: "partial update",
+        update: { other: "updated" },
+        other: "updated",
+      },
+      {
+        name: "terminate action",
+        update: { type: "terminate", result: { other: "updated" } },
+        other: "updated",
+      },
+    ])(
+      "does not re-emit untouched reducer state ($name)",
+      async ({ update, other }) => {
         const middleware = createMiddleware({
           name: "PartialUpdate",
           stateSchema: new StateSchema({
@@ -47,7 +59,7 @@ describe("middleware", () => {
             }),
             other: z4.string().default("initial"),
           }),
-          [hook]: () => (emptyUpdate ? {} : { other: "updated" }),
+          [hook]: () => update,
         });
         const agent = createAgent({
           model: new FakeToolCallingChatModel({
@@ -62,7 +74,7 @@ describe("middleware", () => {
         });
 
         expect(result.events).toEqual(["initial event"]);
-        expect(result.other).toBe(emptyUpdate ? "initial" : "updated");
+        expect(result.other).toBe(other);
       }
     );
   });
