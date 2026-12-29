@@ -1,8 +1,9 @@
-import { test, expect, expectTypeOf, vi } from "vitest";
+import { test, expect, expectTypeOf, vi, describe } from "vitest";
 import { z } from "zod/v3";
 import { z as z4 } from "zod/v4";
 import { zodToJsonSchema } from "../../utils/zod-to-json-schema/index.js";
 import { FakeChatModel, FakeListChatModel } from "../../utils/testing/index.js";
+import { InMemoryCache } from "../../caches/index.js";
 import { HumanMessage } from "../../messages/human.js";
 import { getBufferString } from "../../messages/utils.js";
 import { AIMessage, AIMessageChunk } from "../../messages/ai.js";
@@ -10,7 +11,7 @@ import type { BaseMessage } from "../../messages/base.js";
 import { RunCollectorCallbackHandler } from "../../tracers/run_collector.js";
 import { BaseCallbackHandler } from "../../callbacks/base.js";
 import { ChatGenerationChunk } from "../../outputs.js";
-import type { LLMResult, ChatResult } from "../../outputs.js";
+import type { LLMResult, ChatResult, ChatGeneration } from "../../outputs.js";
 import { BaseChatModel } from "../chat_models.js";
 import type { CallbackManagerForLLMRun } from "../../callbacks/manager.js";
 import { StandardJSONSchemaV1, StandardSchemaV1 } from "@standard-schema/spec";
@@ -394,6 +395,141 @@ test("Test ChatModel with cache does not start multiple chat model runs", async 
   expect(events2[0].event).toEqual("on_chat_model_start");
   expect(events2[1].event).toEqual("on_chat_model_end");
   expect(runCollector.tracedRuns[1].extra?.cached).toBe(true);
+});
+
+const ORIGINAL_USAGE = {
+  input_tokens: 10,
+  output_tokens: 5,
+  total_tokens: 15,
+};
+const ZEROED_USAGE = {
+  input_tokens: 0,
+  output_tokens: 0,
+  total_tokens: 0,
+};
+
+class UsageChatModel extends BaseChatModel {
+  _llmType() {
+    return "usage-model";
+  }
+
+  async _generate(
+    _messages: BaseMessage[],
+    _options: this["ParsedCallOptions"],
+    _runManager?: CallbackManagerForLLMRun
+  ): Promise<ChatResult> {
+    const message = new AIMessage({
+      content: "hi",
+      usage_metadata: { ...ORIGINAL_USAGE },
+    });
+    return {
+      generations: [
+        {
+          text: "hi",
+          message,
+          generationInfo: { finishReason: "stop" },
+        },
+      ],
+    };
+  }
+}
+
+describe("ChatModel cache hit does not mutate the first response", () => {
+  test("first invoke keeps usage_metadata after a later cache hit", async () => {
+    const model = new UsageChatModel({ cache: new InMemoryCache() });
+
+    const first = await model.invoke("hello");
+    expect(first).toBeInstanceOf(AIMessage);
+    expect(first.usage_metadata).toEqual(ORIGINAL_USAGE);
+
+    const second = await model.invoke("hello");
+    expect(second).toBeInstanceOf(AIMessage);
+    expect(second.usage_metadata).toEqual(ZEROED_USAGE);
+    expect(first.usage_metadata).toEqual(ORIGINAL_USAGE);
+    expect(first).not.toBe(second);
+  });
+
+  test("repeated cache hits do not mutate the first response or the cache entry", async () => {
+    const cache = new InMemoryCache();
+    const model = new UsageChatModel({ cache });
+
+    const first = await model.invoke("hello");
+    const second = await model.invoke("hello");
+    const third = await model.invoke("hello");
+
+    expect(first.usage_metadata).toEqual(ORIGINAL_USAGE);
+    expect(second.usage_metadata).toEqual(ZEROED_USAGE);
+    expect(third.usage_metadata).toEqual(ZEROED_USAGE);
+    expect(second).toBeInstanceOf(AIMessage);
+    expect(third).toBeInstanceOf(AIMessage);
+    expect(first).not.toBe(second);
+    expect(second).not.toBe(third);
+
+    const prompt = getBufferString([new HumanMessage("hello")]);
+    const llmKey = model._getSerializedCacheKeyParametersForCall({});
+    const cached = await cache.lookup(prompt, llmKey);
+    expect(cached).toBeDefined();
+    if (!cached) return;
+    expect("message" in cached[0]).toBeTruthy();
+    if (!("message" in cached[0])) return;
+    const cachedMsg = cached[0].message as AIMessage;
+    expect(cachedMsg).toBeInstanceOf(AIMessage);
+    expect(cachedMsg.usage_metadata).toEqual(ORIGINAL_USAGE);
+    expect(cached[0].generationInfo).toEqual({ finishReason: "stop" });
+    expect(cached[0].generationInfo?.tokenUsage).toBeUndefined();
+  });
+
+  test("outputVersion v1 cache hits copy the message instead of replacing the cached one", async () => {
+    const model = new UsageChatModel({
+      cache: new InMemoryCache(),
+      outputVersion: "v1",
+    });
+
+    const first = await model.invoke("hello");
+    expect(first).toBeInstanceOf(AIMessage);
+    expect(first.response_metadata.output_version).toBe("v1");
+    const firstContent = first.content;
+
+    const second = await model.invoke("hello");
+    const third = await model.invoke("hello");
+
+    expect(first.content).toEqual(firstContent);
+    expect(first.usage_metadata).toEqual(ORIGINAL_USAGE);
+    expect(second).toBeInstanceOf(AIMessage);
+    expect(third).toBeInstanceOf(AIMessage);
+    expect(second.usage_metadata).toEqual(ZEROED_USAGE);
+    expect(third.usage_metadata).toEqual(ZEROED_USAGE);
+    expect(second.response_metadata.output_version).toBe("v1");
+    expect(first).not.toBe(second);
+  });
+
+  test("cache hits return a new generationInfo object without mutating the first result", async () => {
+    const model = new UsageChatModel({ cache: new InMemoryCache() });
+
+    const first = await model.generate([[new HumanMessage("hello")]]);
+    const firstGeneration = first.generations[0][0] as ChatGeneration;
+    const firstInfo = firstGeneration.generationInfo;
+    expect(firstInfo).toEqual({ finishReason: "stop" });
+
+    const second = await model.generate([[new HumanMessage("hello")]]);
+    const secondGeneration = second.generations[0][0] as ChatGeneration;
+
+    expect(firstGeneration.generationInfo).toBe(firstInfo);
+    expect(firstGeneration.generationInfo).toEqual({ finishReason: "stop" });
+    expect(firstGeneration.generationInfo?.tokenUsage).toBeUndefined();
+    expect(secondGeneration.generationInfo).not.toBe(firstInfo);
+    expect(secondGeneration.generationInfo).toEqual({
+      finishReason: "stop",
+      tokenUsage: {},
+    });
+    expect(firstGeneration.message).not.toBe(secondGeneration.message);
+    expect((firstGeneration.message as AIMessage).usage_metadata).toEqual(
+      ORIGINAL_USAGE
+    );
+    expect((secondGeneration.message as AIMessage).usage_metadata).toEqual(
+      ZEROED_USAGE
+    );
+  });
 });
 
 test("Test ChatModel can emit a custom event", async () => {
