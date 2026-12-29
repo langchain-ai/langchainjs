@@ -1131,7 +1131,31 @@ describe("formatStructuredToolToAnthropic", () => {
     expect(result).toEqual([]);
   });
 
-  test("drops tools with top-level schema composition keys", () => {
+  test("preserves tools with a top-level allOf in a mixed list", () => {
+    const model = new ChatAnthropic({
+      model: "claude-haiku-4-5-20251001",
+      anthropicApiKey: "testing",
+    });
+    const lookup = {
+      name: "lookup",
+      input_schema: {
+        type: "object" as const,
+        properties: { title: { type: "string" } },
+        allOf: [{ required: ["title"] }],
+      },
+    };
+    const list = { name: "list", input_schema: { type: "object" as const } };
+
+    const tools = [lookup, list];
+    const expected = structuredClone(tools);
+    expect(model.formatStructuredToolToAnthropic(tools)).toEqual(expected);
+  });
+
+  test.each([
+    { oneOf: [{ required: ["query"] }] },
+    { anyOf: [{ required: ["query"] }] },
+    { oneOf: [], anyOf: [], allOf: [] },
+  ])("drops tools with unsupported top-level composition %j", (schema) => {
     const model = new ChatAnthropic({
       modelName: "claude-haiku-4-5-20251001",
       anthropicApiKey: "testing",
@@ -1142,9 +1166,7 @@ describe("formatStructuredToolToAnthropic", () => {
         description: "Uses unsupported root composition.",
         input_schema: {
           type: "object",
-          oneOf: [],
-          anyOf: [],
-          allOf: [],
+          ...schema,
         },
       },
     ]);
