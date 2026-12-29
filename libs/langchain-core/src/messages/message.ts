@@ -840,6 +840,8 @@ export interface Message<
   name?: string;
   /** Array of content blocks that make up the message content */
   content: $InferMessageContent<TStructure, TRole>;
+  /** Optional ISO-8601 / RFC 3339 timestamp string for when this message was created. */
+  timestamp?: string;
   /** Metadata about the message */
   response_metadata?: Partial<$InferResponseMetadata<TStructure, TRole>>;
 }

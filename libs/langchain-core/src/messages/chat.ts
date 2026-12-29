@@ -108,6 +108,7 @@ export class ChatMessageChunk<
 
   concat(chunk: ChatMessageChunk<TStructure>) {
     const Cls = this.constructor as Constructor<this>;
+    const timestamp = this.timestamp ?? chunk.timestamp;
     return new Cls({
       content: mergeContent(this.content, chunk.content),
       additional_kwargs: _mergeDicts(
@@ -120,6 +121,7 @@ export class ChatMessageChunk<
       ),
       role: this.role,
       id: this.id ?? chunk.id,
+      ...(timestamp !== undefined ? { timestamp } : {}),
     });
   }
 

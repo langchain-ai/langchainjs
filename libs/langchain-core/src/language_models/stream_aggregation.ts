@@ -20,6 +20,7 @@ interface MessageState {
   tool_calls: ToolCall[] | undefined;
   id: string | undefined;
   usage_metadata: AIMessageChunk["usage_metadata"];
+  timestamp: string | undefined;
 }
 
 // Exactly the base classes: a subclass may override `concat` or its constructor.
@@ -165,6 +166,7 @@ function stateOf(message: AIMessageChunk): MessageState {
         : message.tool_calls,
     id: message.id,
     usage_metadata: message.usage_metadata,
+    timestamp: message.timestamp,
   };
 }
 
@@ -198,6 +200,7 @@ function cloneIncoming(
     tool_calls: keepsToolCalls ? _cloneForMerge(message.tool_calls) : [],
     id: message.id,
     usage_metadata: message.usage_metadata,
+    timestamp: message.timestamp,
   };
 }
 
@@ -250,6 +253,7 @@ function mergeState(state: MessageState, incoming: MessageState): void {
   state.tool_call_chunks = toolCallChunks;
   state.tool_calls = toolCalls;
   state.id = state.id ?? incoming.id;
+  state.timestamp = state.timestamp ?? incoming.timestamp;
   if (
     state.usage_metadata !== undefined ||
     incoming.usage_metadata !== undefined
@@ -272,6 +276,9 @@ function fieldsOf(state: MessageState): AIMessageChunkFields {
   };
   if (state.usage_metadata !== undefined) {
     fields.usage_metadata = state.usage_metadata;
+  }
+  if (state.timestamp !== undefined) {
+    fields.timestamp = state.timestamp;
   }
   return fields;
 }

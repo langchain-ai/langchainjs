@@ -534,6 +534,10 @@ export class AIMessageChunk<
         chunk.usage_metadata
       );
     }
+    const timestamp = this.timestamp ?? chunk.timestamp;
+    if (timestamp !== undefined) {
+      combinedFields.timestamp = timestamp;
+    }
     const Cls = this.constructor as Constructor<this>;
     return new Cls(combinedFields);
   }

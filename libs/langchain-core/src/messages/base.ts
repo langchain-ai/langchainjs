@@ -31,6 +31,7 @@ export interface StoredMessageData {
   // oxlint-disable-next-line @typescript-eslint/no-explicit-any
   response_metadata?: Record<string, any>;
   id?: string;
+  timestamp?: string;
 }
 
 export interface StoredMessage {
@@ -72,6 +73,7 @@ export type BaseMessageFields<
 > = Pick<Message, "id" | "name"> & {
   content?: $InferMessageContent<TStructure, TRole>;
   contentBlocks?: Array<ContentBlock.Standard>;
+  timestamp?: string | Date;
   /** @deprecated */
   additional_kwargs?: {
     /**
@@ -86,6 +88,21 @@ export type BaseMessageFields<
   };
   response_metadata?: Partial<$InferResponseMetadata<TStructure, TRole>>;
 };
+
+function normalizeTimestamp(
+  timestamp: string | Date | undefined
+): string | undefined {
+  if (timestamp === undefined) {
+    return undefined;
+  }
+  if (typeof timestamp === "string") {
+    return timestamp;
+  }
+  if (typeof timestamp.toISOString === "function") {
+    return timestamp.toISOString();
+  }
+  return undefined;
+}
 
 /**
  * Normalize non-string `firstContent` to a block array for merge/spread.
@@ -255,6 +272,9 @@ export abstract class BaseMessage<
 
   content: $InferMessageContent<TStructure, TRole>;
 
+  /** Optional ISO-8601 / RFC 3339 timestamp string for when this message was created. */
+  timestamp?: string;
+
   additional_kwargs: NonNullable<
     BaseMessageFields<TStructure, TRole>["additional_kwargs"]
   >;
@@ -301,7 +321,17 @@ export abstract class BaseMessage<
     if (!fields.response_metadata) {
       fields.response_metadata = {};
     }
-    super(fields);
+    const normalizedTimestamp = normalizeTimestamp(fields.timestamp);
+    let superFields = fields;
+    if (normalizedTimestamp !== undefined) {
+      if (fields.timestamp !== normalizedTimestamp) {
+        superFields = { ...fields, timestamp: normalizedTimestamp };
+      }
+    } else if ("timestamp" in fields) {
+      const { timestamp: _timestamp, ...rest } = fields;
+      superFields = rest as BaseMessageFields<TStructure, TRole>;
+    }
+    super(superFields);
     this.name = fields.name;
     if (fields.content === undefined && fields.contentBlocks !== undefined) {
       this.content = fields.contentBlocks as $InferMessageContent<
@@ -321,6 +351,7 @@ export abstract class BaseMessage<
     }
     this.additional_kwargs = fields.additional_kwargs;
     this.id = fields.id;
+    this.timestamp = normalizedTimestamp;
   }
 
   /** Get text content of the message. */
@@ -371,6 +402,7 @@ export abstract class BaseMessage<
       name: this.name,
       additional_kwargs: this.additional_kwargs,
       response_metadata: this.response_metadata,
+      ...(this.timestamp !== undefined ? { timestamp: this.timestamp } : {}),
     };
   }
 
@@ -1046,6 +1078,7 @@ export type MessageFieldWithRole = {
   role: MessageType;
   content: MessageContent;
   name?: string;
+  timestamp?: string | Date;
 } & Record<string, unknown>;
 
 export function _isMessageFieldWithRole(
