@@ -1026,10 +1026,19 @@ export class ChatAnthropicMessages<
   }
 
   get lc_secrets(): { [key: string]: string } | undefined {
-    return {
+    const secrets: { [key: string]: string } = {
       anthropicApiKey: "ANTHROPIC_API_KEY",
       apiKey: "ANTHROPIC_API_KEY",
     };
+    // List nested paths only when they hold a value. Otherwise every serialized
+    // model would gain an empty `client_options`.
+    if (this.clientOptions?.apiKey) {
+      secrets["clientOptions.apiKey"] = "ANTHROPIC_API_KEY";
+    }
+    if (this.clientOptions?.authToken) {
+      secrets["clientOptions.authToken"] = "ANTHROPIC_AUTH_TOKEN";
+    }
+    return secrets;
   }
 
   get lc_aliases(): Record<string, string> {
@@ -1149,7 +1158,9 @@ export class ChatAnthropicMessages<
     if (!this.anthropicApiKey && !fields?.createClient) {
       throw new Error("Anthropic API key not found");
     }
-    this.clientOptions = fields?.clientOptions ?? {};
+    // Copied because `toJSON()` assigns to this object when it holds a secret,
+    // which throws if the caller's object is frozen.
+    this.clientOptions = { ...fields?.clientOptions };
     /** Keep anthropicApiKey for backwards compatibility */
     this.apiKey = this.anthropicApiKey;
 
