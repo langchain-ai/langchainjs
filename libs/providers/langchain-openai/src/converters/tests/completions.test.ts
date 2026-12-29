@@ -332,6 +332,55 @@ describe("convertCompletionsMessageToBaseMessage", () => {
   });
 
   describe("convertMessagesToCompletionsMessageParams", () => {
+    it("replays reasoning_content only for the opted-in provider", () => {
+      const messages = [
+        new AIMessage({
+          content: "",
+          additional_kwargs: { reasoning_content: "Untagged reasoning" },
+        }),
+        new AIMessage({
+          content: [{ type: "reasoning", reasoning: "Local reasoning" }],
+          response_metadata: {
+            model_provider: "fireworks",
+            output_version: "v1",
+          },
+        }),
+        new AIMessage({
+          content: "",
+          additional_kwargs: { reasoning_content: "Foreign reasoning" },
+          response_metadata: { model_provider: "openai" },
+        }),
+        new AIMessage({
+          content: [
+            { type: "reasoning", reasoning: "Foreign reasoning block" },
+          ],
+          response_metadata: {
+            model_provider: "deepseek",
+            output_version: "v1",
+          },
+        }),
+      ];
+
+      expect(
+        convertMessagesToCompletionsMessageParams({
+          messages,
+          reasoningContentProvider: "fireworks",
+        }).map((message) =>
+          "reasoning_content" in message ? message.reasoning_content : undefined
+        )
+      ).toEqual([
+        "Untagged reasoning",
+        "Local reasoning",
+        undefined,
+        undefined,
+      ]);
+      expect(
+        convertMessagesToCompletionsMessageParams({ messages }).some(
+          (message) => "reasoning_content" in message
+        )
+      ).toBe(false);
+    });
+
     it("base64-encodes binary data in HumanMessage contentBlocks", () => {
       const message = new HumanMessage({
         contentBlocks: [

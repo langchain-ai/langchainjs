@@ -11,7 +11,6 @@ import {
   ChatOpenAICallOptions,
   ChatOpenAICompletions,
   ChatOpenAIFields,
-  OpenAIClient,
 } from "@langchain/openai";
 import { ChatGenerationChunk } from "@langchain/core/outputs";
 import { CallbackManagerForLLMRun } from "@langchain/core/callbacks/manager";
@@ -459,29 +458,8 @@ export class ChatDeepSeek extends ChatOpenAICompletions<ChatDeepSeekCallOptions>
     return "deepseek";
   }
 
-  protected override _convertCompletionsDeltaToBaseMessageChunk(
-    // oxlint-disable-next-line @typescript-eslint/no-explicit-any
-    delta: Record<string, any>,
-    rawResponse: OpenAIClient.ChatCompletionChunk,
-    defaultRole?:
-      | "function"
-      | "user"
-      | "system"
-      | "developer"
-      | "assistant"
-      | "tool"
-  ) {
-    const messageChunk = super._convertCompletionsDeltaToBaseMessageChunk(
-      delta,
-      rawResponse,
-      defaultRole
-    );
-    // Override model_provider for DeepSeek-specific block translation
-    messageChunk.response_metadata = {
-      ...messageChunk.response_metadata,
-      model_provider: "deepseek",
-    };
-    return messageChunk;
+  protected override get reasoningContentProvider(): string {
+    return this.streamEventProvider;
   }
 
   async *_streamResponseChunks(
@@ -725,22 +703,6 @@ export class ChatDeepSeek extends ChatOpenAICompletions<ChatDeepSeekCallOptions>
         yield contentChunk;
       }
     }
-  }
-
-  protected override _convertCompletionsMessageToBaseMessage(
-    message: OpenAIClient.ChatCompletionMessage,
-    rawResponse: OpenAIClient.ChatCompletion
-  ) {
-    const langChainMessage = super._convertCompletionsMessageToBaseMessage(
-      message,
-      rawResponse
-    );
-    // Override model_provider for DeepSeek-specific block translation
-    langChainMessage.response_metadata = {
-      ...langChainMessage.response_metadata,
-      model_provider: "deepseek",
-    };
-    return langChainMessage;
   }
 
   /**

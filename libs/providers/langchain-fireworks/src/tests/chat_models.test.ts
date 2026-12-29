@@ -3,6 +3,35 @@ import { describe, expect, test, vi } from "vitest";
 import { ChatFireworks } from "../chat_models.js";
 
 describe("ChatFireworks", () => {
+  test("exposes assistant refusals in contentBlocks", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+      Response.json({
+        id: "chatcmpl-refusal",
+        choices: [
+          {
+            index: 0,
+            finish_reason: "stop",
+            message: {
+              role: "assistant",
+              content: null,
+              refusal: "Cannot comply",
+            },
+          },
+        ],
+      })
+    );
+    const model = new ChatFireworks({
+      apiKey: "fake-key",
+      configuration: { fetch },
+    });
+
+    const reply = await model.invoke("Hello");
+
+    expect(reply.contentBlocks).toEqual([
+      { type: "refusal", refusal: "Cannot comply" },
+    ]);
+  });
+
   test("supports string model shorthand", () => {
     const model = new ChatFireworks(
       "accounts/fireworks/models/firefunction-v2",

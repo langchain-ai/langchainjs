@@ -207,6 +207,14 @@ export class ChatOpenAICompletions<
     return params as ChatCompletionsInvocationParams;
   }
 
+  private _convertRequestMessages(messages: BaseMessage[]) {
+    return convertMessagesToCompletionsMessageParams({
+      messages,
+      model: this.model,
+      reasoningContentProvider: this.reasoningContentProvider,
+    });
+  }
+
   async _generate(
     messages: BaseMessage[],
     options: this["ParsedCallOptions"],
@@ -215,11 +223,7 @@ export class ChatOpenAICompletions<
     options.signal?.throwIfAborted();
     const usageMetadata = {} as UsageMetadata;
     const params = this.invocationParams(options);
-    const messagesMapped: OpenAIClient.Chat.Completions.ChatCompletionMessageParam[] =
-      convertMessagesToCompletionsMessageParams({
-        messages,
-        model: this.model,
-      });
+    const messagesMapped = this._convertRequestMessages(messages);
 
     if (params.stream) {
       const stream = this._streamResponseChunks(messages, options, runManager);
@@ -398,11 +402,7 @@ export class ChatOpenAICompletions<
     options: this["ParsedCallOptions"],
     _runManager?: CallbackManagerForLLMRun
   ): AsyncGenerator<ChatModelStreamEvent> {
-    const messagesMapped: OpenAIClient.Chat.Completions.ChatCompletionMessageParam[] =
-      convertMessagesToCompletionsMessageParams({
-        messages,
-        model: this.model,
-      });
+    const messagesMapped = this._convertRequestMessages(messages);
 
     const params = {
       ...this.invocationParams(options, {
@@ -441,16 +441,17 @@ export class ChatOpenAICompletions<
     return "openai";
   }
 
+  /** Provider whose assistant `reasoning_content` is replayed in requests. */
+  protected get reasoningContentProvider(): string | undefined {
+    return undefined;
+  }
+
   async *_streamResponseChunks(
     messages: BaseMessage[],
     options: this["ParsedCallOptions"],
     runManager?: CallbackManagerForLLMRun
   ): AsyncGenerator<ChatGenerationChunk> {
-    const messagesMapped: OpenAIClient.Chat.Completions.ChatCompletionMessageParam[] =
-      convertMessagesToCompletionsMessageParams({
-        messages,
-        model: this.model,
-      });
+    const messagesMapped = this._convertRequestMessages(messages);
 
     const params = {
       ...this.invocationParams(options, {
@@ -649,6 +650,7 @@ export class ChatOpenAICompletions<
       delta,
       rawResponse,
       includeRawResponse: this.__includeRawResponse,
+      provider: this.reasoningContentProvider,
       defaultRole,
     });
   }
@@ -668,6 +670,7 @@ export class ChatOpenAICompletions<
       message,
       rawResponse,
       includeRawResponse: this.__includeRawResponse,
+      provider: this.reasoningContentProvider,
     });
   }
 }

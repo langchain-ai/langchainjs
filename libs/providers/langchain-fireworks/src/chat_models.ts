@@ -202,6 +202,10 @@ export class ChatFireworks extends ChatOpenAICompletions<ChatFireworksCallOption
   protected override get streamEventProvider(): string {
     return "fireworks";
   }
+
+  protected override get reasoningContentProvider(): string {
+    return this.streamEventProvider;
+  }
 }
 
 export { FIREWORKS_BASE_URL, DEFAULT_FIREWORKS_CHAT_MODEL };
