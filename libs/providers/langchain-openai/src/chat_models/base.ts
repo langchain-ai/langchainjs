@@ -420,6 +420,10 @@ export abstract class BaseChatOpenAI<
   get lc_secrets(): { [key: string]: string } | undefined {
     return {
       apiKey: "OPENAI_API_KEY",
+      // `null` is valid here and means "no API key", so it is not a secret.
+      ...(this.lc_kwargs.configuration?.apiKey && {
+        "configuration.apiKey": "OPENAI_API_KEY",
+      }),
       organization: "OPENAI_ORGANIZATION",
     };
   }
