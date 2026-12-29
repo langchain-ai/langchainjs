@@ -296,6 +296,28 @@ describe("middleware state management", () => {
     // Every write raises the version, even one of the same value.
     expect(after.channel_versions.title).toBe(before.channel_versions.title);
   });
+
+  it("should compute a function default for each new thread", async () => {
+    const agent = createAgent({
+      model: new FakeToolCallingModel(),
+      checkpointer: new MemorySaver(),
+      middleware: [
+        createMiddleware({
+          name: "middleware",
+          stateSchema: z4.object({
+            token: z4.string().default(() => crypto.randomUUID()),
+          }),
+        }),
+      ],
+    });
+    const startThread = (thread_id: string) =>
+      agent.invoke({ messages: ["hi"] }, { configurable: { thread_id } });
+
+    const first = await startThread("1");
+    const second = await startThread("2");
+
+    expect(first.token).not.toBe(second.token);
+  });
 });
 
 describe("state schema reducer preservation", () => {
