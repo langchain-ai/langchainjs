@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { DictPromptTemplate } from "../dict.js";
+import { FakeTracer } from "../../utils/testing/index.js";
 import { load } from "../../load/index.js";
 import { MAX_PROMPT_TEMPLATE_DEPTH } from "../utils.js";
 
@@ -12,6 +13,21 @@ function createNestedTemplate(depth: number): Record<string, unknown> {
 }
 
 describe("DictPromptTemplate", () => {
+  it("passes invocation options to prompt callbacks", async () => {
+    const prompt = new DictPromptTemplate({ template: { text: "{text}" } });
+    const tracer = new FakeTracer();
+
+    const output = await prompt.invoke(
+      { text: "hello" },
+      { runName: "custom-prompt", callbacks: [tracer] }
+    );
+
+    expect(output).toEqual({ text: "hello" });
+    expect(tracer.runs).toMatchObject([
+      { name: "custom-prompt", run_type: "prompt" },
+    ]);
+  });
+
   it("should format dicts with f-string template values", async () => {
     const template = {
       type: "text",
