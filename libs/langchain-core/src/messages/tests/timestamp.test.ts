@@ -64,6 +64,80 @@ describe("BaseMessage timestamp", () => {
     expect("timestamp" in msg.toDict().data).toBe(false);
   });
 
+  it("treats null timestamp like undefined without throwing or mutating caller input", () => {
+    const input = { content: "hi", timestamp: null };
+    const messages = [
+      new HumanMessage(input),
+      new AIMessage({ content: "hello", timestamp: null }),
+      new SystemMessage({ content: "sys", timestamp: null }),
+      new ToolMessage({ content: "res", tool_call_id: "c1", timestamp: null }),
+      new FunctionMessage({ content: "fn", name: "f1", timestamp: null }),
+      new ChatMessage({ content: "chat", role: "user", timestamp: null }),
+    ];
+
+    expect(input.timestamp).toBeNull();
+    for (const msg of messages) {
+      expect(msg.timestamp).toBeUndefined();
+      expect("timestamp" in msg.toDict().data).toBe(false);
+      const serialized = msg.toJSON();
+      if (serialized.type === "constructor") {
+        expect("timestamp" in serialized.kwargs).toBe(false);
+      }
+      expect("timestamp" in msg._printableFields).toBe(false);
+    }
+  });
+
+  it("ignores non-string, non-Date timestamp values", () => {
+    const msg = new HumanMessage({
+      content: "hi",
+      timestamp: 1735498740000 as unknown as string,
+    });
+    expect(msg.timestamp).toBeUndefined();
+    expect("timestamp" in msg.toDict().data).toBe(false);
+  });
+
+  it("syncs post-construction timestamp mutations and clearing with toJSON, toDict, and load", async () => {
+    const msg = new HumanMessage("mutable");
+    expect(msg.timestamp).toBeUndefined();
+    expect("timestamp" in msg.toDict().data).toBe(false);
+
+    const ts = "2026-12-29T18:59:00Z";
+    msg.timestamp = ts;
+    expect(msg.timestamp).toBe(ts);
+    expect(msg.toDict().data.timestamp).toBe(ts);
+    const serializedSet = msg.toJSON();
+    expect(serializedSet.type).toBe("constructor");
+    if (serializedSet.type === "constructor") {
+      expect(serializedSet.kwargs.timestamp).toBe(ts);
+    }
+
+    const restoredSet: HumanMessage = await load(
+      JSON.stringify(msg),
+      IMPORT_MAP
+    );
+    expect(restoredSet).toEqual(msg);
+    expect(restoredSet.timestamp).toBe(ts);
+
+    const notified = addNotificationMetadata(msg, { source: "middleware" });
+    expect(notified.timestamp).toBe(ts);
+
+    msg.timestamp = undefined;
+    expect(msg.timestamp).toBeUndefined();
+    expect("timestamp" in msg.toDict().data).toBe(false);
+    const serializedCleared = msg.toJSON();
+    if (serializedCleared.type === "constructor") {
+      expect("timestamp" in serializedCleared.kwargs).toBe(false);
+    }
+
+    const restoredCleared: HumanMessage = await load(
+      JSON.stringify(msg),
+      IMPORT_MAP
+    );
+    expect(restoredCleared).toEqual(msg);
+    expect(restoredCleared.timestamp).toBeUndefined();
+    expect("timestamp" in restoredCleared.toDict().data).toBe(false);
+  });
+
   it("preserves ISO string timestamps as-is", () => {
     const utcTs = "2026-12-29T18:59:00Z";
     const offsetTs = "2026-12-29T10:59:00.500-08:00";
@@ -316,5 +390,37 @@ describe("coerceMessageLikeToMessage timestamp forwarding", () => {
     }
     const coerced = coerceMessageLikeToMessage(serialized);
     expect(coerced.timestamp).toBe("2026-12-29T18:59:00Z");
+  });
+
+  it("treats null timestamp like undefined in coerceMessageLikeToMessage", () => {
+    const roleBased = coerceMessageLikeToMessage({
+      role: "user",
+      content: "hi",
+      timestamp: null,
+    });
+    const typeBased = coerceMessageLikeToMessage({
+      type: "ai",
+      content: "hello",
+      timestamp: null,
+    });
+
+    expect(HumanMessage.isInstance(roleBased)).toBe(true);
+    expect(roleBased.timestamp).toBeUndefined();
+    expect("timestamp" in roleBased.toDict().data).toBe(false);
+
+    expect(AIMessage.isInstance(typeBased)).toBe(true);
+    expect(typeBased.timestamp).toBeUndefined();
+    expect("timestamp" in typeBased.toDict().data).toBe(false);
+  });
+
+  it("preserves post-construction timestamp mutations through MessageChunk.concat", () => {
+    const c1 = new AIMessageChunk("a");
+    c1.timestamp = "2026-12-29T18:59:00Z";
+    const c2 = new AIMessageChunk("b");
+    c2.timestamp = "2026-12-29T19:00:00Z";
+
+    const merged = c1.concat(c2);
+    expect(merged.timestamp).toBe("2026-12-29T18:59:00Z");
+    expect(merged.toDict().data.timestamp).toBe("2026-12-29T18:59:00Z");
   });
 });

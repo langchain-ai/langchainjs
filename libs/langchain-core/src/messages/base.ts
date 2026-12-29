@@ -73,7 +73,11 @@ export type BaseMessageFields<
 > = Pick<Message, "id" | "name"> & {
   content?: $InferMessageContent<TStructure, TRole>;
   contentBlocks?: Array<ContentBlock.Standard>;
-  timestamp?: string | Date;
+  /**
+   * Optional RFC 3339 / ISO-8601 timestamp string or `Date` for when this message was created
+   * (explicit offsets on strings are preserved; `Date` inputs are normalized to UTC `Z`).
+   */
+  timestamp?: string | Date | null;
   /** @deprecated */
   additional_kwargs?: {
     /**
@@ -90,15 +94,18 @@ export type BaseMessageFields<
 };
 
 function normalizeTimestamp(
-  timestamp: string | Date | undefined
+  timestamp: string | Date | null | undefined
 ): string | undefined {
-  if (timestamp === undefined) {
+  if (timestamp == null) {
     return undefined;
   }
   if (typeof timestamp === "string") {
     return timestamp;
   }
-  if (typeof timestamp.toISOString === "function") {
+  if (
+    typeof timestamp === "object" &&
+    typeof timestamp.toISOString === "function"
+  ) {
     return timestamp.toISOString();
   }
   return undefined;
@@ -272,7 +279,10 @@ export abstract class BaseMessage<
 
   content: $InferMessageContent<TStructure, TRole>;
 
-  /** Optional ISO-8601 / RFC 3339 timestamp string for when this message was created. */
+  /**
+   * Optional RFC 3339 / ISO-8601 timestamp string for when this message was created
+   * (explicit offsets on strings are preserved; `Date` inputs are normalized to UTC `Z`).
+   */
   timestamp?: string;
 
   additional_kwargs: NonNullable<
@@ -351,7 +361,27 @@ export abstract class BaseMessage<
     }
     this.additional_kwargs = fields.additional_kwargs;
     this.id = fields.id;
-    this.timestamp = normalizedTimestamp;
+    let timestampValue = normalizedTimestamp;
+    Object.defineProperty(this, "timestamp", {
+      get: () => timestampValue,
+      set: (value: string | undefined) => {
+        const normalized = normalizeTimestamp(value);
+        timestampValue = normalized;
+        if (
+          this.lc_kwargs != null &&
+          typeof this.lc_kwargs === "object" &&
+          !Array.isArray(this.lc_kwargs)
+        ) {
+          if (normalized !== undefined) {
+            this.lc_kwargs.timestamp = normalized;
+          } else {
+            delete this.lc_kwargs.timestamp;
+          }
+        }
+      },
+      enumerable: true,
+      configurable: true,
+    });
   }
 
   /** Get text content of the message. */
@@ -1078,7 +1108,11 @@ export type MessageFieldWithRole = {
   role: MessageType;
   content: MessageContent;
   name?: string;
-  timestamp?: string | Date;
+  /**
+   * Optional RFC 3339 / ISO-8601 timestamp string or `Date` for when this message was created
+   * (explicit offsets on strings are preserved; `Date` inputs are normalized to UTC `Z`).
+   */
+  timestamp?: string | Date | null;
 } & Record<string, unknown>;
 
 export function _isMessageFieldWithRole(
