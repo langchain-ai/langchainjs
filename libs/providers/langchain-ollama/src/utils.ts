@@ -49,75 +49,66 @@ function extractBase64FromDataUrl(dataUrl: string): string {
   return match ? match[1] : "";
 }
 
-function convertAMessagesToOllama(messages: AIMessage): OllamaMessage[] {
-  if (typeof messages.content === "string") {
-    if (messages.tool_calls?.length) {
-      const toolCalls: OllamaToolCall[] = messages.tool_calls.map((tc) => ({
-        id: tc.id,
-        type: "function",
-        function: {
-          name: tc.name,
-          arguments: tc.args,
-        },
-      }));
-      return [
-        {
-          role: "assistant",
-          content: messages.content,
-          tool_calls: toolCalls,
-        },
-      ];
+function convertAMessagesToOllama(message: AIMessage): OllamaMessage[] {
+  const { content, response_metadata, additional_kwargs, tool_calls } = message;
+  const isV1 = response_metadata.output_version === "v1";
+  const provider = response_metadata.model_provider;
+  let thinking: string | undefined;
+  if (provider == null || provider === "ollama") {
+    const reasoning = additional_kwargs.reasoning_content;
+    if (typeof reasoning === "string") {
+      thinking = reasoning;
+    } else if (isV1 && Array.isArray(content)) {
+      const blocks = content.flatMap((block) =>
+        block.type === "reasoning" && typeof block.reasoning === "string"
+          ? [block.reasoning]
+          : []
+      );
+      if (blocks.length) thinking = blocks.join("");
     }
-    return [
-      {
-        role: "assistant",
-        content: messages.content,
-      },
-    ];
   }
 
-  const textFields = messages.content.filter(
-    (c) => c.type === "text" && typeof c.text === "string"
-  );
-  const textMessages = (textFields as MessageContentText[]).map((c) => ({
-    role: "assistant",
-    content: c.text,
-  }));
-  let toolCallMsgs: OllamaMessage | undefined;
-
-  if (
-    messages.content.find((c) => c.type === "tool_use") &&
-    messages.tool_calls?.length
-  ) {
-    // `tool_use` content types are accepted if the message has tool calls
-    const toolCalls: OllamaToolCall[] | undefined = messages.tool_calls?.map(
-      (tc) => ({
-        id: tc.id,
-        type: "function",
-        function: {
-          name: tc.name,
-          arguments: tc.args,
-        },
-      })
-    );
-
-    if (toolCalls) {
-      toolCallMsgs = {
-        role: "assistant",
-        tool_calls: toolCalls,
-        content: "",
-      };
-    }
-  } else if (
-    messages.content.find((c) => c.type === "tool_use") &&
-    !messages.tool_calls?.length
-  ) {
+  const hasToolUse =
+    Array.isArray(content) && content.some((c) => c.type === "tool_use");
+  if (hasToolUse && !tool_calls?.length) {
     throw new Error(
       "'tool_use' content type is not supported without tool calls."
     );
   }
+  const toolCalls: OllamaToolCall[] | undefined =
+    (typeof content === "string" || isV1 || hasToolUse) && tool_calls?.length
+      ? tool_calls.map((tc) => ({
+          id: tc.id,
+          type: "function",
+          function: { name: tc.name, arguments: tc.args },
+        }))
+      : undefined;
 
-  return [...textMessages, ...(toolCallMsgs ? [toolCallMsgs] : [])];
+  if (typeof content === "string") {
+    return [
+      {
+        role: "assistant",
+        content,
+        ...(thinking !== undefined ? { thinking } : {}),
+        ...(toolCalls ? { tool_calls: toolCalls } : {}),
+      },
+    ];
+  }
+
+  const result = content.flatMap<OllamaMessage>((block) =>
+    block.type === "text" && typeof block.text === "string"
+      ? [{ role: "assistant", content: block.text }]
+      : []
+  );
+  if (toolCalls) {
+    result.push({ role: "assistant", content: "", tool_calls: toolCalls });
+  }
+  if (thinking !== undefined) {
+    const [first] = result;
+    if (first) first.thinking = thinking;
+    else result.push({ role: "assistant", content: "", thinking });
+  }
+  return result;
 }
 
 function convertHumanGenericMessagesToOllama(
