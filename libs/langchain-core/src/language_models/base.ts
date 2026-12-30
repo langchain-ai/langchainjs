@@ -590,8 +590,12 @@ export abstract class BaseLanguageModel<
       _type: this._llmType(),
       _model: this._modelType(),
     };
+    // signal/timeout/promptIndex only control how a call runs, not what it
+    // returns. Keep them out of the key so calls with a signal (including the
+    // one created by `timeout`) can hit entries written without one.
+    const runtimeOnlyKeys = new Set(["signal", "timeout", "promptIndex"]);
     const filteredEntries = Object.entries(params).filter(
-      ([_, value]) => value !== undefined
+      ([key, value]) => value !== undefined && !runtimeOnlyKeys.has(key)
     );
     const serializedEntries = filteredEntries
       .map(([key, value]) => `${key}:${JSON.stringify(value)}`)
