@@ -185,7 +185,7 @@ export async function* convertOpenAICompletionsStream(
 
     if (choice.finish_reason != null) {
       finishReason = choice.finish_reason;
-      responseMetadata = buildResponseMetadata(data, choice);
+      responseMetadata = buildResponseMetadata(data, choice, provider);
     }
 
     const { delta } = choice;
@@ -462,10 +462,11 @@ function buildUsageSnapshot(usage: OpenAICompletionsUsage): UsageMetadata {
 
 function buildResponseMetadata(
   data: OpenAICompletionsStreamChunk,
-  choice: OpenAICompletionsStreamChoice
+  choice: OpenAICompletionsStreamChoice,
+  provider: string
 ): Record<string, unknown> {
   return {
-    model_provider: "openai",
+    model_provider: provider,
     model_name: data.model,
     system_fingerprint: data.system_fingerprint,
     service_tier: data.service_tier,

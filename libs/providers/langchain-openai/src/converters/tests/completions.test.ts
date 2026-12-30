@@ -649,6 +649,116 @@ describe("convertCompletionsMessageToBaseMessage", () => {
         },
       });
     });
+
+    it("re-emits additional_kwargs.reasoning_content on assistant tool-call turns", () => {
+      const message = new AIMessage({
+        content: "",
+        additional_kwargs: {
+          reasoning_content: "Need to check the current time first.",
+        },
+        tool_calls: [
+          {
+            id: "call_time_1",
+            name: "get_current_time",
+            args: {},
+          },
+        ],
+      });
+
+      const result = convertMessagesToCompletionsMessageParams({
+        messages: [message],
+      });
+
+      expect(result).toEqual([
+        {
+          role: "assistant",
+          content: "",
+          reasoning_content: "Need to check the current time first.",
+          tool_calls: [
+            {
+              id: "call_time_1",
+              type: "function",
+              function: {
+                name: "get_current_time",
+                arguments: "{}",
+              },
+            },
+          ],
+        },
+      ]);
+    });
+
+    it("re-emits reasoning_content for output_version v1 DeepSeek messages", () => {
+      const streamedV1Message = new AIMessage({
+        content: [
+          { type: "reasoning", reasoning: "Thinking before calling tool." },
+          {
+            type: "tool_call",
+            id: "call_ds_1",
+            name: "get_current_time",
+            args: {},
+          },
+        ],
+        tool_calls: [
+          {
+            id: "call_ds_1",
+            name: "get_current_time",
+            args: {},
+          },
+        ],
+        response_metadata: {
+          model_provider: "deepseek",
+          output_version: "v1",
+        },
+      });
+
+      const result = convertMessagesToCompletionsMessageParams({
+        messages: [streamedV1Message],
+      });
+
+      expect(result).toEqual([
+        {
+          role: "assistant",
+          content: null,
+          reasoning_content: "Thinking before calling tool.",
+          tool_calls: [
+            {
+              id: "call_ds_1",
+              type: "function",
+              function: {
+                name: "get_current_time",
+                arguments: "{}",
+              },
+            },
+          ],
+        },
+      ]);
+    });
+
+    it("does not emit reasoning_content for non-DeepSeek v1 reasoning blocks without additional_kwargs", () => {
+      const openAIV1Message = new AIMessage({
+        content: [
+          { type: "reasoning", reasoning: "OpenAI summary text" },
+          { type: "text", text: "Done." },
+        ],
+        response_metadata: {
+          model_provider: "openai",
+          output_version: "v1",
+        },
+      });
+
+      const result = convertMessagesToCompletionsMessageParams({
+        messages: [openAIV1Message],
+      });
+
+      expect(result).toEqual([
+        {
+          role: "assistant",
+          content: [{ type: "text", text: "Done." }],
+        },
+      ]);
+      expect("reasoning_content" in result[0]).toBe(false);
+    });
   });
 
   describe("completionsApiContentBlockConverter.fromStandardFileBlock", () => {
