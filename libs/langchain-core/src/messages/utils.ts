@@ -663,7 +663,7 @@ export function collapseToolCallChunks(chunks: ToolCallChunk[]): {
   for (const chunks of groupedToolCallChunks) {
     let parsedArgs: Record<string, unknown> | null = null;
     const usesRawInputArgs = chunks.some(chunkUsesRawInputArgs);
-    const name = chunks[0]?.name ?? "";
+    const name = chunks.find((c) => c.name)?.name ?? "";
     const joinedArgsRaw = chunks.map((c) => c.args || "").join("");
     const joinedArgs = usesRawInputArgs ? joinedArgsRaw : joinedArgsRaw.trim();
     const argsStr = joinedArgs.length ? joinedArgs : "{}";
