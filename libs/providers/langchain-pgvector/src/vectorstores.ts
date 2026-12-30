@@ -700,15 +700,19 @@ export class PGVectorStore extends VectorStore {
       collectionId = await this.getOrCreateCollection();
     }
 
-    const params = collectionId ? [ids, collectionId] : [ids];
+    const params: unknown[] = collectionId ? [ids, collectionId] : [ids];
+    const scope = this.buildScopedFilterClauses(undefined, params.length);
+    const clauses = [
+      ...(collectionId ? ["collection_id = $2"] : []),
+      `${this.idColumnName} = ANY($1::uuid[])`,
+      ...scope.whereClauses,
+    ];
 
     const queryString = `
       DELETE FROM ${this.computedTableName}
-      WHERE ${collectionId ? "collection_id = $2 AND " : ""}${
-        this.idColumnName
-      } = ANY($1::uuid[])
+      WHERE ${clauses.join(" AND ")}
     `;
-    await this.pool.query(queryString, params);
+    await this.pool.query(queryString, [...params, ...scope.parameters]);
   }
 
   /**
@@ -800,6 +804,22 @@ export class PGVectorStore extends VectorStore {
   }
 
   /**
+   * Combines the filter given to the constructor with the filter of a call.
+   * Both apply, so a call can narrow the store's scope but not widen it.
+   */
+  private buildScopedFilterClauses(
+    filter: MetadataFilter | undefined,
+    paramOffset: number
+  ) {
+    const store = this.buildFilterClauses(this.filter ?? {}, paramOffset);
+    const call = this.buildFilterClauses(filter ?? {}, store.paramCount);
+    return {
+      whereClauses: [...store.whereClauses, ...call.whereClauses],
+      parameters: [...store.parameters, ...call.parameters],
+    };
+  }
+
+  /**
    * Method to delete documents from the vector store. It deletes the
    * documents whose metadata matches the filter conditions.
    *
@@ -822,7 +842,7 @@ export class PGVectorStore extends VectorStore {
       baseClauses.push("collection_id = $1");
     }
 
-    const { whereClauses, parameters } = this.buildFilterClauses(
+    const { whereClauses, parameters } = this.buildScopedFilterClauses(
       filter,
       paramOffset
     );
@@ -896,7 +916,6 @@ export class PGVectorStore extends VectorStore {
     includeEmbedding?: boolean
   ): Promise<[Document, number][]> {
     const embeddingString = `[${query.join(",")}]`;
-    const _filter: this["FilterType"] = filter ?? {};
 
     let collectionId;
     if (this.collectionTableName) {
@@ -913,8 +932,8 @@ export class PGVectorStore extends VectorStore {
       baseClauses.push("collection_id = $3");
     }
 
-    const { whereClauses, parameters } = this.buildFilterClauses(
-      _filter,
+    const { whereClauses, parameters } = this.buildScopedFilterClauses(
+      filter,
       paramOffset
     );
 
