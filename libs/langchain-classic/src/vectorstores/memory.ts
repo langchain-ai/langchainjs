@@ -166,11 +166,15 @@ export class MemoryVectorStore extends VectorStore {
    * @param documents Array of `Document` instances to be added to the store.
    * @returns Promise that resolves when all documents have been added.
    */
-  async addDocuments(documents: Document[]): Promise<void> {
+  async addDocuments(
+    documents: Document[],
+    options?: { ids?: string[] }
+  ): Promise<void> {
     const texts = documents.map(({ pageContent }) => pageContent);
     return this.addVectors(
       await this.embeddings.embedDocuments(texts),
-      documents
+      documents,
+      options
     );
   }
 
@@ -182,15 +186,41 @@ export class MemoryVectorStore extends VectorStore {
    * @param documents Array of `Document` instances corresponding to the vectors.
    * @returns Promise that resolves when all vectors have been added.
    */
-  async addVectors(vectors: number[][], documents: Document[]): Promise<void> {
+  async addVectors(
+    vectors: number[][],
+    documents: Document[],
+    options?: { ids?: string[] }
+  ): Promise<void> {
     const memoryVectors = vectors.map((embedding, idx) => ({
       content: documents[idx].pageContent,
       embedding,
       metadata: documents[idx].metadata,
-      id: documents[idx].id,
+      id: options?.ids?.[idx] ?? documents[idx].id,
     }));
 
     this.memoryVectors = this.memoryVectors.concat(memoryVectors);
+  }
+
+  /**
+   * Method to delete documents from the memory vector store by id, or to
+   * delete every document in the store.
+   * @param params Parameters for the delete operation: either the ids of
+   * the documents to delete, or `deleteAll` to clear the store.
+   * @returns Promise that resolves when the delete operation is complete.
+   */
+  async delete(
+    params: { deleteAll: boolean } | { ids: string[] }
+  ): Promise<void> {
+    if ("deleteAll" in params && params.deleteAll) {
+      this.memoryVectors = [];
+    } else if ("ids" in params && params.ids && params.ids.length > 0) {
+      const ids = new Set(params.ids);
+      this.memoryVectors = this.memoryVectors.filter(
+        (vector) => vector.id === undefined || !ids.has(vector.id)
+      );
+    } else {
+      throw new Error(`Invalid parameters passed to "delete".`);
+    }
   }
 
   protected async _queryVectors(
