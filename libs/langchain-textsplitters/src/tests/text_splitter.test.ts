@@ -83,6 +83,29 @@ describe("Character text splitter", () => {
     }).toThrow();
   });
 
+  test("Test non-positive chunkSize and negative chunkOverlap are rejected.", () => {
+    // A negative chunkOverlap used to pass validation and made
+    // TokenTextSplitter silently skip tokens (and loop forever with a
+    // negative chunkSize).
+    expect(
+      () => new CharacterTextSplitter({ chunkSize: 0, chunkOverlap: 0 })
+    ).toThrow("chunkSize must be greater than 0");
+    expect(
+      () =>
+        new RecursiveCharacterTextSplitter({
+          chunkSize: -5,
+          chunkOverlap: -10,
+        })
+    ).toThrow("chunkSize must be greater than 0");
+    expect(
+      () => new TokenTextSplitter({ chunkSize: 10, chunkOverlap: -5 })
+    ).toThrow("chunkOverlap must be greater than or equal to 0");
+    expect(
+      () =>
+        new RecursiveCharacterTextSplitter({ chunkSize: NaN, chunkOverlap: 0 })
+    ).toThrow("chunkSize must be greater than 0");
+  });
+
   test("Test create documents method.", async () => {
     const texts = ["foo bar", "baz"];
     const splitter = new CharacterTextSplitter({
