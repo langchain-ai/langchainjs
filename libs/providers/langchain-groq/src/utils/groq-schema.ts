@@ -26,6 +26,24 @@ function makeNullable(schema: JsonSchema): JsonSchema {
   if (schema.type === "null") return schema;
   if (Array.isArray(schema.type) && schema.type.includes("null")) return schema;
 
+  // Const: a required-but-nullable property cannot keep a bare `const`,
+  // which would still reject null. Rewrite as a two-value enum.
+  if ("const" in schema) {
+    if (schema.const === null) return schema;
+    const { const: constValue, ...rest } = schema;
+    const constType =
+      constValue === null
+        ? "null"
+        : Array.isArray(constValue)
+          ? "array"
+          : typeof constValue;
+    return {
+      ...rest,
+      type: [constType, "null"],
+      enum: [constValue, null],
+    };
+  }
+
   // Enum: add null to enum values and type
   if (Array.isArray(schema.enum)) {
     const nextEnum = schema.enum.includes(null)
@@ -58,8 +76,15 @@ function makeNullable(schema: JsonSchema): JsonSchema {
       // oxlint-disable-next-line @typescript-eslint/no-explicit-any
       .filter((t: any) => t && typeof t === "string");
 
-    if (types.length === schema.anyOf.length) {
-      // All variants are simple types - can convert to type array
+    const bareTypeVariants = schema.anyOf.every(
+      // oxlint-disable-next-line @typescript-eslint/no-explicit-any
+      (s: any) =>
+        s && typeof s === "object" && Object.keys(s).length === 1 && "type" in s
+    );
+    if (bareTypeVariants && types.length === schema.anyOf.length) {
+      // All variants are bare types with no other constraints (pattern,
+      // minimum, ...) that flattening would silently drop - can convert
+      // to a type array
       const { anyOf: _, ...rest } = schema;
       return { ...rest, type: [...types, "null"] };
     }
@@ -125,11 +150,29 @@ export function groqStrictifySchema(
     result.items = groqStrictifySchema(result.items, false);
   }
 
-  // Recurse into $defs (definitions)
-  if (result.$defs) {
-    result.$defs = { ...result.$defs };
-    for (const key of Object.keys(result.$defs)) {
-      result.$defs[key] = groqStrictifySchema(result.$defs[key], false);
+  // Recurse into the remaining single-subschema positions, so nested
+  // objects there are strictified too instead of reaching Groq as-is.
+  for (const k of ["contains", "propertyNames", "if", "then", "else", "not"]) {
+    if (result[k] && typeof result[k] === "object") {
+      result[k] = groqStrictifySchema(result[k], false);
+    }
+  }
+  if (Array.isArray(result.prefixItems)) {
+    result.prefixItems = result.prefixItems.map((s: JsonSchema) =>
+      groqStrictifySchema(s, false)
+    );
+  }
+
+  // Recurse into $defs / definitions
+  for (const defsKey of ["$defs", "definitions"]) {
+    if (result[defsKey]) {
+      result[defsKey] = { ...result[defsKey] };
+      for (const key of Object.keys(result[defsKey])) {
+        result[defsKey][key] = groqStrictifySchema(
+          result[defsKey][key],
+          false
+        );
+      }
     }
   }
 
@@ -138,6 +181,22 @@ export function groqStrictifySchema(
     result.type === "object" ||
     (Array.isArray(result.type) && result.type.includes("object")) ||
     result.properties;
+
+  if (isObject && !result.properties) {
+    // A bare object schema (e.g. a nested `{ type: "object" }`) still has
+    // to satisfy strict mode: no additional properties, and an explicit
+    // (empty) required list. Map-style schemas that declare
+    // patternProperties are left alone, as forcing additionalProperties
+    // to false would change what they accept.
+    if (
+      !result.patternProperties &&
+      typeof result.additionalProperties !== "object"
+    ) {
+      result.properties = {};
+      result.required = [];
+      result.additionalProperties = false;
+    }
+  }
 
   if (isObject && result.properties && typeof result.properties === "object") {
     // Set additionalProperties: false for strict mode

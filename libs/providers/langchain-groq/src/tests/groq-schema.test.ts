@@ -235,6 +235,109 @@ describe("groqStrictifySchema", () => {
     const nullCount = types.filter((t: string) => t === "null").length;
     expect(nullCount).toBe(1);
   });
+  it("should strictify bare nested objects without properties", () => {
+    const schema = {
+      type: "object",
+      properties: {
+        meta: { type: "object" },
+        tags: { type: "array", items: { type: "object" } },
+      },
+      required: ["meta", "tags"],
+    };
+
+    const result = groqStrictifySchema(schema);
+
+    for (const nested of [
+      result.properties.meta,
+      result.properties.tags.items,
+    ]) {
+      expect(nested.properties).toEqual({});
+      expect(nested.required).toEqual([]);
+      expect(nested.additionalProperties).toBe(false);
+    }
+  });
+
+  it("should leave map-style objects alone", () => {
+    const schema = {
+      type: "object",
+      properties: {
+        scores: {
+          type: "object",
+          additionalProperties: { type: "number" },
+        },
+      },
+      required: ["scores"],
+    };
+
+    const result = groqStrictifySchema(schema);
+
+    expect(result.properties.scores.additionalProperties).toEqual({
+      type: "number",
+    });
+    expect(result.properties.scores.properties).toBeUndefined();
+  });
+
+  it("should make optional const properties nullable", () => {
+    const schema = {
+      type: "object",
+      properties: {
+        kind: { const: "note" },
+      },
+      required: [],
+    };
+
+    const result = groqStrictifySchema(schema);
+
+    expect(result.required).toEqual(["kind"]);
+    expect(result.properties.kind.const).toBeUndefined();
+    expect(result.properties.kind.enum).toEqual(["note", null]);
+    expect(result.properties.kind.type).toEqual(["string", "null"]);
+  });
+
+  it("should not drop constraints when making anyOf properties nullable", () => {
+    const schema = {
+      type: "object",
+      properties: {
+        value: {
+          anyOf: [
+            { type: "string", pattern: "^a" },
+            { type: "number", minimum: 5 },
+          ],
+        },
+      },
+      required: [],
+    };
+
+    const result = groqStrictifySchema(schema);
+
+    expect(result.properties.value.anyOf).toEqual([
+      { type: "string", pattern: "^a" },
+      { type: "number", minimum: 5 },
+      { type: "null" },
+    ]);
+  });
+
+  it("should strictify objects inside prefixItems", () => {
+    const schema = {
+      type: "object",
+      properties: {
+        pair: {
+          type: "array",
+          prefixItems: [
+            { type: "object", properties: { x: { type: "string" } } },
+          ],
+        },
+      },
+      required: ["pair"],
+    };
+
+    const result = groqStrictifySchema(schema);
+
+    const item = result.properties.pair.prefixItems[0];
+    expect(item.additionalProperties).toBe(false);
+    expect(item.required).toEqual(["x"]);
+    expect(item.properties.x.type).toEqual(["string", "null"]);
+  });
 });
 
 describe("getGroqStructuredOutputMethod", () => {
