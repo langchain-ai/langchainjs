@@ -117,6 +117,54 @@ describe("ensureConfig and tracer metadata behavior", () => {
   });
 });
 
+describe("ensureConfig does not mutate caller metadata", () => {
+  it("leaves the caller's metadata object unchanged", () => {
+    const metadata = { source: "test" };
+    const config = ensureConfig({
+      metadata,
+      configurable: { model: "gpt-4o" },
+      timeout: 1000,
+    });
+
+    expect(config.metadata).toEqual({
+      source: "test",
+      model: "gpt-4o",
+      timeoutMs: 1000,
+    });
+    expect(metadata).toEqual({ source: "test" });
+  });
+
+  it("uses the timeout of each call when a metadata object is reused", async () => {
+    const metadata = { source: "test" };
+    const seen: unknown[] = [];
+    const lambda = RunnableLambda.from((_input: unknown, config) => {
+      seen.push(config?.metadata?.timeoutMs);
+      return "done";
+    });
+
+    await lambda.invoke({}, { metadata, timeout: 1000 });
+    await lambda.invoke({}, { metadata, timeout: 5000 });
+
+    expect(seen).toEqual([1000, 5000]);
+    expect(metadata).toEqual({ source: "test" });
+  });
+
+  it("uses the configurable model of each call when a metadata object is reused", async () => {
+    const metadata = {};
+    const seen: unknown[] = [];
+    const lambda = RunnableLambda.from((_input: unknown, config) => {
+      seen.push(config?.metadata?.model);
+      return "done";
+    });
+
+    await lambda.invoke({}, { metadata, configurable: { model: "model-a" } });
+    await lambda.invoke({}, { metadata, configurable: { model: "model-b" } });
+
+    expect(seen).toEqual(["model-a", "model-b"]);
+    expect(metadata).toEqual({});
+  });
+});
+
 describe("runtime context propagation", () => {
   beforeAll(() => {
     AsyncLocalStorageProviderSingleton.initializeGlobalInstance(
