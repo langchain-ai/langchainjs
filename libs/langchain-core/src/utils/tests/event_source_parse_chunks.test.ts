@@ -35,3 +35,15 @@ test("emits an unmatched high surrogate before bytes and at EOF", async () => {
   await getBytes(stream, (chunk) => chunks.push(chunk));
   expect(Buffer.concat(chunks).toString()).toBe("a\uFFFDb\uFFFD");
 });
+
+test("parses string chunks after a Node stream is adapted to a web stream", async () => {
+  const stream = Readable.toWeb(
+    Readable.from(["data: \uD83D", "\uDE80\r", "\n\r\n"])
+  );
+  const messages: string[] = [];
+  await getBytes(
+    stream,
+    getLines(getMessages((message) => messages.push(message.data)))
+  );
+  expect(messages).toEqual(["🚀"]);
+});
