@@ -52,9 +52,14 @@ export async function getBytes(
     }
   } else {
     try {
-      // Handle Node.js Readable streams with async iteration
+      // Node streams emit strings after setEncoding(), even for byte sources.
+      const encoder = new TextEncoder();
       for await (const chunk of stream) {
-        onChunk(new Uint8Array(chunk));
+        onChunk(
+          typeof chunk === "string"
+            ? encoder.encode(chunk)
+            : new Uint8Array(chunk)
+        );
       }
       onChunk(new Uint8Array(), true);
       // oxlint-disable-next-line @typescript-eslint/no-explicit-any
