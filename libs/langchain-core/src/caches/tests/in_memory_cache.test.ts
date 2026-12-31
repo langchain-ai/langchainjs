@@ -75,3 +75,15 @@ test("InMemoryCache handles custom key encoder", async () => {
   }
   expect(result1[0].text).toBe("text1");
 });
+
+test("InMemoryCache does not mix up prompt and key boundaries", async () => {
+  const cache = new InMemoryCache();
+
+  await cache.update("a_b", "c", [{ text: "first" }]);
+
+  // "a" + "b_c" joins to the same string as "a_b" + "c" with a "_" separator,
+  // so these two lookups must not return the entry stored above.
+  expect(await cache.lookup("a", "b_c")).toBeNull();
+  const result = await cache.lookup("a_b", "c");
+  expect(result?.[0].text).toBe("first");
+});
