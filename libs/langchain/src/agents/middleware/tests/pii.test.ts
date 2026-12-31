@@ -888,3 +888,97 @@ describe("Multiple Middleware", () => {
     expect(content).not.toContain("10.0.0.1");
   });
 });
+
+describe("Content block (array) content", () => {
+  it("should redact email in content-block array input and preserve block structure", async () => {
+    const middleware = piiMiddleware("email", { strategy: "redact" });
+    const model = new FakeToolCallingChatModel({
+      responses: [new AIMessage("Response")],
+    });
+    const agent = createAgent({
+      model,
+      middleware: [middleware],
+    });
+
+    const result = await agent.invoke({
+      messages: [
+        new HumanMessage({
+          content: [
+            { type: "text", text: "Email me at test@example.com" },
+            { type: "text", text: "No PII here" },
+          ],
+        }),
+      ],
+    });
+
+    const humanMessage = result.messages.find((m) =>
+      HumanMessage.isInstance(m)
+    );
+
+    expect(humanMessage).toBeDefined();
+    expect(Array.isArray(humanMessage?.content)).toBe(true);
+    const blocks = humanMessage?.content as Array<{
+      type: string;
+      text: string;
+    }>;
+    expect(blocks[0].text).toContain("[REDACTED_EMAIL]");
+    expect(blocks[0].text).not.toContain("test@example.com");
+    expect(blocks[1].text).toBe("No PII here");
+  });
+
+  it("should block when PII is in content-block array input", async () => {
+    const middleware = piiMiddleware("email", { strategy: "block" });
+    const model = new FakeToolCallingChatModel({
+      responses: [new AIMessage("Response")],
+    });
+    const agent = createAgent({
+      model,
+      middleware: [middleware],
+    });
+
+    await expect(
+      agent.invoke({
+        messages: [
+          new HumanMessage({
+            content: [{ type: "text", text: "Email me at test@example.com" }],
+          }),
+        ],
+      })
+    ).rejects.toThrow(PIIDetectionError);
+  });
+
+  it("should redact email in content-block array output", async () => {
+    const middleware = piiMiddleware("email", {
+      strategy: "redact",
+      applyToInput: false,
+      applyToOutput: true,
+    });
+    const model = new FakeToolCallingChatModel({
+      responses: [
+        new AIMessage({
+          content: [{ type: "text", text: "Contact support@example.com" }],
+        }),
+      ],
+    });
+    const agent = createAgent({
+      model,
+      middleware: [middleware],
+    });
+
+    const result = await agent.invoke({
+      messages: [new HumanMessage("hi")],
+    });
+
+    const aiMessage = result.messages.find((m) => AIMessage.isInstance(m));
+    expect(aiMessage).toBeDefined();
+    const blocks = aiMessage?.content as Array<{ type: string; text: string }>;
+    expect(
+      blocks.some(
+        (block) =>
+          typeof block.text === "string" &&
+          block.text.includes("[REDACTED_EMAIL]")
+      )
+    ).toBe(true);
+    expect(JSON.stringify(blocks)).not.toContain("support@example.com");
+  });
+});
