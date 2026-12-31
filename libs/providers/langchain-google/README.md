@@ -28,6 +28,11 @@ to interface with Google's models.
 For detailed configuration and use, including how to get credentials, see the
 [LangChain.js documentation](https://docs.langchain.com/oss/javascript/integrations/chat/google).
 
+With the Interactions API on Gemini 4 models, a mid-conversation `SystemMessage`
+supplies updated instructions for the next user turn. Place it immediately before
+a `HumanMessage`. When continuing a stored interaction with `previousInteractionId`,
+leading system messages in the new turn are instruction updates.
+
 ## Tools
 
 `ChatGoogle` supports standard LangChain tool calling as

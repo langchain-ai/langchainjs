@@ -15,6 +15,7 @@ import { EventSourceParserStream } from "eventsource-parser/stream";
 import { GoogleChatApiHandler } from "./base.js";
 import { SafeJsonEventParserStream } from "../../utils/stream.js";
 import { usageMetadataToTokenUsage } from "../../utils/metadata.js";
+import { normalizeModelName } from "../../converters/shared/params.js";
 import { iife } from "../../utils/misc.js";
 import { NoCandidatesError, RequestError } from "../../utils/errors.js";
 import { convertAIMessageToText } from "../../converters/generate_content/messages.js";
@@ -107,6 +108,27 @@ export class InteractionsApiHandler extends GoogleChatApiHandler<
     };
   }
 
+  private messageFields(
+    messages: BaseMessage[],
+    mediaResolution: Gemini.Interactions.MediaResolution | undefined,
+    previousInteractionId?: string
+  ) {
+    const [family, version] = normalizeModelName(this.params.model).split("-");
+    const supportsSystemInput = family === "gemini" && Number(version) >= 4;
+    const continuation = supportsSystemInput && Boolean(previousInteractionId);
+    const instruction = continuation
+      ? undefined
+      : convertMessagesToInteractionsSystemInstruction(messages);
+    return {
+      ...(instruction ? { system_instruction: instruction } : {}),
+      input: convertMessagesToInteractionsInput(
+        messages,
+        mediaResolution,
+        supportsSystemInput ? { continuation } : undefined
+      ),
+    };
+  }
+
   async generate(
     messages: BaseMessage[],
     options?: BaseChatGoogleCallOptions,
@@ -119,14 +141,15 @@ export class InteractionsApiHandler extends GoogleChatApiHandler<
       fields.mediaResolution,
       fields.detail
     );
-    const systemInstruction =
-      convertMessagesToInteractionsSystemInstruction(messages);
-    const input = convertMessagesToInteractionsInput(messages, mediaResolution);
+    const messageFields = this.messageFields(
+      messages,
+      mediaResolution,
+      fields.previousInteractionId
+    );
 
     const body: Gemini.Interactions.CreateInteractionParameters = {
       ...this.invocationParams(options),
-      ...(systemInstruction ? { system_instruction: systemInstruction } : {}),
-      input,
+      ...messageFields,
     };
 
     const moduleName = this.constructor.name;
@@ -241,15 +264,16 @@ export class InteractionsApiHandler extends GoogleChatApiHandler<
       fields.mediaResolution,
       fields.detail
     );
-    const systemInstruction =
-      convertMessagesToInteractionsSystemInstruction(messages);
-    const input = convertMessagesToInteractionsInput(messages, mediaResolution);
+    const messageFields = this.messageFields(
+      messages,
+      mediaResolution,
+      fields.previousInteractionId
+    );
 
     const body: Gemini.Interactions.CreateInteractionParameters = {
       ...this.invocationParams(options),
       stream: true,
-      ...(systemInstruction ? { system_instruction: systemInstruction } : {}),
-      input,
+      ...messageFields,
     };
 
     const url = await this.buildUrl("interactions?alt=sse");
@@ -360,15 +384,16 @@ export class InteractionsApiHandler extends GoogleChatApiHandler<
       fields.mediaResolution,
       fields.detail
     );
-    const systemInstruction =
-      convertMessagesToInteractionsSystemInstruction(messages);
-    const input = convertMessagesToInteractionsInput(messages, mediaResolution);
+    const messageFields = this.messageFields(
+      messages,
+      mediaResolution,
+      fields.previousInteractionId
+    );
 
     const body: Gemini.Interactions.CreateInteractionParameters = {
       ...this.invocationParams(options),
       stream: true,
-      ...(systemInstruction ? { system_instruction: systemInstruction } : {}),
-      input,
+      ...messageFields,
     };
 
     const url = await this.buildUrl("interactions?alt=sse");
