@@ -259,3 +259,55 @@ test("MemoryVectorStore sorts results in descending order of similarity", async 
     expect(similarityScores[1]).toBeGreaterThan(similarityScores[2]);
   }
 });
+
+test("MemoryVectorStore deletes documents by ids passed to addDocuments", async () => {
+  const embeddings = new SyntheticEmbeddings({
+    vectorSize: 1536,
+  });
+  const store = new MemoryVectorStore(embeddings);
+
+  // The indexing API passes document ids through the addDocuments options
+  // and later deletes by those ids during cleanup, so both have to work.
+  await store.addDocuments(
+    [
+      { pageContent: "hello", metadata: { a: 1 } },
+      { pageContent: "hi", metadata: { a: 1 } },
+      { pageContent: "bye", metadata: { a: 1 } },
+    ],
+    { ids: ["1", "2", "3"] }
+  );
+
+  const before = await store.similaritySearch("hello", 3);
+  expect(before.map((doc) => doc.id).sort()).toEqual(["1", "2", "3"]);
+
+  await store.delete({ ids: ["1", "3"] });
+
+  const after = await store.similaritySearch("hello", 3);
+  expect(after).toEqual([
+    new Document({ metadata: { a: 1 }, pageContent: "hi", id: "2" }),
+  ]);
+});
+
+test("MemoryVectorStore deletes by document id and can delete all", async () => {
+  const embeddings = new SyntheticEmbeddings({
+    vectorSize: 1536,
+  });
+  const store = new MemoryVectorStore(embeddings);
+
+  await store.addDocuments([
+    { pageContent: "hello", metadata: { a: 1 }, id: "1" },
+    { pageContent: "hi", metadata: { a: 1 }, id: "2" },
+    { pageContent: "bye", metadata: { a: 1 } },
+  ]);
+
+  await store.delete({ ids: ["1"] });
+  const after = await store.similaritySearch("hello", 3);
+  expect(after.map((doc) => doc.pageContent).sort()).toEqual(["bye", "hi"]);
+
+  await store.delete({ deleteAll: true });
+  await expect(store.similaritySearch("hello", 3)).resolves.toEqual([]);
+
+  await expect(store.delete({ ids: [] })).rejects.toThrow(
+    'Invalid parameters passed to "delete".'
+  );
+});
