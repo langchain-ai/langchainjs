@@ -134,6 +134,152 @@ describe("reasoning output conversion", () => {
       },
     ]);
   });
+
+  test("converts $unknown reasoning_content blocks alongside text blocks", () => {
+    const result = convertConverseMessageToLangChainMessage(
+      {
+        role: "assistant",
+        content: [
+          {
+            $unknown: [
+              "reasoning_content",
+              {
+                reasoningText: {
+                  text: 'The user asks "How are you?"',
+                },
+              },
+            ],
+          },
+          { text: "I'm doing great!" },
+        ],
+      },
+      {
+        stopReason: "end_turn",
+        usage: { inputTokens: 1, outputTokens: 2, totalTokens: 3 },
+        metrics: { latencyMs: 0 },
+      }
+    );
+
+    expect(result.content).toEqual([
+      {
+        type: "reasoning",
+        reasoning: 'The user asks "How are you?"',
+      },
+      {
+        type: "text",
+        text: "I'm doing great!",
+      },
+    ]);
+  });
+
+  test("converts $unknown reasoning_content blocks with signature, redacted bytes, or nested wrapper", () => {
+    const redactedBytes = Buffer.from("secret-reasoning");
+    const result = convertConverseMessageToLangChainMessage(
+      {
+        role: "assistant",
+        content: [
+          {
+            $unknown: [
+              "reasoning_content",
+              {
+                reasoningText: {
+                  text: "Signed reasoning",
+                  signature: "sig-123",
+                },
+              },
+            ],
+          },
+          {
+            $unknown: ["reasoning_content", { redactedContent: redactedBytes }],
+          },
+          {
+            $unknown: [
+              "reasoning_content",
+              {
+                reasoningContent: {
+                  reasoningText: { text: "Nested reasoning" },
+                },
+              },
+            ],
+          },
+          { text: "Done" },
+        ],
+      },
+      {
+        stopReason: "end_turn",
+        usage: { inputTokens: 1, outputTokens: 2, totalTokens: 3 },
+        metrics: { latencyMs: 0 },
+      }
+    );
+
+    expect(result.content).toEqual([
+      {
+        type: "reasoning",
+        reasoning: "Signed reasoning",
+        signature: "sig-123",
+      },
+      {
+        type: "reasoning_content",
+        redactedContent: redactedBytes.toString("base64"),
+      },
+      {
+        type: "reasoning",
+        reasoning: "Nested reasoning",
+      },
+      {
+        type: "text",
+        text: "Done",
+      },
+    ]);
+  });
+
+  test("ignores unrecognized or malformed $unknown content blocks without throwing", () => {
+    const result = convertConverseMessageToLangChainMessage(
+      {
+        role: "assistant",
+        content: [
+          { $unknown: ["future_unknown_block", { foo: "bar" }] },
+          { $unknown: ["reasoning_content", { unexpected: true }] },
+          { $unknown: ["reasoning_content", { redactedContent: "not-bytes" }] },
+          { text: "Still works" },
+        ],
+      },
+      {
+        stopReason: "end_turn",
+        usage: { inputTokens: 1, outputTokens: 2, totalTokens: 3 },
+        metrics: { latencyMs: 0 },
+      }
+    );
+
+    expect(result.content).toEqual([{ type: "text", text: "Still works" }]);
+  });
+
+  test("converts streaming $unknown reasoning_content deltas", () => {
+    const reasoning = handleConverseStreamContentBlockDelta({
+      contentBlockIndex: 0,
+      delta: {
+        $unknown: ["reasoning_content", { text: "Thinking..." }],
+      },
+    });
+    const text = handleConverseStreamContentBlockDelta({
+      contentBlockIndex: 1,
+      delta: { text: "Answer" },
+    });
+
+    const result = concat(reasoning.message, text.message);
+    expect(result.content).toEqual([
+      {
+        type: "reasoning",
+        reasoning: "Thinking...",
+        index: 0,
+      },
+      {
+        type: "text",
+        text: "Answer",
+        index: 1,
+      },
+    ]);
+  });
 });
 
 describe("message output usage metadata conversion", () => {
