@@ -5,6 +5,7 @@ import { tool } from "@langchain/core/tools";
 import {
   piiMiddleware,
   PIIDetectionError,
+  applyStrategy,
   detectEmail,
   detectCreditCard,
   detectIP,
@@ -342,6 +343,37 @@ describe("Mask Strategy", () => {
     const content = String(humanMessage?.content);
     expect(content).toContain("*********.100"); // Last octet visible
     expect(content).not.toContain("192.168.1.100");
+  });
+
+  it("should mask a value of 4 characters completely", async () => {
+    const agent = createAgent({
+      model: new FakeToolCallingChatModel({
+        responses: [new AIMessage("Response")],
+      }),
+      middleware: [
+        piiMiddleware("pin", { detector: "\\b\\d{4}\\b", strategy: "mask" }),
+      ],
+    });
+
+    const result = await agent.invoke({
+      messages: [new HumanMessage("My PIN is 4821")],
+    });
+
+    expect(result.messages[0].content).toBe("My PIN is ****");
+  });
+
+  it.each([
+    ["7", "****"],
+    ["735", "****"],
+    ["4821", "****"],
+    ["48213", "*8213"],
+    ["482135", "**2135"],
+    ["😀123", "****"],
+    ["1😀234", "*😀234"],
+  ])("should mask the custom value %s as %s", (text, masked) => {
+    const matches = [{ text, start: 0, end: text.length }];
+
+    expect(applyStrategy(text, matches, "mask", "code")).toBe(masked);
   });
 });
 

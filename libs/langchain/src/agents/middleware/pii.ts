@@ -360,11 +360,13 @@ function applyMaskStrategy(
         masked = "***";
       }
     } else {
-      // Default: show last 4 characters
-      const visibleChars = Math.min(4, text.length);
-      masked = `${"*".repeat(
-        Math.max(0, text.length - visibleChars)
-      )}${text.slice(-visibleChars)}`;
+      // Default: show last 4 characters, unless that is the whole value.
+      // Array.from counts code points, so it does not cut a surrogate pair in two.
+      const chars = Array.from(text);
+      masked =
+        chars.length > 4
+          ? `${"*".repeat(chars.length - 4)}${chars.slice(-4).join("")}`
+          : "****";
     }
 
     result = result.slice(0, match.start) + masked + result.slice(match.end);
@@ -478,7 +480,8 @@ function processContent(
  * Strategies:
  * - `block`: Raise an exception when PII is detected
  * - `redact`: Replace PII with `[REDACTED_TYPE]` placeholders
- * - `mask`: Partially mask PII (e.g., `****-****-****-1234` for credit card)
+ * - `mask`: Partially mask PII (e.g., `****-****-****-1234` for credit card). A custom type
+ *   shows its last 4 characters, or only `****` if it has no more than 4.
  * - `hash`: Replace PII with deterministic hash (e.g., `<email_hash:a1b2c3d4>`)
  *
  * Strategy Selection Guide:
