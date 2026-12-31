@@ -337,4 +337,52 @@ describe("supportedToolChoiceValuesForModel", () => {
       supportedToolChoiceValuesForModel("mistral.mistral-7b-instruct-v0:2")
     ).toBeUndefined();
   });
+
+  describe("strict", () => {
+    const openAITool = (strict?: boolean) => ({
+      type: "function" as const,
+      function: {
+        name: "get_weather",
+        description: "Get the weather",
+        parameters: {
+          type: "object",
+          properties: { city: { type: "string" } },
+          required: ["city"],
+        },
+        ...(strict !== undefined ? { strict } : {}),
+      },
+    });
+    const langchainTool = () =>
+      tool(async () => "sunny", {
+        name: "get_weather",
+        description: "Get the weather",
+        schema: z.object({ city: z.string() }),
+      });
+
+    it("keeps strict from an OpenAI-format tool", () => {
+      const [result] = convertToConverseTools([openAITool(true)]);
+      expect(result.toolSpec?.strict).toBe(true);
+    });
+
+    it("applies the strict option to LangChain tools", () => {
+      const [result] = convertToConverseTools([langchainTool()], {
+        strict: true,
+      });
+      expect(result.toolSpec?.strict).toBe(true);
+    });
+
+    it("lets an OpenAI-format tool override the strict option", () => {
+      const [result] = convertToConverseTools([openAITool(false)], {
+        strict: true,
+      });
+      expect(result.toolSpec?.strict).toBe(false);
+    });
+
+    it("leaves strict out when nothing sets it", () => {
+      const [fromOpenAI] = convertToConverseTools([openAITool()]);
+      const [fromLangChain] = convertToConverseTools([langchainTool()]);
+      expect(fromOpenAI.toolSpec).not.toHaveProperty("strict");
+      expect(fromLangChain.toolSpec).not.toHaveProperty("strict");
+    });
+  });
 });

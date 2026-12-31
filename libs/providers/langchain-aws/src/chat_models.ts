@@ -291,6 +291,12 @@ export interface ChatBedrockConverseCallOptions
   tools?: ChatBedrockConverseToolType[];
 
   /**
+   * Whether to enable structured output enforcement (`toolSpec.strict`) on
+   * tools that don't set it themselves. Only sent when defined.
+   */
+  strict?: boolean;
+
+  /**
    * Tool choice for the model. If passing a string, it must be "any", "auto" or the
    * name of the tool to use. Or, pass a BedrockToolChoice object.
    *
@@ -982,7 +988,7 @@ export class ChatBedrockConverse
     this["ParsedCallOptions"]
   > {
     return this.withConfig({
-      tools: convertToConverseTools(tools),
+      tools: convertToConverseTools(tools, { strict: kwargs?.strict }),
       ...kwargs,
     });
   }
@@ -997,7 +1003,9 @@ export class ChatBedrockConverse
   ): Partial<ConverseCommandParams> {
     let toolConfig: ToolConfiguration | undefined;
     if (options?.tools && options.tools.length) {
-      const tools = convertToConverseTools(options.tools);
+      const tools = convertToConverseTools(options.tools, {
+        strict: options.strict,
+      });
       toolConfig = {
         tools,
         toolChoice: options.tool_choice
