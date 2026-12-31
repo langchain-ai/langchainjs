@@ -1,5 +1,30 @@
 # langchain
 
+## 1.6.16
+
+### Patch Changes
+
+- [#12679](https://github.com/langchain-ai/langchainjs/pull/12679) [`118f113`](https://github.com/langchain-ai/langchainjs/commit/118f1132b5a7fb641030f6e763022d0e134248db) Thanks [@eliornl](https://github.com/eliornl)! - fix(langchain): `createAgent` with middleware no longer passes a thread's saved state back in as input on every call. Reducers ran again on saved values, so a list that a hook appends to once per call held 15 items after 4 calls instead of 4, and every other field was saved again.
+
+## 1.6.15
+
+### Patch Changes
+
+- [#12166](https://github.com/langchain-ai/langchainjs/pull/12166) [`7d0effb`](https://github.com/langchain-ai/langchainjs/commit/7d0effb30091afd9e5c37de024b5e6b018cf364d) Thanks [@tomwangcn](https://github.com/tomwangcn)! - Middleware lifecycle hooks now save only the fields they return. Before, a hook that returned any update also wrote the rest of the state again. That ran each field's reducer a second time, so appended lists doubled, and it saved the whole message list every time.
+
+  Two behavior changes follow:
+
+  - `streamMode: "updates"` shows only what the hook returned.
+  - A field that a hook assigns on `state` is no longer saved unless the hook returns it.
+
+## 1.6.14
+
+### Patch Changes
+
+- [#12621](https://github.com/langchain-ai/langchainjs/pull/12621) [`5db6123`](https://github.com/langchain-ai/langchainjs/commit/5db6123b99c0aa74d5e26ca40f22be1407928627) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - fix(anthropic): parse structured output from the last text block, so text or stale JSON written before a server tool call is ignored, and stream `jsonSchema` structured output when Claude streams content blocks
+
+- [#12409](https://github.com/langchain-ai/langchainjs/pull/12409) [`77a5a29`](https://github.com/langchain-ai/langchainjs/commit/77a5a2957c780412f7a4b396ce8b6d5e05160b17) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - feat(langchain): add `providers` option to `initChatModel` to choose the chat model class for a provider
+
 ## 1.6.13
 
 ### Patch Changes

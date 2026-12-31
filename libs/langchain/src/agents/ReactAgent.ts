@@ -1159,22 +1159,15 @@ export class ReactAgent<
     const threadState = await this.#graph
       .getState(config)
       .catch(() => ({ values: {} }));
-    const updatedState = {
-      ...threadState.values,
+
+    // Don't pass saved fields back in: the graph would run their reducers again
+    const unsavedDefaults = Object.entries(defaultStates).filter(
+      ([key]) => !(key in threadState.values)
+    );
+    return {
+      ...Object.fromEntries(unsavedDefaults),
       ...state,
     } as InvokeStateParameter<Types>;
-    if (!updatedState) {
-      return updatedState;
-    }
-
-    // Only add defaults for keys that don't exist in current state
-    for (const [key, value] of Object.entries(defaultStates)) {
-      if (!(key in updatedState)) {
-        updatedState[key as keyof typeof updatedState] = value;
-      }
-    }
-
-    return updatedState;
   }
 
   /**

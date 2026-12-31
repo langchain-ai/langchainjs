@@ -349,6 +349,11 @@ export function buildUsageMetadata(
   // ref: https://platform.claude.com/docs/en/api/messages
   const totalInputTokens =
     (usage.input_tokens ?? 0) + cacheCreationInputTokens + cacheReadInputTokens;
+  // Thinking tokens are already included in `output_tokens`.
+  const { output_tokens_details: outputTokensDetails } = usage as {
+    output_tokens_details?: { thinking_tokens?: number } | null;
+  };
+  const thinkingTokens = outputTokensDetails?.thinking_tokens;
   return {
     input_tokens: totalInputTokens,
     output_tokens: usage.output_tokens,
@@ -357,5 +362,8 @@ export function buildUsageMetadata(
       cache_creation: cacheCreationInputTokens,
       cache_read: cacheReadInputTokens,
     },
+    ...(typeof thinkingTokens === "number" && {
+      output_token_details: { reasoning: thinkingTokens },
+    }),
   };
 }

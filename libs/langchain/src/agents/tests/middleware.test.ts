@@ -30,6 +30,55 @@ import { MiddlewareError } from "../errors.js";
 import type { JsonSchemaFormat } from "../responses.js";
 
 describe("middleware", () => {
+  describe.each([
+    "beforeAgent",
+    "beforeModel",
+    "afterModel",
+    "afterAgent",
+  ] as const)("%s partial updates", (hook) => {
+    it.each([
+      { name: "empty update", update: {}, other: "initial" },
+      {
+        name: "partial update",
+        update: { other: "updated" },
+        other: "updated",
+      },
+      {
+        name: "terminate action",
+        update: { type: "terminate", result: { other: "updated" } },
+        other: "updated",
+      },
+    ])(
+      "does not re-emit untouched reducer state ($name)",
+      async ({ update, other }) => {
+        const middleware = createMiddleware({
+          name: "PartialUpdate",
+          stateSchema: new StateSchema({
+            events: new ReducedValue(z4.array(z4.string()).default([]), {
+              reducer: (current, next) => current.concat(next),
+            }),
+            other: z4.string().default("initial"),
+          }),
+          [hook]: () => update,
+        });
+        const agent = createAgent({
+          model: new FakeToolCallingChatModel({
+            responses: [new AIMessage("Done")],
+          }),
+          middleware: [middleware],
+        });
+
+        const result = await agent.invoke({
+          messages: [new HumanMessage("Hello")],
+          events: ["initial event"],
+        });
+
+        expect(result.events).toEqual(["initial event"]);
+        expect(result.other).toBe(other);
+      }
+    );
+  });
+
   it("should propagate state schema to middleware hooks and result", async () => {
     /**
      * skip as test requires primitives from `@langchain/core` that aren't released yet
