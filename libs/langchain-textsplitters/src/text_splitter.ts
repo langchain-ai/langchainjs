@@ -40,6 +40,12 @@ export abstract class TextSplitter
     this.keepSeparator = fields?.keepSeparator ?? this.keepSeparator;
     this.lengthFunction =
       fields?.lengthFunction ?? ((text: string) => text.length);
+    if (!(this.chunkSize > 0)) {
+      throw new Error("chunkSize must be greater than 0");
+    }
+    if (!(this.chunkOverlap >= 0)) {
+      throw new Error("chunkOverlap must be greater than or equal to 0");
+    }
     if (this.chunkOverlap >= this.chunkSize) {
       throw new Error("Cannot have chunkOverlap >= chunkSize");
     }
