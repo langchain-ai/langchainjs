@@ -871,6 +871,22 @@ export class AgentNode<
      * Only throw if explicitly set to `false`.
      */
     if (errorHandler === false) {
+      /**
+       * `ToolStrategy.parse` builds the parsing error without the model
+       * response, so attach it here. Callers that catch the error can then read
+       * the arguments and tool call id the model produced, the same way the
+       * provider strategy path already reports it.
+       */
+      if (
+        error instanceof StructuredOutputParsingError &&
+        error.aiMessage === undefined
+      ) {
+        throw new StructuredOutputParsingError(
+          error.toolName,
+          error.errors,
+          response
+        );
+      }
       throw error;
     }
 
