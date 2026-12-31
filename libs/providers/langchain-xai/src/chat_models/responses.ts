@@ -3,6 +3,7 @@ import type { ChatModelStreamEvent } from "@langchain/core/language_models/event
 import { AIMessage, BaseMessage } from "@langchain/core/messages";
 import {
   BaseChatModel,
+  ChatGenerationChunkAggregator,
   type LangSmithParams,
 } from "@langchain/core/language_models/chat_models";
 import { ChatGenerationChunk, type ChatResult } from "@langchain/core/outputs";
@@ -334,15 +335,16 @@ export class ChatXAIResponses<
 
     if (invocationParams.stream) {
       const stream = this._streamResponseChunks(messages, options, runManager);
-      let finalChunk: ChatGenerationChunk | undefined;
+      const aggregator = new ChatGenerationChunkAggregator();
 
       for await (const chunk of stream) {
         chunk.message.response_metadata = {
           ...chunk.generationInfo,
           ...chunk.message.response_metadata,
         };
-        finalChunk = finalChunk?.concat(chunk) ?? chunk;
+        aggregator.add(chunk);
       }
+      const finalChunk = aggregator.result();
 
       return {
         generations: finalChunk ? [finalChunk] : [],
