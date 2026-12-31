@@ -54,13 +54,26 @@ export async function getBytes(
     try {
       // Node streams emit strings after setEncoding(), even for byte sources.
       const encoder = new TextEncoder();
+      let pending = "";
       for await (const chunk of stream) {
-        onChunk(
-          typeof chunk === "string"
-            ? encoder.encode(chunk)
-            : new Uint8Array(chunk)
-        );
+        if (typeof chunk !== "string") {
+          if (pending) {
+            onChunk(encoder.encode(pending));
+            pending = "";
+          }
+          onChunk(new Uint8Array(chunk));
+          continue;
+        }
+
+        // An async iterable may split a UTF-16 surrogate pair across chunks.
+        // TextEncoder would otherwise replace each half with U+FFFD.
+        const text = pending + chunk;
+        const last = text.charCodeAt(text.length - 1);
+        pending = last >= 0xd800 && last <= 0xdbff ? text.slice(-1) : "";
+        const complete = pending ? text.slice(0, -1) : text;
+        if (complete) onChunk(encoder.encode(complete));
       }
+      if (pending) onChunk(encoder.encode(pending));
       onChunk(new Uint8Array(), true);
       // oxlint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (e: any) {
