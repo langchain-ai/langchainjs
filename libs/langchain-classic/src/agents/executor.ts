@@ -241,8 +241,8 @@ export class AgentExecutorIterator
         await this.setFinalOutputs(output);
       }
     }
-    output = { intermediateSteps: nextStepOutput as AgentStep[] };
-    return output;
+    // Keep the final answer of a `returnDirect` tool next to the step itself.
+    return { intermediateSteps: nextStepOutput as AgentStep[], ...output };
   }
 
   async _stop(): Promise<Record<string, unknown>> {
