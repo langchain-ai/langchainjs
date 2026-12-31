@@ -448,6 +448,94 @@ describe("convertResponsesDeltaToChatGenerationChunk", () => {
     }
   );
 
+  it.each(["response.completed", "response.incomplete"] as const)(
+    "aligns streaming %s response_metadata with non-streaming invoke without retaining echoed request payloads",
+    (type) => {
+      const rawResponse = {
+        id: "resp_stream_meta",
+        model: "gpt-4o-2024-11-20",
+        created_at: 1700000000,
+        object: "response",
+        status: type === "response.completed" ? "completed" : "incomplete",
+        incomplete_details:
+          type === "response.incomplete"
+            ? { reason: "max_output_tokens" }
+            : null,
+        metadata: { request_tag: "unit-test" },
+        user: "user_123",
+        service_tier: "default",
+        instructions: "Large system instructions ".repeat(100),
+        tools: [
+          {
+            type: "function",
+            name: "search_docs",
+            description: "Search documentation",
+            parameters: {
+              type: "object",
+              properties: { query: { type: "string" } },
+              required: ["query"],
+            },
+            strict: true,
+          },
+        ],
+        tool_choice: "auto",
+        parallel_tool_calls: true,
+        temperature: 0.2,
+        top_p: 1,
+        text: { format: { type: "text" } },
+        output_text: "Hello world",
+        output: [
+          {
+            type: "message",
+            id: "msg_stream_meta",
+            role: "assistant",
+            status: "completed",
+            content: [
+              { type: "output_text", text: "Hello world", annotations: [] },
+            ],
+          },
+        ],
+        usage: {
+          input_tokens: 42,
+          output_tokens: 5,
+          total_tokens: 47,
+        },
+      };
+
+      const nonStreaming = convertResponsesMessageToAIMessage(
+        rawResponse as any
+      );
+      const created = convertResponsesDeltaToChatGenerationChunk({
+        type: "response.created",
+        response: {
+          id: rawResponse.id,
+          model: "gpt-4o",
+          object: "response",
+          status: "in_progress",
+          output: [],
+        },
+      } as any);
+      const finished = convertResponsesDeltaToChatGenerationChunk({
+        type,
+        response: rawResponse,
+      } as any);
+
+      const aggregated = created!.message.concat(finished!.message);
+
+      expect(aggregated.response_metadata).toEqual(
+        nonStreaming.response_metadata
+      );
+      expect(aggregated.response_metadata).not.toHaveProperty("tools");
+      expect(aggregated.response_metadata).not.toHaveProperty("instructions");
+      expect(aggregated.response_metadata).not.toHaveProperty("text");
+      expect(aggregated.response_metadata).not.toHaveProperty("output_text");
+      expect(aggregated.response_metadata).not.toHaveProperty("tool_choice");
+      expect(aggregated.response_metadata).not.toHaveProperty(
+        "parallel_tool_calls"
+      );
+    }
+  );
+
   describe("custom tool streaming delta handling", () => {
     it("should preserve custom tool metadata from response.output_item.added events", () => {
       const customToolStart = {
