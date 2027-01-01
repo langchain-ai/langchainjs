@@ -242,6 +242,22 @@ test("RunnableLambda that returns a promise for async iterable should consume it
   expect(chunks).toEqual(["test", "ing"]);
 });
 
+test("RunnableLambda consumes an async iterable with a separate iterator", async () => {
+  const runnable = RunnableLambda.from(() => ({
+    async *[Symbol.asyncIterator]() {
+      yield "test";
+      yield "ing";
+    },
+  }));
+
+  expect(await runnable.invoke({})).toEqual("testing");
+  const chunks = [];
+  for await (const chunk of await runnable.stream({})) {
+    chunks.push(chunk);
+  }
+  expect(chunks).toEqual(["test", "ing"]);
+});
+
 test("RunnableLambda that returns an iterator should consume it", async () => {
   const runnable = new RunnableLambda({
     *func() {
