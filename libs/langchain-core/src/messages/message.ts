@@ -1,5 +1,9 @@
 import type { ContentBlock } from "./content/index.js";
-import type { ResponseMetadata, UsageMetadata } from "./metadata.js";
+import type {
+  MessageResponseMetadata,
+  ResponseMetadata,
+  UsageMetadata,
+} from "./metadata.js";
 import type { $MergeDiscriminatedUnion, $MergeObjects } from "./utils.js";
 
 /**
@@ -485,15 +489,15 @@ export interface StandardMessageStructure extends MessageStructure {
     };
     human: {
       /** Metadata about the human message */
-      response_metadata: Record<string, unknown>;
+      response_metadata: MessageResponseMetadata;
     };
     system: {
       /** Metadata about the system message */
-      response_metadata: Record<string, unknown>;
+      response_metadata: MessageResponseMetadata;
     };
     tool: {
       /** Metadata about the tool message */
-      response_metadata: Record<string, unknown>;
+      response_metadata: MessageResponseMetadata;
     };
   };
 }

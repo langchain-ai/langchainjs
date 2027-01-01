@@ -19,7 +19,11 @@ import {
   $InferToolOutputs,
 } from "../message.js";
 import { ContentBlock } from "../content/index.js";
-import { ResponseMetadata, UsageMetadata } from "../metadata.js";
+import {
+  MessageResponseMetadata,
+  ResponseMetadata,
+  UsageMetadata,
+} from "../metadata.js";
 import { AIMessage } from "../ai.js";
 import { HumanMessage } from "../human.js";
 import { ToolMessage } from "../tool.js";
@@ -624,13 +628,13 @@ describe("$NormalizedMessageStructure<T>", () => {
       usage_metadata: UsageMetadata;
     }>();
     expectTypeOf<NonNullable<N["properties"]>["human"]>().toEqualTypeOf<{
-      response_metadata: Record<string, unknown>;
+      response_metadata: MessageResponseMetadata;
     }>();
     expectTypeOf<NonNullable<N["properties"]>["system"]>().toEqualTypeOf<{
-      response_metadata: Record<string, unknown>;
+      response_metadata: MessageResponseMetadata;
     }>();
     expectTypeOf<NonNullable<N["properties"]>["tool"]>().toEqualTypeOf<{
-      response_metadata: Record<string, unknown>;
+      response_metadata: MessageResponseMetadata;
     }>();
   });
 });
@@ -849,17 +853,17 @@ describe("$InferMessageProperties<TStructure, TRole>", () => {
 
     type HumanProps = $InferMessageProperties<S, "human">;
     expectTypeOf<HumanProps>().toEqualTypeOf<{
-      response_metadata: Record<string, unknown>;
+      response_metadata: MessageResponseMetadata;
     }>();
 
     type SystemProps = $InferMessageProperties<S, "system">;
     expectTypeOf<SystemProps>().toEqualTypeOf<{
-      response_metadata: Record<string, unknown>;
+      response_metadata: MessageResponseMetadata;
     }>();
 
     type ToolProps = $InferMessageProperties<S, "tool">;
     expectTypeOf<ToolProps>().toEqualTypeOf<{
-      response_metadata: Record<string, unknown>;
+      response_metadata: MessageResponseMetadata;
     }>();
   });
 
@@ -879,7 +883,7 @@ describe("$InferMessageProperties<TStructure, TRole>", () => {
       foo: { bar: number };
     }>();
     expectTypeOf<HumanProps>().toEqualTypeOf<{
-      response_metadata: Record<string, unknown>;
+      response_metadata: MessageResponseMetadata;
       metadata: { qux: string };
     }>();
   });
@@ -971,6 +975,20 @@ describe("$InferMessageProperty<TStructure, TRole, K>", () => {
 });
 
 describe("$InferResponseMetadata<TStructure, TRole>", () => {
+  it("allows optional creation metadata without narrowing provider values", () => {
+    type Metadata = $InferResponseMetadata<
+      MessageStructure,
+      "human" | "ai" | "tool"
+    >;
+    expectTypeOf<{}>().toExtend<Metadata>();
+    expectTypeOf<{ created_at: string }>().toExtend<Metadata>();
+    expectTypeOf<{
+      created_at: number;
+      model_name: string;
+    }>().toExtend<Metadata>();
+    expectTypeOf<{ created_at: null }>().toExtend<Metadata>();
+  });
+
   // TODO(hntrl): implement
   test("should return `ResponseMetadata | undefined` when using `<MessageStructure, 'ai'>`", async () => {
     type AIResponseMetadata = $InferResponseMetadata<MessageStructure, "ai">;
