@@ -678,11 +678,6 @@ describe("convertToConverseMessages", () => {
                   ],
                 },
               },
-            ],
-          },
-          {
-            role: BedrockConversationRole.USER,
-            content: [
               {
                 text: "What's the weather like today in Berkeley, CA and in Paris, France? Use meteofrance.com to check.",
               },
