@@ -189,3 +189,60 @@ test("Test distance", async () => {
   const actual = euclideanDistance(x, y);
   expect(actual[0][0]).toBeCloseTo(expected[0][0]);
 });
+
+test("Test maximal marginal relevance rejects invalid lambda", async () => {
+  const queryEmbedding = [1, 0];
+  const embeddingList = [
+    [1, 0],
+    [0, 1],
+  ];
+
+  for (const lambda of [Number.NaN, Number.POSITIVE_INFINITY, -0.1, 1.1]) {
+    expect(() =>
+      maximalMarginalRelevance(queryEmbedding, embeddingList, lambda, 2)
+    ).toThrowError(RangeError);
+  }
+});
+
+test("Test maximal marginal relevance rejects invalid k", async () => {
+  const queryEmbedding = [1, 0];
+  const embeddingList = [
+    [1, 0],
+    [0, 1],
+  ];
+
+  for (const k of [Number.NaN, Number.POSITIVE_INFINITY, 1.5]) {
+    expect(() =>
+      maximalMarginalRelevance(queryEmbedding, embeddingList, 0.5, k)
+    ).toThrowError(RangeError);
+  }
+
+  expect(
+    maximalMarginalRelevance(queryEmbedding, embeddingList, 0.5, 0)
+  ).toEqual([]);
+});
+
+test("Test maximal marginal relevance rejects an empty or multi-row query", async () => {
+  const embeddingList = [
+    [1, 0],
+    [0, 1],
+  ];
+
+  expect(() =>
+    maximalMarginalRelevance([], embeddingList, 0.5, 2)
+  ).toThrowError("queryEmbedding must be a single non-empty vector.");
+  expect(() =>
+    maximalMarginalRelevance([[]], embeddingList, 0.5, 2)
+  ).toThrowError("queryEmbedding must be a single non-empty vector.");
+  expect(() =>
+    maximalMarginalRelevance(
+      [
+        [1, 0],
+        [0, 1],
+      ],
+      embeddingList,
+      0.5,
+      2
+    )
+  ).toThrowError("queryEmbedding must be a single non-empty vector.");
+});
