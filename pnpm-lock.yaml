@@ -17816,7 +17816,7 @@ snapshots:
 
   isomorphic-ws@4.0.1(ws@5.2.10(bufferutil@4.1.0)):
     dependencies:
-      ws: 5.2.8(bufferutil@4.1.0)
+      ws: 5.2.10(bufferutil@4.1.0)
 
   isstream@0.1.2: {}
 
@@ -18343,7 +18343,7 @@ snapshots:
     optionalDependencies:
       '@opentelemetry/api': 1.10.0
       openai: 7.48.0(@aws-sdk/credential-provider-node@3.972.100)(@smithy/hash-node@4.5.2)(@smithy/signature-v4@5.7.6)(google-auth-library@11.3.4)(undici@8.12.3)(ws@5.2.10(bufferutil@4.1.0))(zod@4.6.7)
-      ws: 5.2.8(bufferutil@4.1.0)
+      ws: 5.2.10(bufferutil@4.1.0)
 
   langsmith@0.14.0(@opentelemetry/api@1.10.0)(openai@7.48.0(@aws-sdk/credential-provider-node@3.972.100)(@smithy/hash-node@4.5.2)(@smithy/signature-v4@5.7.6)(google-auth-library@11.3.4)(undici@8.12.3)(ws@8.23.4(bufferutil@4.1.0))(zod@4.6.7))(ws@8.23.4(bufferutil@4.1.0)):
     dependencies:
@@ -19042,7 +19042,7 @@ snapshots:
       formdata-node: 4.4.1
       node-fetch: 2.7.0(encoding@0.1.13)
     optionalDependencies:
-      ws: 5.2.8(bufferutil@4.1.0)
+      ws: 5.2.10(bufferutil@4.1.0)
       zod: 3.25.76
     transitivePeerDependencies:
       - encoding
@@ -19057,7 +19057,7 @@ snapshots:
       formdata-node: 4.4.1
       node-fetch: 2.7.0(encoding@0.1.13)
     optionalDependencies:
-      ws: 5.2.8(bufferutil@4.1.0)
+      ws: 5.2.10(bufferutil@4.1.0)
       zod: 4.6.7
     transitivePeerDependencies:
       - encoding
@@ -19109,7 +19109,7 @@ snapshots:
 
   openai@5.23.2(ws@5.2.10(bufferutil@4.1.0))(zod@3.25.76):
     optionalDependencies:
-      ws: 5.2.8(bufferutil@4.1.0)
+      ws: 5.2.10(bufferutil@4.1.0)
       zod: 3.25.76
 
   openai@5.23.2(ws@8.23.4(bufferutil@4.1.0))(zod@3.25.76):
@@ -19124,7 +19124,7 @@ snapshots:
       '@smithy/signature-v4': 5.7.6
       google-auth-library: 11.3.4
       undici: 8.12.3
-      ws: 5.2.8(bufferutil@4.1.0)
+      ws: 5.2.10(bufferutil@4.1.0)
       zod: 4.6.7
 
   openai@7.48.0(@aws-sdk/credential-provider-node@3.972.100)(@smithy/hash-node@4.5.2)(@smithy/signature-v4@5.7.6)(google-auth-library@11.3.4)(undici@8.12.3)(ws@8.23.4(bufferutil@4.1.0))(zod@4.6.7):
@@ -20405,7 +20405,7 @@ snapshots:
       node-int64: 0.4.0
       q: 1.5.1
       uuid: 13.0.2
-      ws: 5.2.8(bufferutil@4.1.0)
+      ws: 5.2.10(bufferutil@4.1.0)
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
