@@ -30,10 +30,36 @@ export interface EventSourceMessage {
  */
 export async function getBytes(
   // oxlint-disable-next-line @typescript-eslint/no-explicit-any
-  stream: ReadableStream<Uint8Array> | AsyncIterable<any>,
+  stream: ReadableStream<Uint8Array | string> | AsyncIterable<any>,
   onChunk: (arr: Uint8Array, flush?: boolean) => void
 ) {
-  // TODO: Use Async iteration for both cases?
+  // Node streams can emit strings even after conversion with Readable.toWeb().
+  const encoder = new TextEncoder();
+  let pending = "";
+  function emit(chunk: Uint8Array | string) {
+    if (typeof chunk !== "string") {
+      if (pending) {
+        onChunk(encoder.encode(pending));
+        pending = "";
+      }
+      onChunk(chunk);
+      return;
+    }
+
+    // Keep a trailing high surrogate until its other half arrives. Encoding
+    // each half separately would replace both with U+FFFD.
+    const text = pending + chunk;
+    const last = text.charCodeAt(text.length - 1);
+    pending = last >= 0xd800 && last <= 0xdbff ? text.slice(-1) : "";
+    const complete = pending ? text.slice(0, -1) : text;
+    if (complete) onChunk(encoder.encode(complete));
+  }
+
+  function finish() {
+    if (pending) onChunk(encoder.encode(pending));
+    onChunk(new Uint8Array(), true);
+  }
+
   // oxlint-disable-next-line no-instanceof/no-instanceof
   if (stream instanceof ReadableStream) {
     const reader = stream.getReader();
@@ -45,18 +71,17 @@ export async function getBytes(
     while (true) {
       const result = await reader.read();
       if (result.done) {
-        onChunk(new Uint8Array(), true);
+        finish();
         break;
       }
-      onChunk(result.value);
+      emit(result.value);
     }
   } else {
     try {
-      // Handle Node.js Readable streams with async iteration
       for await (const chunk of stream) {
-        onChunk(new Uint8Array(chunk));
+        emit(typeof chunk === "string" ? chunk : new Uint8Array(chunk));
       }
-      onChunk(new Uint8Array(), true);
+      finish();
       // oxlint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (e: any) {
       throw new Error(
