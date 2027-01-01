@@ -5,6 +5,7 @@ import { parseJsonMarkdown, parsePartialJson } from "../utils/json.js";
 import type { BaseMessage } from "../messages/index.js";
 import type { Callbacks } from "../callbacks/manager.js";
 import { throwIfRefused } from "./refusal.js";
+import { OutputParserException } from "./base.js";
 
 /**
  * Class for parsing the output of an LLM into a JSON object.
@@ -61,8 +62,18 @@ export class JsonOutputParser<
     return super.parseResult(generations, callbacks);
   }
 
+  /**
+   * @throws {OutputParserException} If the text is not valid JSON.
+   */
   async parse(text: string): Promise<T> {
-    return parseJsonMarkdown(text, JSON.parse) as T;
+    try {
+      return parseJsonMarkdown(text, JSON.parse) as T;
+    } catch (e) {
+      throw new OutputParserException(
+        `Invalid json output: ${text}. Error: ${e}`,
+        text
+      );
+    }
   }
 
   getFormatInstructions(): string {
