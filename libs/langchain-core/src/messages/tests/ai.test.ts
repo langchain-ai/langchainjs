@@ -556,6 +556,38 @@ describe("AIMessageChunk", () => {
   });
 
   describe("constructor", () => {
+    it.each([undefined, ""])(
+      "keeps a tool name supplied after an initial %j name",
+      (name) => {
+        const first: ToolCallChunk = {
+          id: "call_1",
+          index: 0,
+          name,
+          args: '{"city":',
+        };
+        const second: ToolCallChunk = {
+          index: 0,
+          name: "weather",
+          args: '"Paris"}',
+        };
+        const fromChunks = (...tool_call_chunks: ToolCallChunk[]) =>
+          new AIMessageChunk({ content: "", tool_call_chunks });
+
+        const batched = fromChunks(first, second);
+        expect(batched.tool_calls).toEqual([
+          {
+            type: "tool_call",
+            id: "call_1",
+            name: "weather",
+            args: { city: "Paris" },
+          },
+        ]);
+        expect(batched.tool_calls).toEqual(
+          fromChunks(first).concat(fromChunks(second)).tool_calls
+        );
+      }
+    );
+
     it("omits tool call chunks without IDs", () => {
       const chunks: ToolCallChunk[] = [
         {
