@@ -1930,4 +1930,119 @@ describe("createAgent", () => {
       }
     );
   });
+
+  describe("tool_call_id scoping across turns", () => {
+    it.each(["v1", "v2"] as const)(
+      "executes repeated tool_call_id across assistant turns in %s",
+      async (version) => {
+        const executeTool = vi.fn(
+          async ({ value }: { value: string }) => `echo:${value}`
+        );
+        const echoTool = tool(executeTool, {
+          name: "echo",
+          description: "Echo a value",
+          schema: z.object({ value: z.string() }),
+        });
+
+        const model = new FakeToolCallingChatModel({
+          responses: [
+            new AIMessage({
+              content: "",
+              tool_calls: [
+                { id: "call_1", name: "echo", args: { value: "first" } },
+              ],
+            }),
+            new AIMessage({
+              content: "",
+              tool_calls: [
+                { id: "call_1", name: "echo", args: { value: "second" } },
+              ],
+            }),
+            new AIMessage("done"),
+          ],
+        });
+
+        const agent = createAgent({
+          model,
+          tools: [echoTool],
+          version,
+        });
+
+        const result = await agent.invoke({
+          messages: [new HumanMessage("run twice")],
+        });
+
+        expect(executeTool).toHaveBeenCalledTimes(2);
+        expect(executeTool).toHaveBeenNthCalledWith(
+          1,
+          { value: "first" },
+          expect.anything()
+        );
+        expect(executeTool).toHaveBeenNthCalledWith(
+          2,
+          { value: "second" },
+          expect.anything()
+        );
+        expect(result.messages.at(-1)?.content).toBe("done");
+      }
+    );
+
+    it.each(["v1", "v2"] as const)(
+      "does not execute a tool twice when afterModel middleware supplies a ToolMessage in %s",
+      async (version) => {
+        const executeTool = vi.fn(
+          async ({ value }: { value: string }) => `echo:${value}`
+        );
+        const echoTool = tool(executeTool, {
+          name: "echo",
+          description: "Echo a value",
+          schema: z.object({ value: z.string() }),
+        });
+
+        const middleware = createMiddleware({
+          name: "preAnswerToolCall",
+          afterModel: (state) => {
+            const last = state.messages.at(-1);
+            if (AIMessage.isInstance(last) && last.tool_calls?.length) {
+              return {
+                messages: [
+                  new ToolMessage({
+                    content: "from-middleware",
+                    tool_call_id: last.tool_calls[0].id!,
+                  }),
+                ],
+              };
+            }
+            return undefined;
+          },
+        });
+
+        const model = new FakeToolCallingChatModel({
+          responses: [
+            new AIMessage({
+              content: "",
+              tool_calls: [
+                { id: "call_1", name: "echo", args: { value: "skip" } },
+              ],
+            }),
+            new AIMessage("done"),
+          ],
+        });
+
+        const agent = createAgent({
+          model,
+          tools: [echoTool],
+          middleware: [middleware],
+          version,
+        });
+
+        const result = await agent.invoke({
+          messages: [new HumanMessage("middleware answers")],
+        });
+
+        expect(executeTool).not.toHaveBeenCalled();
+        expect(result.messages.at(-1)?.content).toBe("done");
+      }
+    );
+  });
 });

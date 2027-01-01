@@ -664,3 +664,25 @@ export function toGraphDefaultConfig(
   }
   return result as Omit<RunnableConfig, "store" | "writer" | "interrupt">;
 }
+
+/**
+ * Find the latest AIMessage and all ToolMessages that appear after it.
+ * Uses a reverse loop for ES2022 compatibility.
+ *
+ * @internal
+ */
+export function getLatestTurnToolMessages(messages: BaseMessage[]): {
+  lastAiMessage: AIMessage | undefined;
+  toolMessages: ToolMessage[];
+} {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const message = messages[i];
+    if (AIMessage.isInstance(message)) {
+      return {
+        lastAiMessage: message,
+        toolMessages: messages.slice(i + 1).filter(ToolMessage.isInstance),
+      };
+    }
+  }
+  return { lastAiMessage: undefined, toolMessages: [] };
+}
