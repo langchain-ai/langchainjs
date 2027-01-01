@@ -4,6 +4,7 @@ import { ChatCompletionMessage } from "openai/resources";
 import {
   AIMessage,
   AIMessageChunk,
+  FunctionMessage,
   HumanMessage,
   SystemMessage,
 } from "@langchain/core/messages";
@@ -622,6 +623,30 @@ describe("convertCompletionsMessageToBaseMessage", () => {
           },
         ],
       });
+    });
+
+    it("should send FunctionMessage text for output_version v1 content blocks", () => {
+      const messages = [
+        new FunctionMessage({
+          name: "lookup",
+          content: "42",
+          response_metadata: { output_version: "v1" },
+        }),
+        new FunctionMessage({
+          name: "lookup",
+          contentBlocks: [
+            { type: "text", text: "hello" },
+            { type: "text", text: " world" },
+          ],
+        }),
+      ];
+
+      const result = convertMessagesToCompletionsMessageParams({ messages });
+
+      expect(result).toEqual([
+        { role: "function", name: "lookup", content: "42" },
+        { role: "function", name: "lookup", content: "hello world" },
+      ]);
     });
 
     it("should preserve content with function_call in additional_kwargs", () => {
