@@ -1688,6 +1688,24 @@ describe("_mergeDicts", () => {
     expect(_mergeDicts({ id: "old" }, { id: "" })).toEqual({ id: "old" });
   });
 
+  it.each([
+    "model_name",
+    "finish_reason",
+    "normalized_finish_reason",
+    "system_fingerprint",
+    "service_tier",
+  ])("keeps the latest defined '%s' instead of concatenating", (key) => {
+    expect(_mergeDicts({ [key]: "old" }, { [key]: "old" })).toEqual({
+      [key]: "old",
+    });
+    expect(_mergeDicts({ [key]: "old" }, { [key]: "new" })).toEqual({
+      [key]: "new",
+    });
+    expect(_mergeDicts({ [key]: "old" }, { [key]: null })).toEqual({
+      [key]: "old",
+    });
+  });
+
   it("throws error when merging different types for same key", () => {
     expect(() => _mergeDicts({ a: "string" }, { a: 123 })).toThrow(
       "field[a] already exists in the message chunk, but with a different type"
