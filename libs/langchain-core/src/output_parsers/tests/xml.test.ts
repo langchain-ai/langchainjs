@@ -1,4 +1,5 @@
 import { test, expect } from "vitest";
+import { AIMessage } from "../../messages/index.js";
 import { FakeStreamingLLM } from "../../utils/testing/index.js";
 import { XMLOutputParser } from "../xml.js";
 
@@ -59,6 +60,19 @@ test("Can parse XML", async () => {
   const parser = new XMLOutputParser();
 
   const result = await parser.invoke(XML_EXAMPLE);
+  expect(result).toStrictEqual(expectedResult);
+});
+
+test("Can parse XML from a content-block message", async () => {
+  const parser = new XMLOutputParser();
+  const message = new AIMessage({
+    content: [
+      { type: "reasoning", reasoning: "ignored" },
+      { type: "text", text: XML_EXAMPLE },
+    ],
+  });
+
+  const result = await parser.invoke(message);
   expect(result).toStrictEqual(expectedResult);
 });
 
