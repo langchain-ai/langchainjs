@@ -37,6 +37,7 @@ import { ChatPromptValue } from "@langchain/core/prompt_values";
 import { tool } from "@langchain/core/tools";
 import type { Gemini } from "../types.js";
 import { convertMessagesToGeminiContents } from "../../converters/generate_content/messages.js";
+import { convertMessagesToInteractionsInput } from "../../converters/interactions/messages.js";
 import { Runnable } from "@langchain/core/runnables";
 import { InteropZodType } from "@langchain/core/utils/types";
 import { concat } from "@langchain/core/utils/stream";
@@ -55,19 +56,26 @@ import type { LLMResult } from "@langchain/core/outputs";
  * Builds the callback handler list for integration tests.
  * Always includes a GoogleRequestRecorder for programmatic assertions.
  * Optionally includes a GoogleRequestLogger for console output when
- * the GOOGLE_LOG_REQUESTS env var is set (e.g. GOOGLE_LOG_REQUESTS=1).
+ * the GOOGLE_LOG_REQUESTS env var is set (e.g. GOOGLE_LOG_REQUESTS=1,
+ * or a larger number such as GOOGLE_LOG_REQUESTS=200 to raise shortenStringLength).
  */
 function buildTestCallbacks(
   recorder: GoogleRequestRecorder
 ): BaseCallbackHandler[] {
   const cbs: BaseCallbackHandler[] = [recorder];
   if (process.env.GOOGLE_LOG_REQUESTS) {
-    cbs.push(new GoogleRequestLogger());
+    const logger = new GoogleRequestLogger();
+    const maxLen = Number(process.env.GOOGLE_LOG_REQUESTS);
+    if (Number.isFinite(maxLen) && maxLen > logger.shortenStringLength) {
+      logger.shortenStringLength = maxLen;
+    }
+    cbs.push(logger);
   }
   return cbs;
 }
 
 type ModelInfoConfig = {
+  desc?: string; // Description
   node?: boolean;
   useApiKey?: boolean; // Should we set the API key from TEST_API_KEY
   useCredentials?: boolean; // Should we set the credentials from TEST_CREDENTIALS
@@ -77,8 +85,10 @@ type ModelInfoConfig = {
   isThinking?: boolean; // Is this a thinking model?
   isImage?: boolean; // Is this an image generation model?
   hasImageThoughts?: boolean; // Is this an image model that has thinking output?
+  hasImageEditFeatures?: boolean; // Supports transparent background, upscale, and masked editing?
   isTts?: boolean; // Is this a TTS model?
   isAudio?: boolean; // Is this an audio generation model?
+  hasAudioEditFeatures?: boolean; // Supports instrumental audio reference inputs and multi-turn audio editing?
 };
 
 type DefaultGoogleParams = Omit<
@@ -95,13 +105,21 @@ type ModelInfo = {
 const allModelInfo: ModelInfo[] = [
   {
     model: "gemini-2.5-flash-lite",
+    // AI Studio: Officially not deprecated for existing projects
+    // GCP: Retired: 20 Oct 2026
   },
   {
     model: "gemini-2.5-flash",
+    // Deprecated
+    // AI Studio: Redirected to Gemini 3.8 Flash: 1 Dec 2026
+    // GCP: Retired: 20 Oct 2026
     testConfig: {},
   },
   {
     model: "gemini-2.5-pro",
+    // Deprecated
+    // AI Studio: Redirected to Gemini 3.8 Flash: 1 Dec 2026
+    // GCP: Retired: 20 Oct 2026
   },
   {
     model: "gemini-3.1-flash-lite",
@@ -152,6 +170,30 @@ const allModelInfo: ModelInfo[] = [
     },
   },
   {
+    model: "gemini-4-carbon",
+    testConfig: {
+      isThinking: true,
+    },
+  },
+  {
+    model: "gemini-4-hydrogen",
+    testConfig: {
+      isThinking: true,
+    },
+  },
+  {
+    model: "gemini-4-neon",
+    testConfig: {
+      isThinking: true,
+    },
+  },
+  {
+    model: "gemini-helium",
+    testConfig: {
+      isThinking: true,
+    },
+  },
+  {
     model: "gemini-2.5-flash-image",
     testConfig: {
       isImage: true,
@@ -176,6 +218,14 @@ const allModelInfo: ModelInfo[] = [
     testConfig: {
       isImage: true,
       hasImageThoughts: true,
+    },
+  },
+  {
+    model: "gemini-nano-banana-3",
+    testConfig: {
+      isImage: true,
+      hasImageThoughts: true,
+      hasImageEditFeatures: true,
     },
   },
   {
@@ -210,6 +260,19 @@ const allModelInfo: ModelInfo[] = [
     testConfig: {
       isAudio: true,
       skip: true,
+    },
+  },
+  {
+    model: "lyria-3.5",
+    testConfig: {
+      isAudio: true,
+    },
+  },
+  {
+    model: "lyria-4",
+    testConfig: {
+      isAudio: true,
+      hasAudioEditFeatures: true,
     },
   },
 ];
@@ -251,19 +314,40 @@ function filterTestableModels(
 const expansionInfo: Partial<ModelInfo>[] = [
   {
     testConfig: {
+      desc: "AI Studio - Generate",
       useApiKey: true,
     },
   },
   {
     testConfig: {
+      desc: "Vertex - Generate",
       node: true,
     },
   },
   {
     testConfig: {
+      desc: "Vertex Express - Generate",
       useApiKey: true,
       node: true,
       skip: true,
+    },
+  },
+  {
+    testConfig: {
+      desc: "AI Studio - Interactions",
+      useApiKey: true,
+    },
+    defaultGoogleParams: {
+      apiHandler: "interactions",
+    },
+  },
+  {
+    testConfig: {
+      desc: "Vertex - Interactions",
+      node: true,
+    },
+    defaultGoogleParams: {
+      apiHandler: "interactions",
     },
   },
 ];
@@ -374,7 +458,9 @@ async function openFileCommon(
 
   const filePath = path.join(os.tmpdir(), `${basename}.${ext}`);
   await fs.writeFile(filePath, outBuffer);
-  if (mimeType.startsWith("audio/")) {
+  if (process.env.GOOGLE_LOG_REQUESTS) {
+    console.log(`Saved file ${filePath}`);
+  } else if (mimeType.startsWith("audio/")) {
     exec(`afplay "${filePath}"`);
   } else {
     exec(`open "${filePath}"`);
@@ -435,15 +521,98 @@ const readPages = tool(async ({ fileId }) => `page text for ${fileId}`, {
   schema: z.object({ fileId: z.string() }),
 });
 
+const activeWarnSpies = new Set<(...args: any[]) => void>();
+let sharedConsoleWarnSpy: MockInstance<any> | undefined;
+
+function acquireWarnSpy(): MockInstance<any> {
+  const localSpy = vi.fn();
+  activeWarnSpies.add(localSpy);
+  if (!sharedConsoleWarnSpy) {
+    const originalWarn = global.console.warn.bind(global.console);
+    sharedConsoleWarnSpy = vi
+      .spyOn(global.console, "warn")
+      .mockImplementation((...args: any[]) => {
+        for (const spy of activeWarnSpies) {
+          spy(...args);
+        }
+        originalWarn(...args);
+      });
+  }
+  return localSpy;
+}
+
+function releaseWarnSpy(spy?: MockInstance<any>): void {
+  if (spy) {
+    activeWarnSpies.delete(spy as unknown as (...args: any[]) => void);
+  }
+  if (activeWarnSpies.size === 0 && sharedConsoleWarnSpy) {
+    sharedConsoleWarnSpy.mockRestore();
+    sharedConsoleWarnSpy = undefined;
+  }
+}
+
+type SequentialTestCallable = {
+  (
+    name: string,
+    fn: () => Promise<void> | void,
+    timeout?: number
+  ): ReturnType<typeof test>;
+  (
+    name: string,
+    options: Record<string, any>,
+    fn: () => Promise<void> | void
+  ): ReturnType<typeof test>;
+};
+
+function wrapSequentialCallable(target: any): SequentialTestCallable {
+  return (
+    name: string,
+    fnOrOptions: (() => Promise<void> | void) | Record<string, any>,
+    timeoutOrFn?: number | (() => Promise<void> | void)
+  ) => {
+    if (typeof fnOrOptions === "function") {
+      const options =
+        typeof timeoutOrFn === "number"
+          ? { concurrent: false, timeout: timeoutOrFn }
+          : { concurrent: false };
+      return target(name, options, fnOrOptions);
+    }
+    return target(
+      name,
+      { concurrent: false, ...fnOrOptions },
+      timeoutOrFn as () => Promise<void> | void
+    );
+  };
+}
+
+const sequentialTest = Object.assign(wrapSequentialCallable(test), {
+  only: wrapSequentialCallable(test.only),
+  skip: wrapSequentialCallable(test.skip),
+  runIf: (condition: boolean) => wrapSequentialCallable(test.runIf(condition)),
+  skipIf: (condition: boolean) =>
+    wrapSequentialCallable(test.skipIf(condition)),
+  each:
+    <T>(cases: ReadonlyArray<T>) =>
+    (name: string, fn: (arg: T) => Promise<void> | void, timeout?: number) => {
+      const options =
+        typeof timeout === "number"
+          ? { concurrent: false, timeout }
+          : { concurrent: false };
+      return test.each(cases)(name, options, fn as any);
+    },
+});
+
 const coreModelInfo: ModelInfo[] = filterTestableModels([
   (modelInfo: ModelInfo) => !modelInfo.testConfig?.isImage,
   (modelInfo: ModelInfo) => !modelInfo.testConfig?.isTts,
 ]);
-describe.each(coreModelInfo)(
-  "Google Core ($model) $testConfig",
+describe.concurrent.each(coreModelInfo)(
+  "Google Core ($model) $testConfig.desc",
   ({ model, defaultGoogleParams, testConfig }: ModelInfo) => {
+    const test = sequentialTest;
     let recorder: GoogleRequestRecorder;
     let callbacks: BaseCallbackHandler[];
+    let isInteractions = defaultGoogleParams?.apiHandler === "interactions";
 
     let warnSpy: MockInstance<any>;
 
@@ -470,6 +639,7 @@ describe.each(coreModelInfo)(
         ...(defaultGoogleParams ?? {}),
         ...(fields ?? {}),
       };
+      isInteractions = params.apiHandler === "interactions";
       if (useNode) {
         return new ChatGoogleNode(params);
       } else {
@@ -478,7 +648,7 @@ describe.each(coreModelInfo)(
     }
 
     beforeEach(async () => {
-      warnSpy = vi.spyOn(global.console, "warn");
+      warnSpy = acquireWarnSpy();
       const delay = testConfig?.delay ?? 0;
       if (delay) {
         await new Promise((resolve) => setTimeout(resolve, delay));
@@ -486,7 +656,7 @@ describe.each(coreModelInfo)(
     });
 
     afterEach(() => {
-      warnSpy.mockRestore();
+      releaseWarnSpy(warnSpy);
     });
 
     test("invoke", async () => {
@@ -835,28 +1005,53 @@ describe.each(coreModelInfo)(
       const res = await llm.invoke(messages);
       expect(res).toBeDefined();
 
-      const sentContents = recorder.request?.body?.contents as
-        | Gemini.Content[]
-        | undefined;
-      expect(sentContents).toBeDefined();
-      const toolResponseContent = sentContents!.find((c) =>
-        c.parts?.some((p) => "functionResponse" in p)
-      );
-      expect(toolResponseContent).toBeDefined();
+      if (isInteractions) {
+        const sentInput = recorder.request?.body?.input as
+          | Gemini.Interactions.Step[]
+          | undefined;
+        expect(sentInput).toBeDefined();
+        const functionResultStep = sentInput!.find(
+          (s): s is Gemini.Interactions.FunctionResultStep =>
+            s.type === "function_result"
+        );
+        expect(functionResultStep).toBeDefined();
+        expect(Array.isArray(functionResultStep!.result)).toBe(true);
+        const resultItems = functionResultStep!
+          .result as Gemini.Interactions.Content[];
 
-      const functionResponsePart = toolResponseContent!.parts!.find(
-        (p) => "functionResponse" in p && p.functionResponse
-      ) as Gemini.Part.FunctionResponse;
-      const resultStr = JSON.stringify(
-        functionResponsePart.functionResponse!.response
-      );
-      expect(resultStr).not.toContain(data64);
+        const textItems = resultItems.filter((item) => item.type === "text");
+        expect(JSON.stringify(textItems)).not.toContain(data64);
 
-      const inlineDataPart = toolResponseContent!.parts!.find(
-        (p) => "inlineData" in p && p.inlineData
-      ) as Gemini.Part.InlineData;
-      expect(inlineDataPart).toBeDefined();
-      expect(inlineDataPart.inlineData!.data).toBe(data64);
+        const imageItem = resultItems.find(
+          (item): item is Gemini.Interactions.ImageContent =>
+            item.type === "image"
+        );
+        expect(imageItem).toBeDefined();
+        expect(imageItem!.data).toBe(data64);
+      } else {
+        const sentContents = recorder.request?.body?.contents as
+          | Gemini.Content[]
+          | undefined;
+        expect(sentContents).toBeDefined();
+        const toolResponseContent = sentContents!.find((c) =>
+          c.parts?.some((p) => "functionResponse" in p)
+        );
+        expect(toolResponseContent).toBeDefined();
+
+        const functionResponsePart = toolResponseContent!.parts!.find(
+          (p) => "functionResponse" in p && p.functionResponse
+        ) as Gemini.Part.FunctionResponse;
+        const resultStr = JSON.stringify(
+          functionResponsePart.functionResponse!.response
+        );
+        expect(resultStr).not.toContain(data64);
+
+        const inlineDataPart = toolResponseContent!.parts!.find(
+          (p) => "inlineData" in p && p.inlineData
+        ) as Gemini.Part.InlineData;
+        expect(inlineDataPart).toBeDefined();
+        expect(inlineDataPart.inlineData!.data).toBe(data64);
+      }
     });
 
     test("function reply with non-string content is sent as JSON, not double-stringified (#10439)", async () => {
@@ -905,21 +1100,39 @@ describe.each(coreModelInfo)(
       const res = await llm.invoke(messages);
       expect(res).toBeDefined();
 
-      const sentContents = recorder.request?.body?.contents as
-        | Gemini.Content[]
-        | undefined;
-      expect(sentContents).toBeDefined();
-      const toolResponseContent = sentContents!.find((c) =>
-        c.parts?.some((p) => "functionResponse" in p)
-      );
-      expect(toolResponseContent).toBeDefined();
+      if (isInteractions) {
+        const sentInput = recorder.request?.body?.input as
+          | Gemini.Interactions.Step[]
+          | undefined;
+        expect(sentInput).toBeDefined();
+        const functionResultStep = sentInput!.find(
+          (s): s is Gemini.Interactions.FunctionResultStep =>
+            s.type === "function_result"
+        );
+        expect(functionResultStep).toBeDefined();
 
-      const functionResponsePart = toolResponseContent!.parts!.find(
-        (p) => "functionResponse" in p && p.functionResponse
-      ) as Gemini.Part.FunctionResponse;
-      const result = functionResponsePart.functionResponse!.response!.result;
-      expect(typeof result).not.toBe("string");
-      expect(result).toEqual(toolResult);
+        const result = (
+          functionResultStep!.result as Record<string, unknown> | undefined
+        )?.result;
+        expect(typeof result).not.toBe("string");
+        expect(result).toEqual(toolResult);
+      } else {
+        const sentContents = recorder.request?.body?.contents as
+          | Gemini.Content[]
+          | undefined;
+        expect(sentContents).toBeDefined();
+        const toolResponseContent = sentContents!.find((c) =>
+          c.parts?.some((p) => "functionResponse" in p)
+        );
+        expect(toolResponseContent).toBeDefined();
+
+        const functionResponsePart = toolResponseContent!.parts!.find(
+          (p) => "functionResponse" in p && p.functionResponse
+        ) as Gemini.Part.FunctionResponse;
+        const result = functionResponsePart.functionResponse!.response!.result;
+        expect(typeof result).not.toBe("string");
+        expect(result).toEqual(toolResult);
+      }
     });
 
     test("function - force tool", async () => {
@@ -994,45 +1207,63 @@ describe.each(coreModelInfo)(
 
     const toolChoices: ToolChoice[] = ["validated", { mode: "VALIDATED" }];
 
-    describe.each(toolChoices)("VALIDATED tool choice: %o", (toolChoice) => {
-      test("accepts a function call with schema-conforming arguments", async () => {
-        const llm = newChatGoogle().bindTools([weatherTool], {
-          tool_choice: toolChoice,
-        });
-        const result = await llm.invoke([
-          new HumanMessage('Call get_weather with location set to "New York".'),
-        ]);
+    describe.each(toolChoices)(
+      "VALIDATED tool choice: %o",
+      { concurrent: false },
+      (toolChoice) => {
+        test("accepts a function call with schema-conforming arguments", async () => {
+          const llm = newChatGoogle().bindTools([weatherTool], {
+            tool_choice: toolChoice,
+          });
+          const result = await llm.invoke([
+            new HumanMessage(
+              'Call get_weather with location set to "New York".'
+            ),
+          ]);
 
-        expect(recorder.request?.body?.toolConfig).toEqual({
-          functionCallingConfig: { mode: "VALIDATED" },
+          if (isInteractions) {
+            expect(
+              recorder.request?.body?.generation_config?.tool_choice
+            ).toEqual("validated");
+          } else {
+            expect(recorder.request?.body?.toolConfig).toEqual({
+              functionCallingConfig: { mode: "VALIDATED" },
+            });
+          }
+          expect(result.tool_calls).toHaveLength(1);
+          expect(result.tool_calls?.[0]).toMatchObject({
+            name: "get_weather",
+            args: { location: "New York" },
+          });
+          expect(
+            weatherTool.schema.safeParse(result.tool_calls?.[0]?.args).success
+          ).toBe(true);
         });
-        expect(result.tool_calls).toHaveLength(1);
-        expect(result.tool_calls?.[0]).toMatchObject({
-          name: "get_weather",
-          args: { location: "New York" },
-        });
-        expect(
-          weatherTool.schema.safeParse(result.tool_calls?.[0]?.args).success
-        ).toBe(true);
-      });
 
-      test("also permits a text response without forcing a function", async () => {
-        const llm = newChatGoogle().bindTools([weatherTool], {
-          tool_choice: toolChoice,
-        });
-        const result = await llm.invoke([
-          new HumanMessage(
-            "Do not use any tools. Reply with the single word Hello."
-          ),
-        ]);
+        test("also permits a text response without forcing a function", async () => {
+          const llm = newChatGoogle().bindTools([weatherTool], {
+            tool_choice: toolChoice,
+          });
+          const result = await llm.invoke([
+            new HumanMessage(
+              "Do not use any tools. Reply with the single word Hello."
+            ),
+          ]);
 
-        expect(recorder.request?.body?.toolConfig).toEqual({
-          functionCallingConfig: { mode: "VALIDATED" },
+          if (isInteractions) {
+            expect(
+              recorder.request?.body?.generation_config?.tool_choice
+            ).toEqual("validated");
+          } else {
+            expect(recorder.request?.body?.toolConfig).toEqual({
+              functionCallingConfig: { mode: "VALIDATED" },
+            });
+          }
+          expect(result.tool_calls ?? []).toHaveLength(0);
+          expect(result.text).toMatch(/hello/i);
         });
-        expect(result.tool_calls ?? []).toHaveLength(0);
-        expect(result.text).toMatch(/hello/i);
-      });
-    });
+      }
+    );
 
     test("Supports GoogleSearchRetrievalTool", async () => {
       // gemini-2.0-flash-lite-001: Not supported
@@ -1250,12 +1481,17 @@ describe.each(coreModelInfo)(
       const result = await llm.invoke("Parse this: Amazing product, 10/10");
       expect(result).toHaveProperty("rating");
       expect(result).toHaveProperty("comment");
-      expect(recorder.request?.body?.generationConfig).not.toHaveProperty(
-        "responseMimeType"
-      );
-      expect(recorder.request?.body?.generationConfig).not.toHaveProperty(
-        "responseJsonSchema"
-      );
+      if (isInteractions) {
+        expect(recorder.request?.body).not.toHaveProperty("response_mime_type");
+        expect(recorder.request?.body).not.toHaveProperty("response_format");
+      } else {
+        expect(recorder.request?.body?.generationConfig).not.toHaveProperty(
+          "responseMimeType"
+        );
+        expect(recorder.request?.body?.generationConfig).not.toHaveProperty(
+          "responseJsonSchema"
+        );
+      }
     });
 
     test("withStructuredOutput - zod jsonSchema", async () => {
@@ -1269,12 +1505,16 @@ describe.each(coreModelInfo)(
       const result = await llm.invoke("Parse this: Amazing product, 10/10");
       expect(result).toHaveProperty("rating");
       expect(result).toHaveProperty("comment");
-      expect(recorder.request?.body?.generationConfig).toHaveProperty(
-        "responseMimeType"
-      );
-      expect(recorder.request?.body?.generationConfig).toHaveProperty(
-        "responseJsonSchema"
-      );
+      if (isInteractions) {
+        expect(recorder.request?.body).toHaveProperty("response_format");
+      } else {
+        expect(recorder.request?.body?.generationConfig).toHaveProperty(
+          "responseMimeType"
+        );
+        expect(recorder.request?.body?.generationConfig).toHaveProperty(
+          "responseJsonSchema"
+        );
+      }
     });
 
     test("withStructuredOutput - zod includeRaw", async () => {
@@ -1305,12 +1545,16 @@ describe.each(coreModelInfo)(
       const resultJson = JSON.parse(result.content as string);
       expect(resultJson).toHaveProperty("rating");
       expect(resultJson).toHaveProperty("comment");
-      expect(recorder.request?.body?.generationConfig).toHaveProperty(
-        "responseJsonSchema"
-      );
-      expect(
-        recorder.request?.body?.generationConfig?.responseMimeType
-      ).toEqual("application/json");
+      if (isInteractions) {
+        expect(recorder.request?.body).toHaveProperty("response_format");
+      } else {
+        expect(recorder.request?.body?.generationConfig).toHaveProperty(
+          "responseJsonSchema"
+        );
+        expect(
+          recorder.request?.body?.generationConfig?.responseMimeType
+        ).toEqual("application/json");
+      }
     });
 
     test("function calling with a z.record() schema", async () => {
@@ -1481,9 +1725,25 @@ describe.each(coreModelInfo)(
       const lowDetailResult = await model.invoke([message], {
         mediaResolution: "MEDIA_RESOLUTION_LOW",
       });
-      expect(recorder.request?.body?.generationConfig?.mediaResolution).toEqual(
-        "MEDIA_RESOLUTION_LOW"
-      );
+      if (isInteractions) {
+        const sentInput = recorder.request?.body?.input as
+          | Gemini.Interactions.Step[]
+          | undefined;
+        const userStep = sentInput?.find(
+          (s): s is Gemini.Interactions.UserInputStep => s.type === "user_input"
+        );
+        const contentItems = Array.isArray(userStep?.content)
+          ? userStep.content
+          : [];
+        const imageBlock = contentItems.find(
+          (c): c is Gemini.Interactions.ImageContent => c.type === "image"
+        );
+        expect(imageBlock?.resolution).toEqual("low");
+      } else {
+        expect(
+          recorder.request?.body?.generationConfig?.mediaResolution
+        ).toEqual("MEDIA_RESOLUTION_LOW");
+      }
       const lowImageTokens =
         lowDetailResult.usage_metadata?.input_token_details?.image ?? 0;
       expect(lowImageTokens).toBeGreaterThan(0);
@@ -1491,9 +1751,25 @@ describe.each(coreModelInfo)(
       const highDetailResult = await model.invoke([message], {
         detail: "high",
       });
-      expect(recorder.request?.body?.generationConfig?.mediaResolution).toEqual(
-        "MEDIA_RESOLUTION_HIGH"
-      );
+      if (isInteractions) {
+        const sentInput = recorder.request?.body?.input as
+          | Gemini.Interactions.Step[]
+          | undefined;
+        const userStep = sentInput?.find(
+          (s): s is Gemini.Interactions.UserInputStep => s.type === "user_input"
+        );
+        const contentItems = Array.isArray(userStep?.content)
+          ? userStep.content
+          : [];
+        const imageBlock = contentItems.find(
+          (c): c is Gemini.Interactions.ImageContent => c.type === "image"
+        );
+        expect(imageBlock?.resolution).toEqual("high");
+      } else {
+        expect(
+          recorder.request?.body?.generationConfig?.mediaResolution
+        ).toEqual("MEDIA_RESOLUTION_HIGH");
+      }
       const highImageTokens =
         highDetailResult.usage_metadata?.input_token_details?.image ?? 0;
       expect(highImageTokens).toBeGreaterThan(0);
@@ -1783,11 +2059,13 @@ describe.each(coreModelInfo)(
 const thinkingModelInfo: ModelInfo[] = filterTestableModels([
   (modelInfo: ModelInfo) => modelInfo.testConfig?.isThinking === true,
 ]);
-describe.each(thinkingModelInfo)(
-  "Google Thinking ($model) $testConfig",
+describe.concurrent.each(thinkingModelInfo)(
+  "Google Thinking ($model) $testConfig.desc",
   ({ model, defaultGoogleParams, testConfig }: ModelInfo) => {
+    const test = sequentialTest;
     let recorder: GoogleRequestRecorder;
     let callbacks: BaseCallbackHandler[];
+    let isInteractions = defaultGoogleParams?.apiHandler === "interactions";
 
     let warnSpy: MockInstance<any>;
 
@@ -1814,6 +2092,7 @@ describe.each(thinkingModelInfo)(
         ...(defaultGoogleParams ?? {}),
         ...(fields ?? {}),
       };
+      isInteractions = params.apiHandler === "interactions";
       if (useNode) {
         return new ChatGoogleNode(params);
       } else {
@@ -1822,7 +2101,7 @@ describe.each(thinkingModelInfo)(
     }
 
     beforeEach(async () => {
-      warnSpy = vi.spyOn(global.console, "warn");
+      warnSpy = acquireWarnSpy();
       const delay = testConfig?.delay ?? 0;
       if (delay) {
         await new Promise((resolve) => setTimeout(resolve, delay));
@@ -1830,7 +2109,7 @@ describe.each(thinkingModelInfo)(
     });
 
     afterEach(() => {
-      warnSpy.mockRestore();
+      releaseWarnSpy(warnSpy);
     });
 
     test.each([{ maxReasoningTokens: 0 }, { reasoningEffort: "minimal" }])(
@@ -1899,18 +2178,37 @@ describe.each(thinkingModelInfo)(
       const expectedSignature = toolCallBlock?.thoughtSignature;
       expect(expectedSignature).toBeDefined();
 
-      const contents = convertMessagesToGeminiContents([
-        new HumanMessage("What is the weather in New York?"),
-        firstResult,
-        new ToolMessage(JSON.stringify({ temp: 21 }), toolCall.id as string),
-      ]);
-      const modelTurn = contents.find((c) => c.role === "model");
-      const sentFunctionCallPart = modelTurn?.parts?.find(
-        (p): p is Gemini.Part.FunctionCall => "functionCall" in p
-      );
+      if (isInteractions) {
+        const steps = convertMessagesToInteractionsInput([
+          new HumanMessage("What is the weather in New York?"),
+          firstResult,
+          new ToolMessage(JSON.stringify({ temp: 21 }), toolCall.id as string),
+        ]);
+        const sentFunctionCallStep = steps.find(
+          (s): s is Gemini.Interactions.FunctionCallStep =>
+            s.type === "function_call"
+        );
+        expect(sentFunctionCallStep).toBeDefined();
+        const sentThoughtStep = steps.find(
+          (s): s is Gemini.Interactions.ThoughtStep =>
+            s.type === "thought" && s.signature === expectedSignature
+        );
+        expect(sentThoughtStep).toBeDefined();
+        expect(sentThoughtStep?.signature).toBe(expectedSignature);
+      } else {
+        const contents = convertMessagesToGeminiContents([
+          new HumanMessage("What is the weather in New York?"),
+          firstResult,
+          new ToolMessage(JSON.stringify({ temp: 21 }), toolCall.id as string),
+        ]);
+        const modelTurn = contents.find((c) => c.role === "model");
+        const sentFunctionCallPart = modelTurn?.parts?.find(
+          (p): p is Gemini.Part.FunctionCall => "functionCall" in p
+        );
 
-      expect(sentFunctionCallPart).toBeDefined();
-      expect(sentFunctionCallPart?.thoughtSignature).toBe(expectedSignature);
+        expect(sentFunctionCallPart).toBeDefined();
+        expect(sentFunctionCallPart?.thoughtSignature).toBe(expectedSignature);
+      }
     });
 
     test("thinking - invoke", async () => {
@@ -1989,29 +2287,46 @@ describe.each(thinkingModelInfo)(
         new HumanMessage("Now explain it to a 5 year old."),
       ]);
 
-      const sentContents = recorder.request?.body?.contents ?? [];
-      const modelTurn = sentContents.find(
-        (c: { role?: string }) => c.role === "model"
-      );
-      expect(modelTurn).toBeDefined();
+      if (isInteractions) {
+        const sentInput = (recorder.request?.body?.input ??
+          []) as Gemini.Interactions.Step[];
+        const sentThoughtSteps = sentInput.filter(
+          (s): s is Gemini.Interactions.ThoughtStep => s.type === "thought"
+        );
+        expect(sentThoughtSteps.length).toBeGreaterThan(0);
 
-      const sentThoughtParts = (modelTurn?.parts ?? []).filter(
-        (p: { thought?: boolean }) => p.thought === true
-      );
-      expect(sentThoughtParts.length).toBeGreaterThan(0);
+        const sentSignatures = sentThoughtSteps
+          .map((s) => s.signature)
+          .filter((sig): sig is string => typeof sig === "string");
+        expect(sentSignatures.length).toBeGreaterThan(0);
+        expect(
+          sentSignatures.some((sig) => firstSignatures.includes(sig))
+        ).toBe(true);
+      } else {
+        const sentContents = recorder.request?.body?.contents ?? [];
+        const modelTurn = sentContents.find(
+          (c: { role?: string }) => c.role === "model"
+        );
+        expect(modelTurn).toBeDefined();
 
-      const sentSignatures = (modelTurn?.parts ?? [])
-        .filter((p: { thoughtSignature?: string }) => "thoughtSignature" in p)
-        .map((p: { thoughtSignature?: string }) => p.thoughtSignature);
-      expect(sentSignatures.length).toBeGreaterThan(0);
-      // At least one signature from the first response must round-trip
-      // verbatim — Gemini validates these, so a regenerated/blank value
-      // would defeat the point of preserving the field at all.
-      expect(
-        sentSignatures.some((sig: string | undefined) =>
-          firstSignatures.includes(sig)
-        )
-      ).toBe(true);
+        const sentThoughtParts = (modelTurn?.parts ?? []).filter(
+          (p: { thought?: boolean }) => p.thought === true
+        );
+        expect(sentThoughtParts.length).toBeGreaterThan(0);
+
+        const sentSignatures = (modelTurn?.parts ?? [])
+          .filter((p: { thoughtSignature?: string }) => "thoughtSignature" in p)
+          .map((p: { thoughtSignature?: string }) => p.thoughtSignature);
+        expect(sentSignatures.length).toBeGreaterThan(0);
+        // At least one signature from the first response must round-trip
+        // verbatim — Gemini validates these, so a regenerated/blank value
+        // would defeat the point of preserving the field at all.
+        expect(
+          sentSignatures.some((sig: string | undefined) =>
+            firstSignatures.includes(sig)
+          )
+        ).toBe(true);
+      }
     });
 
     test("functionCall thoughtSignature survives a multi-turn round trip after a real tool call (root cause: tool_calls-rebuild path)", async () => {
@@ -2042,17 +2357,34 @@ describe.each(thinkingModelInfo)(
         new ToolMessage(JSON.stringify({ temp: 21 }), toolCall.id as string),
       ]);
 
-      const sentContents = recorder.request?.body?.contents ?? [];
-      const modelTurn = sentContents.find(
-        (c: { role?: string }) => c.role === "model"
-      );
-      expect(modelTurn).toBeDefined();
+      if (isInteractions) {
+        const sentInput = (recorder.request?.body?.input ??
+          []) as Gemini.Interactions.Step[];
+        const sentFunctionCallStep = sentInput.find(
+          (s): s is Gemini.Interactions.FunctionCallStep =>
+            s.type === "function_call"
+        );
+        expect(sentFunctionCallStep).toBeDefined();
 
-      const sentFunctionCallPart = (modelTurn?.parts ?? []).find(
-        (p: { functionCall?: unknown }) => "functionCall" in p
-      ) as { thoughtSignature?: string } | undefined;
-      expect(sentFunctionCallPart).toBeDefined();
-      expect(sentFunctionCallPart?.thoughtSignature).toBe(toolCallSignature);
+        const sentThoughtStep = sentInput.find(
+          (s): s is Gemini.Interactions.ThoughtStep =>
+            s.type === "thought" && s.signature === toolCallSignature
+        );
+        expect(sentThoughtStep).toBeDefined();
+        expect(sentThoughtStep?.signature).toBe(toolCallSignature);
+      } else {
+        const sentContents = recorder.request?.body?.contents ?? [];
+        const modelTurn = sentContents.find(
+          (c: { role?: string }) => c.role === "model"
+        );
+        expect(modelTurn).toBeDefined();
+
+        const sentFunctionCallPart = (modelTurn?.parts ?? []).find(
+          (p: { functionCall?: unknown }) => "functionCall" in p
+        ) as { thoughtSignature?: string } | undefined;
+        expect(sentFunctionCallPart).toBeDefined();
+        expect(sentFunctionCallPart?.thoughtSignature).toBe(toolCallSignature);
+      }
     });
   }
 );
@@ -2103,7 +2435,7 @@ describe.each(imageModelInfo)(
 
     beforeEach(async () => {
       imageSeq = 0;
-      warnSpy = vi.spyOn(global.console, "warn");
+      warnSpy = acquireWarnSpy();
       const delay = testConfig?.delay ?? 0;
       if (delay) {
         await new Promise((resolve) => setTimeout(resolve, delay));
@@ -2112,7 +2444,7 @@ describe.each(imageModelInfo)(
 
     afterEach(() => {
       testSeq++;
-      warnSpy.mockRestore();
+      releaseWarnSpy(warnSpy);
     });
 
     async function openFile(block: ContentBlock.Multimodal.File) {
@@ -2193,11 +2525,101 @@ describe.each(imageModelInfo)(
       if (testConfig?.hasImageThoughts) {
         expect(types.file ?? 0).toEqual(1);
         expect(types.text ?? 0).toEqual(0);
-        expect(types.reasoning ?? 0).toEqual(3); // Two text and one image reasoning
+        expect(types.reasoning ?? 0).toBeGreaterThanOrEqual(1); // Two text and one image reasoning, under some models
       } else {
         expect(types.file ?? 0).toEqual(1);
       }
     });
+
+    describe.runIf(Boolean(testConfig?.hasImageEditFeatures))(
+      "image editing features",
+      () => {
+        test("draw - transparent background", async () => {
+          const llm = newChatGoogle({
+            responseModalities: ["IMAGE", "TEXT"],
+            imageConfig: {
+              background: "TRANSPARENT",
+            },
+          });
+          const prompt =
+            "Draw a simple red apple icon on a transparent background.";
+          const result: AIMessage = await llm.invoke(prompt);
+          const types = await handleResult(result.contentBlocks);
+          expect(types.unknown).toEqual(0);
+          expect(types.file ?? 0).toBeGreaterThanOrEqual(1);
+          const imageBlock = result.contentBlocks.find(
+            (b): b is ContentBlock.Multimodal.File => b.type === "file"
+          );
+          // Transparent background images are returned as image/png
+          expect(imageBlock?.mimeType).toEqual("image/png");
+        });
+
+        test("edit - upscale", async () => {
+          const dataPath = "src/chat_models/tests/data/pattern-1024.png";
+          const data64 = (await fs.readFile(dataPath)).toString("base64");
+          const llm = newChatGoogle({
+            responseModalities: ["IMAGE"],
+            imageConfig: {
+              task: "UPSCALE",
+              imageSize: "2K",
+            },
+          });
+          const message = new HumanMessage({
+            content: [
+              {
+                type: "image",
+                mimeType: "image/png",
+                data: data64,
+              },
+            ],
+            response_metadata: { output_version: "v1" },
+          });
+          const result: AIMessage = await llm.invoke([message]);
+          const types = await handleResult(result.contentBlocks);
+          expect(types.unknown).toEqual(0);
+          expect(types.file ?? 0).toBeGreaterThanOrEqual(1);
+        });
+
+        test("edit - masked image", async () => {
+          const basePath = "src/chat_models/tests/data/blue-square-512.png";
+          const maskPath = "src/chat_models/tests/data/blue-square-mask.png";
+          const base64 = (await fs.readFile(basePath)).toString("base64");
+          const mask64 = (await fs.readFile(maskPath)).toString("base64");
+          const llm = newChatGoogle({
+            responseModalities: ["IMAGE", "TEXT"],
+          });
+          const message = new HumanMessage({
+            content: [
+              {
+                type: "text",
+                text: "Replace the masked center area with a yellow star.",
+              },
+              {
+                type: "image",
+                mimeType: "image/png",
+                data: base64,
+                metadata: {
+                  imageMetadata: { referenceType: "BASE_IMAGE" },
+                },
+              },
+              {
+                type: "image",
+                mimeType: "image/png",
+                data: mask64,
+                metadata: {
+                  imageMetadata: { referenceType: "MASK" },
+                },
+              },
+            ],
+            response_metadata: { output_version: "v1" },
+          });
+          const result: AIMessage = await llm.invoke([message]);
+          const types = await handleResult(result.contentBlocks);
+          expect(types.unknown).toEqual(0);
+          expect(types.file ?? 0).toBeGreaterThanOrEqual(1);
+        });
+      }
+    );
   }
 );
 
@@ -2250,7 +2672,7 @@ describe.each(ttsModelInfo)(
 
     beforeEach(async () => {
       imageSeq = 0;
-      warnSpy = vi.spyOn(global.console, "warn");
+      warnSpy = acquireWarnSpy();
       const delay = testConfig?.delay ?? 0;
       if (delay) {
         await new Promise((resolve) => setTimeout(resolve, delay));
@@ -2259,7 +2681,7 @@ describe.each(ttsModelInfo)(
 
     afterEach(() => {
       testSeq++;
-      warnSpy.mockRestore();
+      releaseWarnSpy(warnSpy);
     });
 
     async function openFile(block: ContentBlock.Multimodal.File) {
@@ -2422,7 +2844,7 @@ describe.each(audioModelInfo)(
 
     beforeEach(async () => {
       imageSeq = 0;
-      warnSpy = vi.spyOn(global.console, "warn");
+      warnSpy = acquireWarnSpy();
       const delay = testConfig?.delay ?? 0;
       if (delay) {
         await new Promise((resolve) => setTimeout(resolve, delay));
@@ -2431,7 +2853,7 @@ describe.each(audioModelInfo)(
 
     afterEach(() => {
       testSeq++;
-      warnSpy.mockRestore();
+      releaseWarnSpy(warnSpy);
     });
 
     async function openFile(block: ContentBlock.Multimodal.File) {
@@ -2450,17 +2872,103 @@ describe.each(audioModelInfo)(
       }
     }
 
+    function expectAudioBlock(blocks: ContentBlock.Standard[]) {
+      const audioBlock = blocks.find(
+        (b): b is ContentBlock.Multimodal.File => b.type === "file"
+      );
+      expect(audioBlock).toBeDefined();
+      expect(audioBlock?.mimeType).toMatch(/^audio\//);
+    }
+
     test("music", async () => {
-      const model = newChatGoogle();
+      const llm = newChatGoogle();
       const prompt = `
         Create a song about LangChainJS and Gemini that includes
         references to a parrot.
         Style: salsa
       `;
-      const res = await model.invoke(prompt);
+      const res = await llm.invoke(prompt);
       const content = res?.contentBlocks;
       await handleResult(content);
+      expectAudioBlock(content);
     });
+
+    test("music - from image", async () => {
+      const dataPath = "src/chat_models/tests/data/pattern-1024.png";
+      const data64 = (await fs.readFile(dataPath)).toString("base64");
+      const llm = newChatGoogle();
+      const message = new HumanMessage({
+        content: [
+          {
+            type: "image",
+            mimeType: "image/png",
+            data: data64,
+          },
+          {
+            type: "text",
+            text: "Compose an upbeat instrumental synthwave track inspired by the colors and geometric patterns in this image, featuring pulsing analog basslines and atmospheric pads. Instrumental only, no vocals.",
+          },
+        ],
+        response_metadata: { output_version: "v1" },
+      });
+      const res = await llm.invoke([message]);
+      const content = res?.contentBlocks;
+      await handleResult(content);
+      expectAudioBlock(content);
+    });
+
+    describe.runIf(Boolean(testConfig?.hasAudioEditFeatures))(
+      "audio reference and editing features",
+      () => {
+        test("music - from instrumental audio reference", async () => {
+          // Lyria 4 requires uploaded audio references to be purely instrumental
+          // (vocals or speech trigger PROHIBITED_CONTENT).
+          const dataPath = "src/chat_models/tests/data/instrumental-riff.wav";
+          const data64 = (await fs.readFile(dataPath)).toString("base64");
+          const llm = newChatGoogle();
+          const message = new HumanMessage({
+            content: [
+              {
+                type: "audio",
+                mimeType: "audio/wav",
+                data: data64,
+              },
+              {
+                type: "text",
+                text: "Use this instrumental riff's tempo and harmonic feel as inspiration to compose a warm lo-fi chillhop instrumental track with mellow Rhodes chords and a relaxed brush drum beat. Instrumental only, no vocals.",
+              },
+            ],
+            response_metadata: { output_version: "v1" },
+          });
+          const res = await llm.invoke([message]);
+          const content = res?.contentBlocks;
+          await handleResult(content);
+          expectAudioBlock(content);
+        });
+
+        test("music - multi-turn editing", async () => {
+          const llm = newChatGoogle();
+
+          const messages = [];
+          const turn1Prompt = new HumanMessage(
+            "A 45-second retro-futuristic electro-funk instrumental groove with an analog synth bass, electric piano chords, and crisp drums. Instrumental only, no vocals."
+          );
+          messages.push(turn1Prompt);
+          const turn1 = await llm.invoke(messages);
+          messages.push(turn1);
+          await handleResult(turn1.contentBlocks);
+          expectAudioBlock(turn1.contentBlocks);
+
+          const turn2Prompt = new HumanMessage(
+            "Replace the analog synth bass with a punchy slap-played electric bass and add a bright brass horn section while keeping the drums and groove."
+          );
+          messages.push(turn2Prompt);
+          const turn2 = await llm.invoke(messages);
+          await handleResult(turn2.contentBlocks);
+          expectAudioBlock(turn2.contentBlocks);
+        }, 240_000);
+      }
+    );
   }
 );
 

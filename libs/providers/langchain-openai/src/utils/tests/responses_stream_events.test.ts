@@ -1,6 +1,7 @@
 import { describe, test, expect } from "vitest";
 import type { ChatModelStreamEvent } from "@langchain/core/language_models/event";
 import { OpenAI as OpenAIClient } from "openai";
+import { ChatModelStream } from "@langchain/core/language_models/stream";
 import { convertOpenAIResponsesStream } from "../responses_stream_events.js";
 
 type RawEvent = OpenAIClient.Responses.ResponseStreamEvent;
@@ -264,6 +265,23 @@ describe("convertOpenAIResponsesStream", () => {
     expect(usage.usage.output_tokens).toBe(20);
   });
 
+  test("message-finish carries the served model as model_name", async () => {
+    const events = await collectEvents([
+      {
+        type: "response.created",
+        response: { id: "resp_m", model: "gpt-5.4-2026-03-05" },
+      } as RawEvent,
+      completedResponse({ id: "resp_m", model: "gpt-5.4-2026-03-05" }),
+    ]);
+
+    expect(events.find((e) => e.event === "message-finish")).toMatchObject({
+      responseMetadata: {
+        model: "gpt-5.4-2026-03-05",
+        model_name: "gpt-5.4-2026-03-05",
+      },
+    });
+  });
+
   test("streamUsage false suppresses usage", async () => {
     const out: ChatModelStreamEvent[] = [];
     for await (const event of convertOpenAIResponsesStream(
@@ -279,5 +297,97 @@ describe("convertOpenAIResponsesStream", () => {
       out.push(event);
     }
     expect(out.filter((e) => e.event === "usage")).toHaveLength(0);
+  });
+
+  test.each([
+    ["completed", null, "stop"],
+    ["incomplete", { reason: "max_output_tokens" }, "length"],
+    ["incomplete", { reason: "content_filter" }, "content_filter"],
+    ["incomplete", { reason: "something_new" }, "other"],
+    ["failed", null, "error"],
+  ])(
+    "maps status %s (%j) to %s",
+    async (status, incomplete_details, normalized) => {
+      const events = await collectEvents([
+        completedResponse({ status, incomplete_details }),
+      ]);
+      expect(events.find((e) => e.event === "message-finish")).toMatchObject({
+        finishReason: status,
+        normalizedFinishReason: normalized,
+      });
+    }
+  );
+
+  test("completed with a function call maps to tool_call", async () => {
+    const events = await collectEvents([
+      {
+        type: "response.output_item.done",
+        output_index: 0,
+        item: {
+          type: "function_call",
+          id: "fc_1",
+          call_id: "call_abc",
+          name: "web_search",
+          arguments: "{}",
+        },
+      } as RawEvent,
+      completedResponse(),
+    ]);
+    expect(events.find((e) => e.event === "message-finish")).toMatchObject({
+      normalizedFinishReason: "tool_call",
+      reason: "tool_use",
+    });
+  });
+
+  test("maps a refusal in completed output to refusal", async () => {
+    const events = await collectEvents([
+      completedResponse({
+        output: [
+          {
+            type: "message",
+            id: "msg_1",
+            role: "assistant",
+            status: "completed",
+            content: [{ type: "refusal", refusal: "I can't help with that." }],
+          },
+        ],
+      }),
+    ]);
+    expect(events.find((e) => e.event === "message-finish")).toMatchObject({
+      finishReason: "completed",
+      normalizedFinishReason: "refusal",
+    });
+  });
+});
+
+describe("refusals", () => {
+  test("keeps a streamed refusal as a refusal block", async () => {
+    const message = await new ChatModelStream(
+      convertOpenAIResponsesStream(
+        asAsyncIterable([
+          {
+            type: "response.refusal.delta",
+            item_id: "msg_1",
+            output_index: 0,
+            content_index: 0,
+            delta: "I can't",
+            sequence_number: 1,
+          },
+          {
+            type: "response.refusal.done",
+            item_id: "msg_1",
+            output_index: 0,
+            content_index: 0,
+            refusal: "I can't help with that.",
+            sequence_number: 2,
+          },
+          completedResponse(),
+        ] as RawEvent[])
+      )
+    );
+
+    expect(message.contentBlocks).toEqual([
+      { type: "refusal", refusal: "I can't help with that." },
+    ]);
   });
 });

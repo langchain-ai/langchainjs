@@ -1,5 +1,23 @@
 # @langchain/cohere
 
+## 1.1.2
+
+### Patch Changes
+
+- [#11807](https://github.com/langchain-ai/langchainjs/pull/11807) [`9240c2b`](https://github.com/langchain-ai/langchainjs/commit/9240c2b7ec1e1dd6abeb5fcda30dfdc9bb5c6c01) Thanks [@byhow](https://github.com/byhow)! - Import Cohere SDK types from the package root
+
+  cohere-ai 8 ships an `exports` map that only exposes the package root, so the
+  published declarations for `CohereEmbeddings.embed()` imported `EmbedRequest`
+  from `cohere-ai/api/client/index.js`, a path consumers using `node16`,
+  `nodenext` or `bundler` resolution cannot resolve. The parameter is now typed
+  as `Cohere.EmbedRequest` from `cohere-ai`. Type-only; no runtime change.
+
+## 1.1.1
+
+### Patch Changes
+
+- [#12252](https://github.com/langchain-ai/langchainjs/pull/12252) [`bbf8a1a`](https://github.com/langchain-ai/langchainjs/commit/bbf8a1af2c668223fd7ac570f0f5b3a4318e3095) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - Set `finish_reason` and `normalized_finish_reason` in `response_metadata` on `invoke` and streamed results, and emit them on `message-finish`; unmapped values normalize to `other`.
+
 ## 1.1.0
 
 ### Minor Changes

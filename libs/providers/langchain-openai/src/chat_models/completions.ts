@@ -1,5 +1,6 @@
 import { OpenAI as OpenAIClient } from "openai";
 import { CallbackManagerForLLMRun } from "@langchain/core/callbacks/manager";
+import { ChatGenerationChunkAggregator } from "@langchain/core/language_models/chat_models";
 import type { ChatModelStreamEvent } from "@langchain/core/language_models/event";
 import {
   AIMessage,
@@ -40,6 +41,7 @@ import {
   convertMessagesToCompletionsMessageParams,
 } from "../converters/completions.js";
 import { convertOpenAICompletionsStream } from "../utils/stream_events.js";
+import { normalizeCompletionsFinishReason } from "../utils/finish_reason.js";
 
 export interface ChatOpenAICompletionsCallOptions extends BaseChatOpenAICallOptions {}
 
@@ -195,11 +197,11 @@ export class ChatOpenAICompletions<
     if (reasoning !== undefined && reasoning.effort !== undefined) {
       params.reasoning_effort = reasoning.effort;
     }
+    const maxTokens = options?.maxTokens ?? this.maxTokens;
     if (isReasoningModel(params.model)) {
-      params.max_completion_tokens =
-        this.maxTokens === -1 ? undefined : this.maxTokens;
+      params.max_completion_tokens = maxTokens === -1 ? undefined : maxTokens;
     } else {
-      params.max_tokens = this.maxTokens === -1 ? undefined : this.maxTokens;
+      params.max_tokens = maxTokens === -1 ? undefined : maxTokens;
     }
 
     return params as ChatCompletionsInvocationParams;
@@ -221,7 +223,7 @@ export class ChatOpenAICompletions<
 
     if (params.stream) {
       const stream = this._streamResponseChunks(messages, options, runManager);
-      const finalChunks: Record<number, ChatGenerationChunk> = {};
+      const aggregators = new Map<number, ChatGenerationChunkAggregator>();
       for await (const chunk of stream) {
         chunk.message.response_metadata = {
           ...chunk.generationInfo,
@@ -229,15 +231,16 @@ export class ChatOpenAICompletions<
         };
         const index =
           (chunk.generationInfo as NewTokenIndices)?.completion ?? 0;
-        if (finalChunks[index] === undefined) {
-          finalChunks[index] = chunk;
-        } else {
-          finalChunks[index] = finalChunks[index].concat(chunk);
+        let aggregator = aggregators.get(index);
+        if (aggregator === undefined) {
+          aggregator = new ChatGenerationChunkAggregator();
+          aggregators.set(index, aggregator);
         }
+        aggregator.add(chunk);
       }
-      const generations = Object.entries(finalChunks)
-        .sort(([aKey], [bKey]) => parseInt(aKey, 10) - parseInt(bKey, 10))
-        .map(([_, value]) => value);
+      const generations = [...aggregators.entries()]
+        .sort(([aKey], [bKey]) => aKey - bKey)
+        .map(([_, aggregator]) => aggregator.result() as ChatGenerationChunk);
 
       const { functions, function_call } = this.invocationParams(options);
 
@@ -345,7 +348,18 @@ export class ChatOpenAICompletions<
           ),
         };
         generation.generationInfo = {
-          ...(part.finish_reason ? { finish_reason: part.finish_reason } : {}),
+          ...(part.finish_reason
+            ? {
+                finish_reason: part.finish_reason,
+                normalized_finish_reason: normalizeCompletionsFinishReason(
+                  part.finish_reason,
+                  {
+                    hasToolCalls: (part.message?.tool_calls?.length ?? 0) > 0,
+                    hasRefusal: !!part.message?.refusal,
+                  }
+                ),
+              }
+            : {}),
           ...(part.logprobs ? { logprobs: part.logprobs } : {}),
         };
         if (isAIMessage(generation.message)) {
@@ -485,6 +499,9 @@ export class ChatOpenAICompletions<
       const generationInfo: Record<string, any> = { ...newTokenIndices };
       if (choice.finish_reason != null) {
         generationInfo.finish_reason = choice.finish_reason;
+        // Refusal and tool calls from earlier chunks are corrected by core.
+        generationInfo.normalized_finish_reason =
+          normalizeCompletionsFinishReason(choice.finish_reason);
         // Only include system fingerprint in the last chunk for now
         // to avoid concatenation issues
         generationInfo.system_fingerprint = data.system_fingerprint;
@@ -573,6 +590,14 @@ export class ChatOpenAICompletions<
     request: OpenAIClient.Chat.ChatCompletionCreateParamsNonStreaming,
     requestOptions?: OpenAIClient.RequestOptions
   ): Promise<OpenAIClient.Chat.Completions.ChatCompletion>;
+
+  async completionWithRetry(
+    request: OpenAIClient.Chat.ChatCompletionCreateParams,
+    requestOptions?: OpenAIClient.RequestOptions
+  ): Promise<
+    | AsyncIterable<OpenAIClient.Chat.Completions.ChatCompletionChunk>
+    | OpenAIClient.Chat.Completions.ChatCompletion
+  >;
 
   async completionWithRetry(
     request: OpenAIClient.Chat.ChatCompletionCreateParams,

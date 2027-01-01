@@ -14,7 +14,7 @@ let db: SqlDatabase;
 
 beforeEach(async () => {
   const datasource = new DataSource({
-    type: "sqlite",
+    type: "better-sqlite3",
     database: ":memory:",
     synchronize: true,
   });
@@ -69,7 +69,7 @@ test.skip("QuerySqlTool", async () => {
 test.skip("QuerySqlTool with error", async () => {
   const querySqlTool = new QuerySqlTool(db);
   const result = await querySqlTool.invoke("SELECT * FROM userss");
-  expect(result).toBe(`QueryFailedError: SQLITE_ERROR: no such table: userss`);
+  expect(result).toContain("no such table: userss");
 });
 
 test.skip("InfoSqlTool", async () => {

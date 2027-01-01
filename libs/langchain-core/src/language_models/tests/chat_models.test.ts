@@ -20,6 +20,7 @@ import type { ChatModelStream } from "../stream.js";
 import type { IterableReadableStream } from "../../utils/stream.js";
 import type { StreamEvent } from "../../tracers/event_stream.js";
 import type { LangSmithTracingClientInterface } from "langsmith";
+import { ModelAbortError } from "../../errors/index.js";
 
 test("Test ChatModel accepts array shorthand for messages", async () => {
   const model = new FakeChatModel({});
@@ -721,4 +722,294 @@ test("Test ChatModel .invoke() with a streaming-preferring callback builds llmOu
     completionTokens: 12,
     totalTokens: 22,
   });
+});
+
+/** Replays prepared chunks, as a provider streams them. */
+class ReplayChatModel extends BaseChatModel {
+  constructor(
+    private readonly chunks: ChatGenerationChunk[],
+    private readonly afterChunk?: (index: number) => void
+  ) {
+    super({});
+  }
+
+  _llmType() {
+    return "replay-fake";
+  }
+
+  async _generate(): Promise<ChatResult> {
+    throw new Error("ReplayChatModel only supports streaming");
+  }
+
+  async *_streamResponseChunks(): AsyncGenerator<ChatGenerationChunk> {
+    for (const [index, chunk] of this.chunks.entries()) {
+      yield chunk;
+      this.afterChunk?.(index);
+    }
+  }
+}
+
+class PreferStreamingHandler extends BaseCallbackHandler {
+  name = "prefer-streaming";
+
+  lc_prefer_streaming = true;
+
+  handleLLMNewToken() {}
+}
+
+/**
+ * Text, then three parallel tool calls shaped as the OpenAI Responses API
+ * streams them (the call, then its arguments in two deltas), then usage.
+ */
+function parallelToolCallChunks(): ChatGenerationChunk[] {
+  const chunks = [
+    new ChatGenerationChunk({
+      text: "Checking",
+      message: new AIMessageChunk({
+        id: "msg_1",
+        content: [{ type: "text", text: "Checking", index: 0 }],
+        response_metadata: { model_provider: "openai" },
+      }),
+    }),
+  ];
+  for (let index = 1; index <= 3; index++) {
+    const callId = `call_${index}`;
+    chunks.push(
+      new ChatGenerationChunk({
+        text: "",
+        message: new AIMessageChunk({
+          content: [],
+          tool_call_chunks: [
+            {
+              type: "tool_call_chunk",
+              name: "lookup",
+              args: "",
+              id: callId,
+              index,
+            },
+          ],
+          additional_kwargs: {
+            __openai_function_call_ids__: { [callId]: `fc_${index}` },
+          },
+          response_metadata: { model_provider: "openai" },
+        }),
+      }),
+      new ChatGenerationChunk({
+        text: "",
+        message: new AIMessageChunk({
+          content: [],
+          tool_call_chunks: [
+            { type: "tool_call_chunk", args: '{"ticket":', index },
+          ],
+        }),
+      }),
+      new ChatGenerationChunk({
+        text: "",
+        message: new AIMessageChunk({
+          content: [],
+          tool_call_chunks: [
+            { type: "tool_call_chunk", args: `${index}}`, index },
+          ],
+        }),
+      })
+    );
+  }
+  chunks.push(
+    new ChatGenerationChunk({
+      text: " done",
+      generationInfo: { finished: true },
+      message: new AIMessageChunk({
+        content: [{ type: "text", text: " done", index: 0 }],
+        usage_metadata: { input_tokens: 5, output_tokens: 9, total_tokens: 14 },
+      }),
+    })
+  );
+  return chunks;
+}
+
+/** String content, with whole tool calls on later chunks. */
+function textAndToolCallChunks(): ChatGenerationChunk[] {
+  return [
+    new ChatGenerationChunk({
+      text: "Hel",
+      message: new AIMessageChunk({ id: "msg_2", content: "Hel" }),
+    }),
+    new ChatGenerationChunk({
+      text: "lo",
+      message: new AIMessageChunk({
+        content: "lo",
+        tool_calls: [{ id: "a", name: "x", args: { q: 1 }, type: "tool_call" }],
+      }),
+    }),
+    new ChatGenerationChunk({
+      text: "!",
+      message: new AIMessageChunk({
+        content: "!",
+        tool_calls: [{ id: "b", name: "y", args: { q: 2 }, type: "tool_call" }],
+      }),
+    }),
+  ];
+}
+
+function foldWithConcat(chunks: ChatGenerationChunk[]): ChatGenerationChunk {
+  return chunks.reduce((aggregate, chunk) => aggregate.concat(chunk));
+}
+
+function aggregatedFields(message: BaseMessage) {
+  const ai = message as AIMessageChunk;
+  return {
+    content: ai.content,
+    additional_kwargs: ai.additional_kwargs,
+    response_metadata: ai.response_metadata,
+    id: ai.id,
+    tool_call_chunks: ai.tool_call_chunks,
+    tool_calls: ai.tool_calls,
+    invalid_tool_calls: ai.invalid_tool_calls,
+    usage_metadata: ai.usage_metadata,
+  };
+}
+
+const streamedFixtures = [
+  ["parallel tool call chunks", parallelToolCallChunks],
+  ["string content and whole tool calls", textAndToolCallChunks],
+] as const;
+
+test.each(streamedFixtures)(
+  "Test ChatModel .invoke() on a stream of %s aggregates it as concat does",
+  async (_name, fixture) => {
+    const chunks = fixture();
+    const message = await new ReplayChatModel(chunks).invoke("hi", {
+      callbacks: [new PreferStreamingHandler()],
+    });
+
+    expect(aggregatedFields(message)).toEqual(
+      aggregatedFields(foldWithConcat(chunks).message)
+    );
+  }
+);
+
+test.each(streamedFixtures)(
+  "Test ChatModel .stream() on a stream of %s reports the aggregate concat builds",
+  async (_name, fixture) => {
+    const chunks = fixture();
+    let output: LLMResult | undefined;
+    const stream = await new ReplayChatModel(chunks).stream("hi", {
+      callbacks: [
+        {
+          handleLLMEnd: async (result) => {
+            output = result;
+          },
+        },
+      ],
+    });
+    for await (const _chunk of stream) {
+      // Drain the stream.
+    }
+
+    const generation = output?.generations[0][0] as ChatGenerationChunk;
+    expect(generation.text).toBe(foldWithConcat(chunks).text);
+    expect(aggregatedFields(generation.message)).toEqual(
+      aggregatedFields(foldWithConcat(chunks).message)
+    );
+  }
+);
+
+test("Test ChatModel .invoke() parses parallel tool calls streamed in chunks", async () => {
+  const message = await new ReplayChatModel(parallelToolCallChunks()).invoke(
+    "hi",
+    { callbacks: [new PreferStreamingHandler()] }
+  );
+
+  expect(message.tool_calls).toEqual([
+    { type: "tool_call", id: "call_1", name: "lookup", args: { ticket: 1 } },
+    { type: "tool_call", id: "call_2", name: "lookup", args: { ticket: 2 } },
+    { type: "tool_call", id: "call_3", name: "lookup", args: { ticket: 3 } },
+  ]);
+  expect(message.additional_kwargs.__openai_function_call_ids__).toEqual({
+    call_1: "fc_1",
+    call_2: "fc_2",
+    call_3: "fc_3",
+  });
+  expect(message.content).toEqual([
+    { type: "text", text: "Checking done", index: 0 },
+  ]);
+});
+
+test("Test ChatModel .invoke() leaves the streamed chunks as they were", async () => {
+  const chunks = parallelToolCallChunks();
+  const before = chunks.map((chunk) =>
+    structuredClone({
+      content: chunk.message.content,
+      additional_kwargs: chunk.message.additional_kwargs,
+      tool_call_chunks: (chunk.message as AIMessageChunk).tool_call_chunks,
+    })
+  );
+
+  await new ReplayChatModel(chunks).invoke("hi", {
+    callbacks: [new PreferStreamingHandler()],
+  });
+
+  expect(
+    chunks.map((chunk) => ({
+      content: chunk.message.content,
+      additional_kwargs: chunk.message.additional_kwargs,
+      tool_call_chunks: (chunk.message as AIMessageChunk).tool_call_chunks,
+    }))
+  ).toEqual(before);
+});
+
+test("Test ChatModel .invoke() aborted mid-stream reports the chunks so far as partial output", async () => {
+  const chunks = parallelToolCallChunks();
+  const controller = new AbortController();
+  const model = new ReplayChatModel(chunks, (index) => {
+    if (index === 4) controller.abort();
+  });
+
+  const error = await model
+    .invoke("hi", {
+      signal: controller.signal,
+      callbacks: [new PreferStreamingHandler()],
+    })
+    .catch((err: unknown) => err);
+
+  expect(error).toBeInstanceOf(ModelAbortError);
+  expect(aggregatedFields((error as ModelAbortError).partialOutput!)).toEqual(
+    aggregatedFields(foldWithConcat(chunks.slice(0, 5)).message)
+  );
+});
+
+test("Test ChatModel .stream() reports a failed chunk merge to handleLLMError", async () => {
+  const chunks = [
+    new ChatGenerationChunk({
+      text: "a",
+      message: new AIMessageChunk({
+        content: "a",
+        additional_kwargs: { extra: "text" },
+      }),
+    }),
+    new ChatGenerationChunk({
+      text: "b",
+      message: new AIMessageChunk({
+        content: "b",
+        additional_kwargs: { extra: 1 },
+      }),
+    }),
+  ];
+  const errors: unknown[] = [];
+  const stream = await new ReplayChatModel(chunks).stream("hi", {
+    callbacks: [
+      {
+        handleLLMError: async (err) => {
+          errors.push(err);
+        },
+      },
+    ],
+  });
+
+  await expect(async () => {
+    for await (const _chunk of stream) {
+      // Drain the stream.
+    }
+  }).rejects.toThrow("already exists in the message chunk");
+  expect(errors).toHaveLength(1);
 });

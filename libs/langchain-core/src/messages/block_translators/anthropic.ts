@@ -288,6 +288,7 @@ export function convertToV1FromAnthropicInput(
 export function convertToV1FromAnthropicMessage(
   message: AIMessage
 ): Array<ContentBlock.Standard> {
+  let hasRefusal = false;
   function* iterateContent(): Iterable<ContentBlock.Standard> {
     const content =
       typeof message.content === "string"
@@ -422,6 +423,29 @@ export function convertToV1FromAnthropicMessage(
             args: { code },
           };
           continue;
+        } else if (block.name === "web_fetch") {
+          const url = iife(() => {
+            if (_isObject(block.input) && _isString(block.input.url)) {
+              return block.input.url;
+            }
+            // Streamed chunks merge the input JSON deltas into a string `input`.
+            for (const raw of [block.input, block.partial_json]) {
+              if (_isString(raw)) {
+                const json = safeParseJson<{ url?: string }>(raw);
+                if (json?.url) {
+                  return json.url;
+                }
+              }
+            }
+            return "";
+          });
+          yield {
+            id,
+            type: "server_tool_call",
+            name: "web_fetch",
+            args: { url },
+          };
+          continue;
         }
       }
       // WebSearchToolResultBlock
@@ -448,17 +472,55 @@ export function convertToV1FromAnthropicMessage(
         };
         continue;
       }
+      // WebSearchToolResultBlock with a WebSearchToolResultError
+      else if (
+        _isContentBlock(block, "web_search_tool_result") &&
+        _isString(block.tool_use_id) &&
+        _isContentBlock(block.content, "web_search_tool_result_error")
+      ) {
+        yield {
+          type: "server_tool_call_result",
+          name: "web_search",
+          toolCallId: block.tool_use_id,
+          status: "error",
+          output: block.content,
+        };
+        continue;
+      }
+      // WebFetchToolResultBlock
+      else if (
+        _isContentBlock(block, "web_fetch_tool_result") &&
+        _isString(block.tool_use_id) &&
+        _isObject(block.content)
+      ) {
+        const isError = _isContentBlock(
+          block.content,
+          "web_fetch_tool_result_error"
+        );
+        yield {
+          type: "server_tool_call_result",
+          name: "web_fetch",
+          toolCallId: block.tool_use_id,
+          status: isError ? "error" : "success",
+          output: block.content,
+        };
+        continue;
+      }
       // CodeExecutionToolResultBlock
       else if (
         _isContentBlock(block, "code_execution_tool_result") &&
         _isString(block.tool_use_id) &&
         _isObject(block.content)
       ) {
+        const isError = _isContentBlock(
+          block.content,
+          "code_execution_tool_result_error"
+        );
         yield {
           type: "server_tool_call_result",
           name: "code_execution",
           toolCallId: block.tool_use_id,
-          status: "success",
+          status: isError ? "error" : "success",
           output: block.content,
         };
         continue;
@@ -483,7 +545,7 @@ export function convertToV1FromAnthropicMessage(
           type: "server_tool_call_result",
           name: "mcp_tool_use",
           toolCallId: block.tool_use_id,
-          status: "success",
+          status: block.is_error === true ? "error" : "success",
           output: block.content,
         };
         continue;
@@ -507,6 +569,12 @@ export function convertToV1FromAnthropicMessage(
         yield { id: block.id, type: "non_standard", value: block };
         continue;
       } else {
+        // Anthropic has no refusal part; this is a stored standard block.
+        if (_isContentBlock(block, "refusal") && _isString(block.refusal)) {
+          hasRefusal = true;
+          yield block as ContentBlock.Refusal;
+          continue;
+        }
         // For all other blocks, we try to convert them to a standard block
         const stdBlock = convertToV1FromAnthropicContentBlock(block);
         if (stdBlock) {
@@ -516,8 +584,27 @@ export function convertToV1FromAnthropicMessage(
       }
       yield { type: "non_standard", value: block };
     }
+    // Streamed chunks carry `message_delta` fields in `additional_kwargs`.
+    const stopFields =
+      message.response_metadata.stop_reason !== undefined
+        ? message.response_metadata
+        : message.additional_kwargs;
+    if (!hasRefusal && stopFields.stop_reason === "refusal") {
+      yield refusalFromStopDetails(stopFields.stop_details);
+    }
   }
   return Array.from(iterateContent());
+}
+
+function refusalFromStopDetails(details: unknown): ContentBlock.Refusal {
+  const stopDetails = _isObject(details) ? details : {};
+  const explanation = stopDetails.explanation;
+  const category = stopDetails.category;
+  return {
+    type: "refusal",
+    refusal: _isString(explanation) ? explanation : "",
+    ...(_isString(category) ? { extras: { category } } : {}),
+  };
 }
 
 export const ChatAnthropicTranslator: StandardContentBlockTranslator = {

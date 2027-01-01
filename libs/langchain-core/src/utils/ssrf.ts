@@ -204,6 +204,10 @@ function isIpInCidr(ip: string, cidr: string): boolean {
 
 /**
  * Check if an IP address is private (RFC 1918, loopback, link-local, etc.)
+ *
+ * @deprecated Kept for backward compatibility and no longer maintained. To
+ * fetch untrusted URLs on Node.js, use a client that checks resolved
+ * addresses at connect time, such as `guarded-fetch`.
  */
 export function isPrivateIp(ip: string): boolean {
   // Validate it's a proper IP
@@ -222,6 +226,10 @@ export function isPrivateIp(ip: string): boolean {
 
 /**
  * Check if a hostname or IP is a known cloud metadata endpoint.
+ *
+ * @deprecated Kept for backward compatibility and no longer maintained. To
+ * fetch untrusted URLs on Node.js, use a client that checks resolved
+ * addresses at connect time, such as `guarded-fetch`.
  */
 export function isCloudMetadata(hostname: string, ip?: string): boolean {
   // Check if it's a known metadata IP
@@ -240,6 +248,10 @@ export function isCloudMetadata(hostname: string, ip?: string): boolean {
 
 /**
  * Check if a hostname or IP is localhost.
+ *
+ * @deprecated Kept for backward compatibility and no longer maintained. To
+ * fetch untrusted URLs on Node.js, use a client that checks resolved
+ * addresses at connect time, such as `guarded-fetch`.
  */
 export function isLocalhost(hostname: string, ip?: string): boolean {
   // Check if it's a localhost IP
@@ -273,6 +285,13 @@ export function isLocalhost(hostname: string, ip?: string): boolean {
  * @param options.allowHttp Allow http:// scheme (default: false)
  * @returns The validated URL
  * @throws Error if URL is not safe
+ *
+ * @deprecated Kept for backward compatibility and no longer maintained. It
+ * checks only how a URL is written, misses some spellings of private
+ * addresses (such as bracketed IPv6 literals), and passes any name that
+ * resolves to a private address. To fetch untrusted URLs on Node.js, use a
+ * client that checks resolved addresses at connect time, such as
+ * `guarded-fetch`.
  */
 export function validateSafeUrl(
   url: string,
@@ -371,6 +390,13 @@ export function validateSafeUrl(
  * @param options.allowPrivate Allow private IPs (default: false)
  * @param options.allowHttp Allow http:// scheme (default: false)
  * @returns true if URL is safe, false otherwise
+ *
+ * @deprecated Kept for backward compatibility and no longer maintained. It
+ * checks only how a URL is written, misses some spellings of private
+ * addresses (such as bracketed IPv6 literals), and passes any name that
+ * resolves to a private address. To fetch untrusted URLs on Node.js, use a
+ * client that checks resolved addresses at connect time, such as
+ * `guarded-fetch`.
  */
 export function isSafeUrl(
   url: string,
@@ -391,6 +417,9 @@ export function isSafeUrl(
  * @param url1 First URL
  * @param url2 Second URL
  * @returns true if both URLs have the same origin, false otherwise
+ *
+ * @deprecated Kept for backward compatibility and no longer maintained.
+ * Compare `new URL(url).origin` values directly instead.
  */
 export function isSameOrigin(url1: string, url2: string): boolean {
   try {

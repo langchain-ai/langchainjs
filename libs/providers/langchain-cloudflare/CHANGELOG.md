@@ -1,5 +1,28 @@
 # @langchain/cloudflare
 
+## 1.1.2
+
+### Patch Changes
+
+- [#11691](https://github.com/langchain-ai/langchainjs/pull/11691) [`86419f4`](https://github.com/langchain-ai/langchainjs/commit/86419f498a0cea2caa9334230d78f81ef042487e) Thanks [@byhow](https://github.com/byhow)! - Fix type errors surfaced by typechecking
+
+  - `@langchain/tavily`: the published type declarations imported
+    `InferInteropZodOutput` from `@langchain/core/dist/utils/types/zod.js`, a
+    path `@langchain/core` does not export, so the type could not be resolved.
+    It now comes from the public `@langchain/core/utils/types`.
+  - `@langchain/ibm` and `@langchain/mistralai` set `object` and `created` on
+    their OpenAI-shaped stream chunks. Neither field exists on
+    `OpenAICompletionsStreamChunk`, and nothing reads them, so both are removed.
+  - `@langchain/cloudflare`: `CloudflareWorkersAIEmbeddings` now throws a clear
+    error when Workers AI returns something other than a number matrix in
+    `data`, instead of returning it unchecked.
+
+## 1.1.1
+
+### Patch Changes
+
+- [#12252](https://github.com/langchain-ai/langchainjs/pull/12252) [`bbf8a1a`](https://github.com/langchain-ai/langchainjs/commit/bbf8a1af2c668223fd7ac570f0f5b3a4318e3095) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - Stop reporting a `stop` finish reason on `message-finish`, since Cloudflare sends no finish info.
+
 ## 1.1.0
 
 ### Minor Changes

@@ -30,6 +30,55 @@ import { MiddlewareError } from "../errors.js";
 import type { JsonSchemaFormat } from "../responses.js";
 
 describe("middleware", () => {
+  describe.each([
+    "beforeAgent",
+    "beforeModel",
+    "afterModel",
+    "afterAgent",
+  ] as const)("%s partial updates", (hook) => {
+    it.each([
+      { name: "empty update", update: {}, other: "initial" },
+      {
+        name: "partial update",
+        update: { other: "updated" },
+        other: "updated",
+      },
+      {
+        name: "terminate action",
+        update: { type: "terminate", result: { other: "updated" } },
+        other: "updated",
+      },
+    ])(
+      "does not re-emit untouched reducer state ($name)",
+      async ({ update, other }) => {
+        const middleware = createMiddleware({
+          name: "PartialUpdate",
+          stateSchema: new StateSchema({
+            events: new ReducedValue(z4.array(z4.string()).default([]), {
+              reducer: (current, next) => current.concat(next),
+            }),
+            other: z4.string().default("initial"),
+          }),
+          [hook]: () => update,
+        });
+        const agent = createAgent({
+          model: new FakeToolCallingChatModel({
+            responses: [new AIMessage("Done")],
+          }),
+          middleware: [middleware],
+        });
+
+        const result = await agent.invoke({
+          messages: [new HumanMessage("Hello")],
+          events: ["initial event"],
+        });
+
+        expect(result.events).toEqual(["initial event"]);
+        expect(result.other).toBe(other);
+      }
+    );
+  });
+
   it("should propagate state schema to middleware hooks and result", async () => {
     /**
      * skip as test requires primitives from `@langchain/core` that aren't released yet
@@ -2939,6 +2988,47 @@ describe("middleware", () => {
         AIMessage.isInstance(m)
       );
       expect(aiMessages.length).toBeGreaterThanOrEqual(1);
+    });
+
+    it("should apply a short-circuit Command passed through by outer middleware once", async () => {
+      /**
+       * Test that when an inner middleware returns a Command without calling
+       * handler and the outer middleware passes it through, the Command's
+       * update is applied once rather than once per middleware layer.
+       */
+      const model = new FakeToolCallingChatModel({
+        responses: [new AIMessage("Hello")],
+      });
+
+      const innerMiddleware = createMiddleware({
+        name: "InnerMiddleware",
+        stateSchema: new StateSchema({
+          note: z4.string().optional(),
+        }),
+        wrapModelCall: async (request, handler) => {
+          if (!request.state.note) {
+            return new Command({ update: { note: "recorded" } });
+          }
+          return handler(request);
+        },
+      });
+
+      const outerMiddleware = createMiddleware({
+        name: "OuterMiddleware",
+        wrapModelCall: (request, handler) => handler(request),
+      });
+
+      const agent = createAgent({
+        model,
+        tools: [],
+        middleware: [outerMiddleware, innerMiddleware],
+      });
+
+      const result = await agent.invoke({
+        messages: [{ role: "user", content: "Hi" }],
+      });
+
+      expect(result.note).toBe("recorded");
     });
 
     it("should pass modified AIMessage to outer middleware when inner middleware modifies and returns Command", async () => {

@@ -9,7 +9,7 @@ import {
 class ChatGroqStandardIntegrationTests extends ChatModelIntegrationTests<
   ChatGroqCallOptions,
   AIMessageChunk,
-  ChatGroqInput
+  ChatGroqInput & Record<string, unknown>
 > {
   constructor() {
     if (!process.env.GROQ_API_KEY) {

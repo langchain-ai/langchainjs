@@ -1,5 +1,140 @@
 # @langchain/google
 
+## 0.2.23
+
+### Patch Changes
+
+- [#12576](https://github.com/langchain-ai/langchainjs/pull/12576) [`49479cb`](https://github.com/langchain-ai/langchainjs/commit/49479cba944434cdcae54746f56aff9be7e40a5d) Thanks [@afirstenberg](https://github.com/afirstenberg)! - Add `gemini-helium` model support, `mediaProcessing: "auto"` and other `20261218` API spec
+  updates, and internal changes about how thinking levels and thought signatures
+  are validated:
+
+  - **Model profiles**: Add `gemini-helium` (supporting `minimal`, `low`, `medium`, `high`, and `xhigh` thinking levels) along with `reasoningEffortLevels` overrides for `gemini-3-pro-image`, `gemini-3.7-flash`, `gemini-3.8-flash`, and `gemini-nano-banana-3`.
+  - **API specs & `mediaProcessing`**: Update GenerateContent and Interactions OpenAPI definitions to `20261218` (adding `"AUTO"` / `"auto"` video `mediaProcessing` and `lyria-4`) and forward arbitrary `mediaProcessing` string values cleanly between GenerateContent and Interactions.
+  - **Versionless Gemini model support**: Update `requiresThoughtSignatures` to handle unnumbered Gemini model names (including `gemini-helium`) without parsing numeric model versions, and resolve unsupported thinking levels using profile `reasoningEffortLevels` (passing through requested levels when a model does not declare supported levels).
+
+- [#12576](https://github.com/langchain-ai/langchainjs/pull/12576) [`49479cb`](https://github.com/langchain-ai/langchainjs/commit/49479cba944434cdcae54746f56aff9be7e40a5d) Thanks [@afirstenberg](https://github.com/afirstenberg)! - Update GenerateContent and Interactions API specs and add support for `gemini-nano-banana-3` and new API features:
+
+  - **Image generation & editing (`gemini-nano-banana-3`)**: Support `imageConfig` options (`background`, `"8K"`, `mimeType`, `task` such as `"UPSCALE"` / `"SVG_LAYERING"`), `imageMetadata` (`BASE_IMAGE` / `MASK`) for masked editing, image thought summaries and `ImageUrlCitation` / `image_annotation_delta` annotations in the Interactions API, and `gemini-nano-banana-3` thinking levels (mapping `"low"` to `"minimal"`).
+  - **Unified `responseFormat`**: Accept a shared `responseFormat` across both GenerateContent and Interactions APIs using friendly, case-insensitive strings (e.g. `"1:1"`, `"1K"`, `"image/png"`, `"inline"`), translating automatically to each API's wire format.
+  - **New API parameters & tools**: Add support for `store`, `labels`, `cacheControl`, `audioTranscriptionConfig`, `enableAffectiveDialog`, `translationConfig`, `structured_speech_config` / `SpeakerConfig`, `streamFunctionCallArguments`, `transcriptionConfig`, `videoConfig`, `maxTotalTokens`, `tool_search` tools, `bash` code execution, `ComputerUse` `mobile`/`desktop` environments, audio/document/spreadsheet/video processing metadata, and `ESCALATION` / `PUP_LIMITED_DISABLED` finish reasons.
+  - **GCP / Vertex AI default `apiVersion`**: Default GCP connections to `"v1beta1"` (previously `"v1"`) so `gemini-nano-banana-3` and newer API features work out of the box. Set `apiVersion: "v1"` to keep the previous behavior.
+
+- [#12576](https://github.com/langchain-ai/langchainjs/pull/12576) [`49479cb`](https://github.com/langchain-ai/langchainjs/commit/49479cba944434cdcae54746f56aff9be7e40a5d) Thanks [@afirstenberg](https://github.com/afirstenberg)! - Add `lyria-3.5` and `lyria-4` model profiles and fix multi-turn media part round-tripping on the GenerateContent API:
+
+  - **Model profiles**: Add profiles for `lyria-3.5` (`audioOutputs`, `imageInputs`, `reasoningOutput: false`) and `lyria-4` (`audioInputs`, `audioOutputs`, `imageInputs`, `reasoningOutput: false`), preventing unsupported `thinkingConfig` payloads from being sent to Lyria models.
+  - **Tests**: Add tests for new Lyria models, including new tests for latest features.
+  - **Multi-turn `inlineData` / `fileData` / `functionResponse` round-tripping**: Strip the LangChain `type` discriminator when converting prior `AIMessage` `inlineData`, `fileData`, and `functionResponse` blocks back into GenerateContent `Part` objects, fixing `Unknown name "type"` errors during multi-turn audio and image editing.
+
+## 0.2.22
+
+### Patch Changes
+
+- [#12559](https://github.com/langchain-ai/langchainjs/pull/12559) [`3a618ce`](https://github.com/langchain-ai/langchainjs/commit/3a618ce2926e13b34ab049d82c127935bbb245e1) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - `ChatGoogle` now combines streamed chunks in linear time when `invoke()` runs on a model built with `streaming: true`. Responses with many parallel tool calls no longer block the event loop. The returned message is unchanged.
+
+## 0.2.21
+
+### Patch Changes
+
+- [#12487](https://github.com/langchain-ai/langchainjs/pull/12487) [`3c80026`](https://github.com/langchain-ai/langchainjs/commit/3c800266a21f9ca9f3fd2bf90c16116faaec1ed0) Thanks [@markmcd](https://github.com/markmcd)! - fix(google,google-genai): send client telemetry headers on Gemini & Decisions API requests
+
+## 0.2.20
+
+### Patch Changes
+
+- [#12504](https://github.com/langchain-ai/langchainjs/pull/12504) [`30724dd`](https://github.com/langchain-ai/langchainjs/commit/30724dd535ff967a6f64230420fd0c9124e23a47) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - fix(google): raise `IncompleteStreamError` when a Gemini stream ends without a finish signal
+
+  Streams from Google's own API (Gemini API, Vertex AI, or through the LangSmith gateway) that end without a `finishReason` or a terminal Interactions status now throw `IncompleteStreamError`, which is retryable. A custom `endpoint` leaves the check off; set `requireFinishSignal` to override either way. An Interactions stream that stops while still `in_progress` no longer counts as finished.
+
+## 0.2.19
+
+### Patch Changes
+
+- [#12367](https://github.com/langchain-ai/langchainjs/pull/12367) [`50dd27d`](https://github.com/langchain-ai/langchainjs/commit/50dd27d0f3788a97b122a63f5118484421dea9a6) Thanks [@jacoblee93](https://github.com/jacoblee93)! - fix(google): drop Gemini `cache_read` when it exceeds the prompt token count
+
+  With grounding (for example `googleSearch`) enabled, Gemini can report a
+  `cachedContentTokenCount` far larger than `promptTokenCount`. Cached tokens are
+  a subset of the prompt, so that value is impossible; passing it through as
+  `input_token_details.cache_read` inflated cache-read counts and cost in
+  LangSmith. The count is now dropped when it exceeds the prompt, matching
+  `langchain-google-genai` in Python.
+
+- [#12471](https://github.com/langchain-ai/langchainjs/pull/12471) [`24c295c`](https://github.com/langchain-ai/langchainjs/commit/24c295cb1a1ac23bfe5ebe80ac6af284f23174ae) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - feat(google): read supported thinking levels from model profiles
+
+  `ChatGoogle` now reads `reasoningEffortLevels` from the model profile to decide whether a model accepts the `minimal` and `xhigh` thinking levels, instead of two hardcoded model lists. Profiles for Gemini 3 and 4 models carry these fields.
+
+- [#12472](https://github.com/langchain-ai/langchainjs/pull/12472) [`99df176`](https://github.com/langchain-ai/langchainjs/commit/99df176477dc765e58844eea43796c7c1327f5b9) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - chore(google): refresh model profiles from models.dev
+
+  Removes profiles for retired models that models.dev no longer lists: `gemini-1.5-flash`, `gemini-1.5-flash-8b`, `gemini-1.5-pro`, `gemini-2.0-flash`, `gemini-2.0-flash-lite`, `gemini-2.5-flash-image-preview`, `gemini-2.5-flash-lite-preview-06-17`, `gemini-2.5-flash-lite-preview-09-2025`, `gemini-2.5-flash-preview-04-17`, `gemini-2.5-flash-preview-05-20`, `gemini-2.5-flash-preview-09-2025`, `gemini-2.5-pro-preview-05-06`, `gemini-2.5-pro-preview-06-05`, `gemini-3-pro-preview`, `gemini-live-2.5-flash`, `gemini-live-2.5-flash-preview-native-audio`. Their `profile` is now empty, so features that need profile data, such as fractional limits in `summarizationMiddleware`, no longer work with them.
+
+- [#12428](https://github.com/langchain-ai/langchainjs/pull/12428) [`2a61272`](https://github.com/langchain-ai/langchainjs/commit/2a61272004476b21dfb7e087db58dc60b6b7db6c) Thanks [@hntrl](https://github.com/hntrl)! - fix(openai,google): keep streamed refusals as a refusal content block
+
+## 0.2.18
+
+### Patch Changes
+
+- [#11687](https://github.com/langchain-ai/langchainjs/pull/11687) [`37c7092`](https://github.com/langchain-ai/langchainjs/commit/37c70928dabc04df8a5fcb5694374d511ea8eaad) Thanks [@byhow](https://github.com/byhow)! - Ship declaration maps (`.d.ts.map`, `.d.cts.map`) like the other providers. The
+  package's tsconfig now matches its siblings; JavaScript and type declarations
+  are unchanged.
+
+- [#12354](https://github.com/langchain-ai/langchainjs/pull/12354) [`d1eb8dd`](https://github.com/langchain-ai/langchainjs/commit/d1eb8dd3d868442bccc66b247eb1e5a0c6d7fcb8) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - fix(google): handle the Gemini 2.5 reroute to Gemini 3.x models by adding placeholder thought signatures for `gemini-2.5-flash` / `gemini-2.5-pro` and omitting `thinkingBudget: 0` for `gemini-2.5-flash`
+
+## 0.2.17
+
+### Patch Changes
+
+- [#12252](https://github.com/langchain-ai/langchainjs/pull/12252) [`bbf8a1a`](https://github.com/langchain-ai/langchainjs/commit/bbf8a1af2c668223fd7ac570f0f5b3a4318e3095) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - Set `normalized_finish_reason` in `response_metadata` on `invoke` and streamed results for generate content and interactions, and emit it on `message-finish`. `SAFETY`, `PROHIBITED_CONTENT` and `BLOCKLIST` normalize to `refusal`, `MALFORMED_FUNCTION_CALL` and `MALFORMED_RESPONSE` to `error`, and unmapped values to `other`.
+
+## 0.2.16
+
+### Patch Changes
+
+- [#12263](https://github.com/langchain-ai/langchainjs/pull/12263) [`7f1c5e1`](https://github.com/langchain-ai/langchainjs/commit/7f1c5e1ee2fefa331b7fa6f0c8e63cd630a36b28) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - Add `gemini-4-neon` model profile and `xhigh` thinking level support.
+
+- [#12243](https://github.com/langchain-ai/langchainjs/pull/12243) [`c93f9bc`](https://github.com/langchain-ai/langchainjs/commit/c93f9bc61611677507760f8e31ca23f8e3463fa1) Thanks [@afirstenberg](https://github.com/afirstenberg)! - Adds **experimental** support for the Google Gemini Decisions API on AI
+  Studio. (Google Cloud / Vertex support has been added, but final support is
+  pending platform implementation.)
+
+  - Add `GoogleClassifier` and `BaseGoogleClassifier` (implementing `BaseDecisionModel` from `@langchain/core/decisions`) in `@langchain/google` and `@langchain/google/node`
+  - Support `Noul`, `Choice`, and `Score` questions across text, structured JSON, `BaseMessage` conversations, and multimodal `ContentBlock` inputs
+  - Add Decisions API converters for state, questions, responses, and `PromptRefusedError` safety refusals
+
+  Incorporates the most recent changes to the Interactions API as well,
+  including the removal of the Retrieval tools.
+
+## 0.2.15
+
+### Patch Changes
+
+- [#12219](https://github.com/langchain-ai/langchainjs/pull/12219) [`bef937b`](https://github.com/langchain-ai/langchainjs/commit/bef937baa28c114b0702498efedb8b6f83d9382e) Thanks [@afirstenberg](https://github.com/afirstenberg)! - - Add `gemini-4-hydrogen` model profile.
+  - Support the `xhigh` (`XHIGH`) thinking level (clamping to `HIGH` on models
+    that do not support `XHIGH` and passing through future thinking levels on level-based models).
+
+- [#12189](https://github.com/langchain-ai/langchainjs/pull/12189) [`571a1b4`](https://github.com/langchain-ai/langchainjs/commit/571a1b4ff11c014d534af1ccdba3242bb9016747) Thanks [@hntrl](https://github.com/hntrl)! - fix(google): add Gemini 4 Carbon model capability profile
+
+## 0.2.14
+
+### Patch Changes
+
+- [#12122](https://github.com/langchain-ai/langchainjs/pull/12122) [`e92e44d`](https://github.com/langchain-ai/langchainjs/commit/e92e44d738a394a6b7325978858b3c35d7a7c88a) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - fix(google): surface model refusals as `ModelRefusalError`
+
+  Blocked prompts throw `PromptRefusedError`, which matches `ModelRefusalError.isInstance`, including when streaming. A streamed safety stop keeps the text already streamed and ends with a refusal block, and refusal blocks are dropped when history is sent back.
+
+## 0.2.13
+
+### Patch Changes
+
+- [`9ec213b`](https://github.com/langchain-ai/langchainjs/commit/9ec213b8aba71c3d2870f478b8a18c647957fb7a) Thanks [@afirstenberg](https://github.com/afirstenberg)! - Adds **experimental** support for the Google Interactions API on AI Studio and
+  Google Cloud (Vertex).
+
+  - Add `InteractionsApiHandler` (`apiHandler: "interactions"`) supporting `.invoke()`, `.stream()`, and `.streamEvents()` across AI Studio (`gai`) and Vertex AI (`gcp`)
+  - Add Interactions API converters for messages, tools, parameters, and streaming SSE events
+  - Generate Interactions API TypeScript types from the OpenAPI specification (`src/chat_models/api_types/interactions.ts`)
+  - Export `GoogleChatApiHandler`, `GenerateContentApiHandler`, `InteractionsApiHandler`, and Interactions converters
+  - Supports backwards compatibility with the current API.
+  - Parameters for the Integrations API are exposed, but no specific feature changes are included.
+
+- [#12141](https://github.com/langchain-ai/langchainjs/pull/12141) [`4585842`](https://github.com/langchain-ai/langchainjs/commit/4585842d7e7d04ca14dc8976569c7984ad97218d) Thanks [@hntrl](https://github.com/hntrl)! - Only route Google chat models through the LangSmith gateway when no credentials are passed. Explicit `apiKey`, `authOptions`, `credentials`, or `googleAuthOptions` now go straight to Google.
+
 ## 0.2.12
 
 ### Patch Changes

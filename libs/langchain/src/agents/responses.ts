@@ -247,9 +247,11 @@ export class ProviderStrategy<T = unknown> {
     } else if (Array.isArray(response.content)) {
       /**
        * For thinking models, content is an array with thinking blocks and text blocks.
-       * Extract the text from text blocks.
+       * The structured response is the last text block: with server tools, some
+       * models (e.g. Claude Opus 5.6 and Sonnet 5.6) write text or stale JSON in
+       * earlier text blocks.
        */
-      for (const block of response.content) {
+      for (const block of [...response.content].reverse()) {
         if (
           typeof block === "object" &&
           block !== null &&
@@ -260,10 +262,11 @@ export class ProviderStrategy<T = unknown> {
           // response and would otherwise fail JSON parsing.
           !("thought" in block && block.thought === true) &&
           "text" in block &&
-          typeof block.text === "string"
+          typeof block.text === "string" &&
+          block.text.trim() !== ""
         ) {
           textContent = block.text;
-          break; // Use the first non-thought text block found
+          break; // Use the last non-empty, non-thought text block found
         }
       }
     }

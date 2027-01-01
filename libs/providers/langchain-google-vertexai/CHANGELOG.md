@@ -1,5 +1,62 @@
 # @langchain/google-vertexai
 
+## 2.3.12
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @langchain/google-gauth@2.3.12
+
+## 2.3.11
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @langchain/google-gauth@2.3.11
+
+## 2.3.10
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @langchain/google-gauth@2.3.10
+
+## 2.3.9
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @langchain/google-gauth@2.3.9
+
+## 2.3.8
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @langchain/google-gauth@2.3.8
+
+## 2.3.7
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @langchain/google-gauth@2.3.7
+
+## 2.3.6
+
+### Patch Changes
+
+- [#12141](https://github.com/langchain-ai/langchainjs/pull/12141) [`4585842`](https://github.com/langchain-ai/langchainjs/commit/4585842d7e7d04ca14dc8976569c7984ad97218d) Thanks [@hntrl](https://github.com/hntrl)! - Only route Google chat models through the LangSmith gateway when no credentials are passed. Explicit `apiKey`, `authOptions`, `credentials`, or `googleAuthOptions` now go straight to Google.
+- Updated dependencies []:
+  - @langchain/google-gauth@2.3.6
+
+## 2.3.5
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @langchain/google-gauth@2.3.5
+
 ## 2.3.4
 
 ### Patch Changes

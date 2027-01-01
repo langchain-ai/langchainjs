@@ -1,5 +1,123 @@
 # langchain
 
+## 1.6.16
+
+### Patch Changes
+
+- [#12679](https://github.com/langchain-ai/langchainjs/pull/12679) [`118f113`](https://github.com/langchain-ai/langchainjs/commit/118f1132b5a7fb641030f6e763022d0e134248db) Thanks [@eliornl](https://github.com/eliornl)! - fix(langchain): `createAgent` with middleware no longer passes a thread's saved state back in as input on every call. Reducers ran again on saved values, so a list that a hook appends to once per call held 15 items after 4 calls instead of 4, and every other field was saved again.
+
+## 1.6.15
+
+### Patch Changes
+
+- [#12166](https://github.com/langchain-ai/langchainjs/pull/12166) [`7d0effb`](https://github.com/langchain-ai/langchainjs/commit/7d0effb30091afd9e5c37de024b5e6b018cf364d) Thanks [@tomwangcn](https://github.com/tomwangcn)! - Middleware lifecycle hooks now save only the fields they return. Before, a hook that returned any update also wrote the rest of the state again. That ran each field's reducer a second time, so appended lists doubled, and it saved the whole message list every time.
+
+  Two behavior changes follow:
+
+  - `streamMode: "updates"` shows only what the hook returned.
+  - A field that a hook assigns on `state` is no longer saved unless the hook returns it.
+
+## 1.6.14
+
+### Patch Changes
+
+- [#12621](https://github.com/langchain-ai/langchainjs/pull/12621) [`5db6123`](https://github.com/langchain-ai/langchainjs/commit/5db6123b99c0aa74d5e26ca40f22be1407928627) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - fix(anthropic): parse structured output from the last text block, so text or stale JSON written before a server tool call is ignored, and stream `jsonSchema` structured output when Claude streams content blocks
+
+- [#12409](https://github.com/langchain-ai/langchainjs/pull/12409) [`77a5a29`](https://github.com/langchain-ai/langchainjs/commit/77a5a2957c780412f7a4b396ce8b6d5e05160b17) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - feat(langchain): add `providers` option to `initChatModel` to choose the chat model class for a provider
+
+## 1.6.13
+
+### Patch Changes
+
+- [#12547](https://github.com/langchain-ai/langchainjs/pull/12547) [`f7ab4f1`](https://github.com/langchain-ai/langchainjs/commit/f7ab4f1a82479cec9367ec545f8631742e0e9fc3) Thanks [@richardscarrott](https://github.com/richardscarrott)! - `ToolNode` adds the tool call's id to the config metadata it runs each tool with, as `lc_tool_call_id`
+
+## 1.6.12
+
+### Patch Changes
+
+- [#12534](https://github.com/langchain-ai/langchainjs/pull/12534) [`6b020fb`](https://github.com/langchain-ai/langchainjs/commit/6b020fb1a603bdab281634eecad5a6649dea13e3) Thanks [@eliornl](https://github.com/eliornl)! - Content-block `streamEvents()` on chat models is no longer marked deprecated, and `streamV2` points to it again. The agent's `streamEvents(..., { version: "v3" })` stays deprecated.
+
+## 1.6.11
+
+### Patch Changes
+
+- [#12443](https://github.com/langchain-ai/langchainjs/pull/12443) [`b55a6bc`](https://github.com/langchain-ai/langchainjs/commit/b55a6bc2d8bb600c978a2adac140a3a70553346c) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - fix(core,langchain,classic): `load()` no longer builds classes from optional entrypoints (such as `chat_models/universal`) unless they are passed in `optionalImportsMap`
+
+## 1.6.10
+
+### Patch Changes
+
+- [#12422](https://github.com/langchain-ai/langchainjs/pull/12422) [`ecba987`](https://github.com/langchain-ai/langchainjs/commit/ecba98731aee52a4cf62e9f77767363c8291f65e) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - feat(langchain): add `anthropicPauseTurnMiddleware` to finish turns Anthropic pauses with `stop_reason: "pause_turn"` during server-tool use, instead of ending the agent run on the paused turn
+
+## 1.6.9
+
+### Patch Changes
+
+- [#12293](https://github.com/langchain-ai/langchainjs/pull/12293) [`befbaf7`](https://github.com/langchain-ai/langchainjs/commit/befbaf76c9c03597981a75771dbffd9544946d52) Thanks [@hntrl](https://github.com/hntrl)! - Replace retiring Claude Sonnet 4.5 and Opus 4.5 model IDs with Claude Sonnet 5.5 and Opus 5.5. `ChatAnthropic` now defaults to `claude-sonnet-4-6` instead of `claude-sonnet-4-5-20250929`. Claude Opus 5.5 and Sonnet 5.5 are treated as always-on thinking models: `withStructuredOutput` no longer forces a tool call for them, and an explicit `thinking: { type: "disabled" }` is rejected.
+
+## 1.6.8
+
+### Patch Changes
+
+- [#12290](https://github.com/langchain-ai/langchainjs/pull/12290) [`8650a5b`](https://github.com/langchain-ai/langchainjs/commit/8650a5b08490eb84b3ef396425dc5c954c8882ac) Thanks [@eliornl](https://github.com/eliornl)! - Deprecate content-block `streamEvents()` on chat models and `streamEvents(..., { version: "v3" })` on agents. `streamEvents` with `version: "v2"` on chat models is no longer marked deprecated.
+
+## 1.6.7
+
+### Patch Changes
+
+- [#12257](https://github.com/langchain-ai/langchainjs/pull/12257) [`f852414`](https://github.com/langchain-ai/langchainjs/commit/f852414703a7fcaf0332508dbca44eccbebe41c5) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - Mark tool messages that `humanInTheLoopMiddleware` creates for `reject` and `respond` decisions with `lc_source: "hitl_interrupt_decision"` and `lc_data: { decision }`, and let `addNotificationMetadata` accept tool messages
+
+- [#12248](https://github.com/langchain-ai/langchainjs/pull/12248) [`9850f1d`](https://github.com/langchain-ai/langchainjs/commit/9850f1d94a2697ef98cb7edd42e5cb054b054045) Thanks [@hntrl](https://github.com/hntrl)! - fix(langchain): make `ConfigurableModel` non-configurable when `configurableFields` is omitted
+
+  `initChatModel` with a model and no `configurableFields` (and direct `new ConfigurableModel(...)` without it) no longer lets `configurable.model` / `configurable.modelProvider` swap the model at invoke time, matching the docs. Pass `configurableFields: ["model", "modelProvider"]` to keep runtime model swapping.
+
+## 1.6.6
+
+### Patch Changes
+
+- [#11289](https://github.com/langchain-ai/langchainjs/pull/11289) [`586edab`](https://github.com/langchain-ai/langchainjs/commit/586edabbe3d63079187d64a577def99af4526f4b) Thanks [@lowweihong](https://github.com/lowweihong)! - Prevent a failed tool call or subagent from crashing the process when its `output` promise is never consumed
+
+- [#12214](https://github.com/langchain-ai/langchainjs/pull/12214) [`eed4c32`](https://github.com/langchain-ai/langchainjs/commit/eed4c3250a721fe2a14dd6cd25c0ab1ba490deb9) Thanks [@jackjin1997](https://github.com/jackjin1997)! - apply a `Command` returned from `wrapModelCall` once when outer middleware passes it through
+
+## 1.6.5
+
+### Patch Changes
+
+- [#12183](https://github.com/langchain-ai/langchainjs/pull/12183) [`e220aee`](https://github.com/langchain-ai/langchainjs/commit/e220aeed6fd91ec8a1b91b1e9f25b6d87c856d31) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - feat(langchain): add model router and auto mode middleware
+
+  - Add `modelRouterMiddleware`, which picks the agent's model for each run from a decision model's `Choice` answer
+  - Add `autoModeMiddleware`, which blocks listed tool calls that a decision model judges risky
+
+- [#12192](https://github.com/langchain-ai/langchainjs/pull/12192) [`9920d4b`](https://github.com/langchain-ai/langchainjs/commit/9920d4b33dee5bc0cfb33d859246edf8973c86eb) Thanks [@jkennedyvz](https://github.com/jkennedyvz)! - Require Zod 4.6.6 or newer for installed dependencies to exclude versions affected by GHSA-mrhx-c7xc-m3w5. Zod v3 schemas remain supported through the bundled `zod/v3` entry point.
+
+## 1.6.4
+
+### Patch Changes
+
+- [#12121](https://github.com/langchain-ai/langchainjs/pull/12121) [`fbd2c1b`](https://github.com/langchain-ai/langchainjs/commit/fbd2c1b6603e256e96a6a2c2899745e6abfe4e57) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - feat(langchain): add `modelRefusalMiddleware`
+
+  `modelRefusalMiddleware()` throws `ModelRefusalError` when the model refuses, instead of ending the run as if it succeeded. Middleware now passes `ModelRefusalError` through unwrapped instead of as a `MiddlewareError`.
+
+## 1.6.3
+
+### Patch Changes
+
+- [#11778](https://github.com/langchain-ai/langchainjs/pull/11778) [`a6d1e1b`](https://github.com/langchain-ai/langchainjs/commit/a6d1e1b9e43c36f0e1ef262b568760afedd4641d) Thanks [@yoarajota](https://github.com/yoarajota)! - `modelRetryMiddleware` now retries errors that are subclasses of a class listed in `retryOn`. Previously the array form matched only the exact constructor, so `retryOn: [APIError]` never retried a `RateLimitError`. This matches `toolRetryMiddleware`.
+
+- [#11330](https://github.com/langchain-ai/langchainjs/pull/11330) [`642469d`](https://github.com/langchain-ai/langchainjs/commit/642469d1f384b7b96e1e3e4259c9587e3b4acd07) Thanks [@HDPark95](https://github.com/HDPark95)! - fix(langchain): preserve model errors propagated through middleware
+
+## 1.6.2
+
+### Patch Changes
+
+- [#11596](https://github.com/langchain-ai/langchainjs/pull/11596) [`db829f1`](https://github.com/langchain-ai/langchainjs/commit/db829f1cf96241215006acbaaa6c9138d6b24b09) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - Add `tracePolicy` to `createMiddleware`, applied to the middleware's lifecycle hook runs. It only changes what `LangChainTracer` sends to LangSmith (use `omitPayload` from `@langchain/core/tracers/tracer_langchain`). Requires `@langchain/langgraph` >= 1.6.1.
+
+## 1.6.1
+
+### Patch Changes
+
+- [#11437](https://github.com/langchain-ai/langchainjs/pull/11437) [`272d651`](https://github.com/langchain-ai/langchainjs/commit/272d65140496b12c4895d6585c84d2640cd48383) Thanks [@zhdanovartur](https://github.com/zhdanovartur)! - fix(langchain): humanInTheLoopMiddleware — execute approved, edited and auto-approved tool calls when other calls in the same interrupt are rejected, instead of dropping them without a ToolMessage (caused "400 No tool output found for function call" on subsequent model requests)
+
 ## 1.6.0
 
 ### Minor Changes

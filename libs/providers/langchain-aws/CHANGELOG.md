@@ -1,5 +1,47 @@
 # @langchain/aws
 
+## 1.5.6
+
+### Patch Changes
+
+- [#12559](https://github.com/langchain-ai/langchainjs/pull/12559) [`3a618ce`](https://github.com/langchain-ai/langchainjs/commit/3a618ce2926e13b34ab049d82c127935bbb245e1) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - `ChatBedrockConverse` now combines streamed chunks in linear time when `invoke()` runs on a model built with `streaming: true`. Responses with many parallel tool calls no longer block the event loop. The returned message is unchanged.
+
+## 1.5.5
+
+### Patch Changes
+
+- [#12535](https://github.com/langchain-ai/langchainjs/pull/12535) [`3c8a5aa`](https://github.com/langchain-ai/langchainjs/commit/3c8a5aaeec44d81c5f8d60ea77aa022eb51f6414) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - fix(aws): keep the message cachePoint after media blocks Bedrock accepts
+
+  `ChatBedrockConverse` now skips the message `cachePoint` only after media blocks Bedrock rejects it after. Claude keeps it after images and PDF documents, and Nova after xlsx, txt and csv documents.
+
+- [#11820](https://github.com/langchain-ai/langchainjs/pull/11820) [`2e5727c`](https://github.com/langchain-ai/langchainjs/commit/2e5727c4c308a316c35b300dcc676201723909d3) Thanks [@byhow](https://github.com/byhow)! - Fix Bedrock Converse type errors by removing obsolete v1 content block checks and distinguishing the AWS credentials `profile` input from the inherited model profile. Runtime behavior is unchanged.
+
+## 1.5.4
+
+### Patch Changes
+
+- [#12507](https://github.com/langchain-ai/langchainjs/pull/12507) [`023ea4f`](https://github.com/langchain-ai/langchainjs/commit/023ea4f79a1be380d38da8dce5a2b121d2a27f94) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - fix(aws): skip the message cachePoint when the last block is a document, image, video or audio block
+
+  `ChatBedrockConverse` no longer appends a `cachePoint` to the last message when that message ends in a media block, which Bedrock rejects with `ValidationException: ... type: Field required`. The system and tools cache points are still added.
+
+## 1.5.3
+
+### Patch Changes
+
+- [#12252](https://github.com/langchain-ai/langchainjs/pull/12252) [`bbf8a1a`](https://github.com/langchain-ai/langchainjs/commit/bbf8a1af2c668223fd7ac570f0f5b3a4318e3095) Thanks [@thushanth-bengre-langchain](https://github.com/thushanth-bengre-langchain)! - Set `finish_reason` (the `stopReason`) and `normalized_finish_reason` in `response_metadata` on `ChatBedrockConverse` `invoke` and streamed results, and emit them on `message-finish`. `malformed_model_output` and `malformed_tool_use` normalize to `error`; unmapped stop reasons to `other`.
+
+## 1.5.2
+
+### Patch Changes
+
+- [#12100](https://github.com/langchain-ai/langchainjs/pull/12100) [`dc74e55`](https://github.com/langchain-ai/langchainjs/commit/dc74e55a6473962dafcc266e18b9f978fd9495cb) Thanks [@hntrl](https://github.com/hntrl)! - Replay signed Bedrock reasoning blocks whose text is empty or missing instead of dropping them, so models that omit the thinking summary (e.g. Claude Sonnet 5, which defaults to `display: "omitted"`) no longer fail with an HTTP 400 on the turn after a tool call. A missing `text` is sent as `""`, and an empty signature counts as unsigned. Whitespace-only text after reasoning is no longer merged into the reasoning block, and a standard reasoning block split into parts is joined before replay.
+
+- [#12052](https://github.com/langchain-ai/langchainjs/pull/12052) [`8635df6`](https://github.com/langchain-ai/langchainjs/commit/8635df6a875e8409b141e41a2507f4680460938b) Thanks [@hntrl](https://github.com/hntrl)! - Fix ChatBedrockConverse retry classification for AWS HTTP errors and content-filter failures while keeping ThrottlingException and ModelNotReadyException retryable. Internally created Bedrock clients now default to `maxAttempts: 1` so SDK retries do not stack with LangChain retries; explicit `clientOptions.maxAttempts` values and injected clients remain unchanged.
+
+- [#11905](https://github.com/langchain-ai/langchainjs/pull/11905) [`e81c689`](https://github.com/langchain-ai/langchainjs/commit/e81c689cce85aa439bdd390b1f674009b23d25d5) Thanks [@mbarinov](https://github.com/mbarinov)! - Preserve reasoning signatures in native Bedrock Converse stream events so streamed messages can be replayed in subsequent requests.
+
+- [#11368](https://github.com/langchain-ai/langchainjs/pull/11368) [`55c4edc`](https://github.com/langchain-ai/langchainjs/commit/55c4edc580f9d8674759977fc6aa7db83daa237d) Thanks [@LizunovSergey](https://github.com/LizunovSergey)! - fix(aws): preserve Bedrock text block indices when streaming
+
 ## 1.5.1
 
 ### Patch Changes

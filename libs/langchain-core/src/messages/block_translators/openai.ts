@@ -10,6 +10,16 @@ import {
   iife,
 } from "./utils.js";
 
+/** The refusal Chat Completions and Responses keep in `additional_kwargs`. */
+function refusalFromAdditionalKwargs(
+  message: AIMessage
+): ContentBlock.Refusal | undefined {
+  const refusal = message.additional_kwargs.refusal;
+  return _isString(refusal) && refusal.length > 0
+    ? { type: "refusal", refusal }
+    : undefined;
+}
+
 /**
  * Converts a ChatOpenAICompletions message to an array of v1 standard content blocks.
  *
@@ -69,6 +79,8 @@ export function convertToV1FromChatCompletions(
       args: toolCall.args,
     });
   }
+  const refusal = refusalFromAdditionalKwargs(message);
+  if (refusal) blocks.push(refusal);
   return blocks;
 }
 
@@ -131,6 +143,8 @@ export function convertToV1FromChatCompletionsChunk(
       args: toolCall.args,
     });
   }
+  const refusal = refusalFromAdditionalKwargs(message);
+  if (refusal) blocks.push(refusal);
   return blocks;
 }
 
@@ -227,8 +241,13 @@ function* mapToolOutputToV1Blocks(
 ): Iterable<ContentBlock.Standard> {
   if (_isContentBlock(toolOutput, "web_search_call")) {
     const webSearchArgs: Record<string, unknown> = {};
-    if (_isObject(toolOutput.action) && _isString(toolOutput.action.query)) {
-      webSearchArgs.query = toolOutput.action.query;
+    if (_isObject(toolOutput.action)) {
+      if (_isString(toolOutput.action.query)) {
+        webSearchArgs.query = toolOutput.action.query;
+      }
+      if (_isString(toolOutput.action.url)) {
+        webSearchArgs.url = toolOutput.action.url;
+      }
     }
     yield {
       id: toolOutput.id,
@@ -244,6 +263,7 @@ function* mapToolOutputToV1Blocks(
       }
       yield {
         type: "server_tool_call_result",
+        name: "web_search",
         toolCallId: _isString(toolOutput.id) ? toolOutput.id : "",
         status: toolOutput.status === "completed" ? "success" : "error",
         output,
@@ -264,6 +284,7 @@ function* mapToolOutputToV1Blocks(
     if (toolOutput.status === "completed" || toolOutput.status === "failed") {
       yield {
         type: "server_tool_call_result",
+        name: "file_search",
         toolCallId: _isString(toolOutput.id) ? toolOutput.id : "",
         status: toolOutput.status === "completed" ? "success" : "error",
         output: _isArray(toolOutput.results)
@@ -299,6 +320,7 @@ function* mapToolOutputToV1Blocks(
         if (_isContentBlock(output, "logs")) {
           yield {
             type: "server_tool_call_result",
+            name: "code_interpreter",
             toolCallId: toolOutput.id ?? "",
             status: "success",
             output: {
@@ -374,6 +396,7 @@ function* mapToolOutputToV1Blocks(
     }
     yield {
       type: "server_tool_call_result",
+      name: "tool_search",
       toolCallId: _isString(toolOutput.id) ? toolOutput.id : "",
       status:
         toolOutput.status === "completed"
@@ -553,6 +576,24 @@ export function convertToV1FromResponses(
           textBlockKey,
         ];
       }
+    }
+    let hasRefusalPart = false;
+    for (const block of content) {
+      if (_isContentBlock(block, "refusal") && _isString(block.refusal)) {
+        hasRefusalPart = true;
+        yield [
+          {
+            type: "refusal",
+            refusal: block.refusal,
+            ...(_isString(block.id) ? { id: block.id } : {}),
+          },
+          textBlockKey,
+        ];
+      }
+    }
+    if (!hasRefusalPart) {
+      const refusal = refusalFromAdditionalKwargs(message);
+      if (refusal) yield [refusal, textBlockKey];
     }
     for (const toolCall of message.tool_calls ?? []) {
       yield [

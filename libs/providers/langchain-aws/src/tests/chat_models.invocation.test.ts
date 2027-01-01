@@ -496,6 +496,157 @@ describe("ChatBedrockConverse invocationParams", () => {
         { cachePoint: { type: "default" } },
       ]);
     });
+
+    const fileBlock = (mimeType: string) => ({
+      type: "file",
+      source_type: "base64",
+      mime_type: mimeType,
+      data: "JVBERi0xLjQ=",
+      metadata: { filename: "report" },
+    });
+    const pngBlock = {
+      type: "image_url",
+      image_url: "data:image/png;base64,iVBORw0KGgo=",
+    };
+    const xlsxMimeType =
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    const claude = "us.anthropic.claude-sonnet-4-6";
+    const nova = "us.amazon.nova-pro-v1:0";
+
+    const docxMimeType =
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+    test.each([
+      {
+        modelId: claude,
+        label: "pdf",
+        block: fileBlock("application/pdf"),
+        kind: "document",
+        expected: true,
+      },
+      {
+        modelId: claude,
+        label: "png",
+        block: pngBlock,
+        kind: "image",
+        expected: true,
+      },
+      {
+        modelId: claude,
+        label: "xlsx",
+        block: fileBlock(xlsxMimeType),
+        kind: "document",
+        expected: false,
+      },
+      {
+        modelId: claude,
+        label: "docx",
+        block: fileBlock(docxMimeType),
+        kind: "document",
+        expected: false,
+      },
+      {
+        modelId: nova,
+        label: "xlsx",
+        block: fileBlock(xlsxMimeType),
+        kind: "document",
+        expected: true,
+      },
+      {
+        modelId: nova,
+        label: "csv",
+        block: fileBlock("text/csv"),
+        kind: "document",
+        expected: true,
+      },
+      {
+        modelId: nova,
+        label: "pdf",
+        block: fileBlock("application/pdf"),
+        kind: "document",
+        expected: false,
+      },
+      {
+        modelId: nova,
+        label: "png",
+        block: pngBlock,
+        kind: "image",
+        expected: false,
+      },
+      {
+        modelId: "mistral.mistral-large-2407-v1:0",
+        label: "pdf",
+        block: fileBlock("application/pdf"),
+        kind: "document",
+        expected: false,
+      },
+    ])(
+      "$modelId with a $label tail adds the message cachePoint: $expected",
+      async ({
+        modelId,
+        block: mediaBlock,
+        kind,
+        expected: expectCachePoint,
+      }) => {
+        const model = new ChatBedrockConverse({
+          ...baseConstructorArgs,
+          model: modelId,
+        });
+        await model.invoke(
+          [
+            new SystemMessage("System prompt"),
+            new HumanMessage({
+              content: [{ type: "text", text: "handle it" }, mediaBlock],
+            }),
+          ],
+          { cache_control: { type: "ephemeral" } }
+        );
+
+        const input = Reflect.get(
+          ConverseCommand,
+          "lastInput"
+        ) as ConverseCommandInput;
+
+        const content = input.messages?.[0].content ?? [];
+        expect(content[1]).toHaveProperty(kind);
+        if (expectCachePoint) {
+          expect(content).toHaveLength(3);
+          expect(content[2]).toEqual({ cachePoint: { type: "default" } });
+        } else {
+          expect(content).toHaveLength(2);
+        }
+        expect(input.system).toEqual([
+          { text: "System prompt" },
+          { cachePoint: { type: "default" } },
+        ]);
+      }
+    );
+
+    test("adds the message cachePoint when text follows a media block", async () => {
+      const model = new ChatBedrockConverse(baseConstructorArgs);
+      await model.invoke(
+        [
+          new HumanMessage({
+            content: [
+              fileBlock(xlsxMimeType),
+              { type: "text", text: "summarize this" },
+            ],
+          }),
+        ],
+        { cache_control: { type: "ephemeral" } }
+      );
+
+      const input = Reflect.get(
+        ConverseCommand,
+        "lastInput"
+      ) as ConverseCommandInput;
+
+      const content = input.messages?.[0].content ?? [];
+      expect(content).toHaveLength(3);
+      expect(content[0]).toHaveProperty("document");
+      expect(content[1]).toEqual({ text: "summarize this" });
+      expect(content[2]).toEqual({ cachePoint: { type: "default" } });
+    });
   });
 
   describe("defaultHeaders middleware", () => {
@@ -532,14 +683,18 @@ describe("ChatBedrockConverse invocationParams", () => {
   });
 
   describe("retries and AsyncCaller integration", () => {
+    const mockedClient = BedrockRuntimeClient as unknown as {
+      mockSend?: (command: unknown, options?: unknown) => Promise<unknown>;
+    };
+
     afterEach(() => {
-      BedrockRuntimeClient.mockSend = undefined;
+      mockedClient.mockSend = undefined;
     });
 
     test("retries transient failure on invoke when maxRetries is configured", async () => {
       let attempts = 0;
       const onFailedAttempt = vi.fn();
-      BedrockRuntimeClient.mockSend = vi.fn(async () => {
+      mockedClient.mockSend = vi.fn(async () => {
         attempts++;
         if (attempts === 1) {
           throw new Error("Temporary network error");
@@ -574,7 +729,7 @@ describe("ChatBedrockConverse invocationParams", () => {
     test("retries transient failure on stream when maxRetries is configured", async () => {
       let attempts = 0;
       const onFailedAttempt = vi.fn();
-      BedrockRuntimeClient.mockSend = vi.fn(async () => {
+      mockedClient.mockSend = vi.fn(async () => {
         attempts++;
         if (attempts === 1) {
           throw new Error("Temporary stream error");
@@ -609,7 +764,7 @@ describe("ChatBedrockConverse invocationParams", () => {
     test("respects call-level maxRetries override", async () => {
       let attempts = 0;
       const onFailedAttempt = vi.fn();
-      BedrockRuntimeClient.mockSend = vi.fn(async () => {
+      mockedClient.mockSend = vi.fn(async () => {
         attempts++;
         throw new Error("Persistent error");
       });

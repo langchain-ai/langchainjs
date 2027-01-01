@@ -46,8 +46,32 @@ import {
 } from "../utils/misc.js";
 import { Converter } from "@langchain/core/utils/format";
 import { completionsApiContentBlockConverter } from "./completions.js";
+import {
+  hasRefusalOutput,
+  normalizeResponseStatus,
+} from "../utils/finish_reason.js";
 
 const _FUNCTION_CALL_IDS_MAP_KEY = "__openai_function_call_ids__";
+
+/** Output item types returned by persistent reasoning; `openai` < 7.73 has no types for them. */
+const PERSISTENT_REASONING_ITEM_TYPES: readonly string[] = [
+  "reasoning_deadline",
+  "current_time_reminder",
+  "clock_call",
+  "clock_call_output",
+];
+
+/** Like `toResponseInputItems`, but passes persistent reasoning items through unchanged. */
+function toStatelessResponseInputItems(
+  output: ResponseInputItemLike[]
+): ResponsesInputItem[] {
+  return output.flatMap((item) =>
+    PERSISTENT_REASONING_ITEM_TYPES.includes(item.type as string)
+      ? [item as unknown as ResponsesInputItem]
+      : toResponseInputItems([item])
+  );
+}
+
 const _CUSTOM_TOOL_CALL_IDS_MAP_KEY = "__openai_custom_tool_call_ids__";
 
 /** Streaming-only marker; not part of @langchain/core ToolCallChunk. */
@@ -543,6 +567,18 @@ export const convertResponsesMessageToAIMessage: Converter<
     }
   }
 
+  if (response.status) {
+    response_metadata.finish_reason = response.status;
+    response_metadata.normalized_finish_reason = normalizeResponseStatus(
+      response.status,
+      response.incomplete_details?.reason,
+      {
+        hasToolCalls: tool_calls.length + invalid_tool_calls.length > 0,
+        hasRefusal: hasRefusalOutput(response.output),
+      }
+    );
+  }
+
   return new AIMessage({
     id: response.id,
     content,
@@ -833,20 +869,20 @@ export const convertResponsesDeltaToChatGenerationChunk: Converter<
       "custom_tool_call",
       "tool_search_call",
       "tool_search_output",
+      ...PERSISTENT_REASONING_ITEM_TYPES,
     ].includes(event.item.type)
   ) {
     additional_kwargs.tool_outputs = [event.item];
   } else if (event.type === "response.created") {
     id = event.response.id;
     response_metadata.id = event.response.id;
-    response_metadata.model_name = event.response.model;
-    response_metadata.model = event.response.model;
   } else if (
     event.type === "response.completed" ||
     event.type === "response.incomplete"
   ) {
     id = event.response.id;
     const msg = convertResponsesMessageToAIMessage(event.response);
+    response_metadata.model_name = event.response.model;
 
     usage_metadata = convertResponsesUsageToUsageMetadata(event.response.usage);
 
@@ -869,6 +905,11 @@ export const convertResponsesDeltaToChatGenerationChunk: Converter<
         response_metadata[key] = msg.response_metadata.output;
       } else {
         response_metadata[key] = value;
+      }
+    }
+    for (const key of ["finish_reason", "normalized_finish_reason"]) {
+      if (msg.response_metadata[key] !== undefined) {
+        response_metadata[key] = msg.response_metadata[key];
       }
     }
   } else if (
@@ -1356,6 +1397,16 @@ export const convertStandardContentMessageToResponsesInput: Converter<
           [withBreakpoint(block, makeTextPart(block.text))],
           phase
         );
+      } else if (block.type === "refusal") {
+        // Only assistant messages accept refusal parts.
+        if (messageRole === "assistant") {
+          pushMessageContent([
+            {
+              type: "refusal",
+              refusal: block.refusal,
+            } as unknown as ResponseInputMessageContentList[number],
+          ]);
+        }
       } else if (block.type === "invalid_tool_call") {
         // no-op
       } else if (block.type === "reasoning") {
@@ -1644,7 +1695,7 @@ export const convertMessagesToResponsesInput: Converter<
         ) {
           const output = responseMetadata.output as ResponseInputItemLike[];
           return zdrEnabled
-            ? toResponseInputItems(output)
+            ? toStatelessResponseInputItems(output)
             : (output as ResponsesInputItem[]);
         }
 
@@ -1667,9 +1718,29 @@ export const convertMessagesToResponsesInput: Converter<
           input.push(reasoningItem);
         }
 
+        const toolOutputs = (
+          (responseMetadata?.output as Array<ResponsesInputItem>)?.length
+            ? responseMetadata?.output
+            : additional_kwargs.tool_outputs
+        ) as Array<ResponsesInputItem> | undefined;
+
+        input.push(
+          ...(toolOutputs ?? []).filter((item) =>
+            PERSISTENT_REASONING_ITEM_TYPES.includes(item.type ?? "")
+          )
+        );
+
         // ai content
         let { content } = lcMsg;
-        if (additional_kwargs?.refusal) {
+        const hasRefusalPart =
+          Array.isArray(content) &&
+          content.some(
+            (item) =>
+              typeof item === "object" &&
+              item !== null &&
+              item.type === "refusal"
+          );
+        if (additional_kwargs?.refusal && !hasRefusalPart) {
           if (typeof content === "string") {
             content = [{ type: "output_text", text: content, annotations: [] }];
           }
@@ -1702,7 +1773,15 @@ export const convertMessagesToResponsesInput: Converter<
                   };
                 }
 
-                if (item.type === "output_text" || item.type === "refusal") {
+                if (item.type === "refusal") {
+                  return {
+                    type: "refusal",
+                    refusal:
+                      typeof item.refusal === "string" ? item.refusal : "",
+                  };
+                }
+
+                if (item.type === "output_text") {
                   return item;
                 }
 
@@ -1777,12 +1856,6 @@ export const convertMessagesToResponsesInput: Converter<
           );
         }
 
-        const toolOutputs = (
-          responseMetadata?.output as Array<ResponsesInputItem>
-        )?.length
-          ? responseMetadata?.output
-          : additional_kwargs.tool_outputs;
-
         const fallthroughCallTypes: ResponsesInputItem["type"][] = [
           "computer_call",
           "mcp_call",
@@ -1793,8 +1866,7 @@ export const convertMessagesToResponsesInput: Converter<
         ];
 
         if (toolOutputs != null) {
-          const castToolOutputs = toolOutputs as Array<ResponsesInputItem>;
-          const fallthroughCalls = castToolOutputs?.filter((item) =>
+          const fallthroughCalls = toolOutputs.filter((item) =>
             fallthroughCallTypes.includes(item.type)
           );
           if (fallthroughCalls.length > 0) input.push(...fallthroughCalls);

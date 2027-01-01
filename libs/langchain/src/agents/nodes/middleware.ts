@@ -169,7 +169,6 @@ export abstract class MiddlewareNode<
           throw result.error;
         }
         return {
-          ...state,
           ...(result.result || {}),
           jumpTo: result.jumpTo,
         };
@@ -179,14 +178,16 @@ export abstract class MiddlewareNode<
     }
 
     /**
-     * If result is a state update, merge it with current state
+     * Emit only the hook's updates. Re-emitting untouched state would run
+     * its channel reducers again (for example, appending a list to itself).
      */
-    return { ...state, ...result, jumpTo: result.jumpTo };
+    return { ...result, jumpTo: result.jumpTo };
   }
 
   get nodeOptions() {
     return {
       input: derivePrivateState(this.middleware.stateSchema),
+      tracePolicy: this.middleware.tracePolicy,
     };
   }
 }

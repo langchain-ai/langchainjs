@@ -1,6 +1,5 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import * as ts from "typescript";
 import { format, type FormatConfig } from "oxfmt";
 import type { ModelProfile } from "@langchain/core/language_models/profile";
 import type { Model, ProviderMap } from "./api-schema.js";
@@ -28,29 +27,34 @@ function modelToProfile(model: Model): ModelProfile {
 }
 
 /**
- * Converts a JavaScript value to a TypeScript expression node.
+ * Converts a JavaScript value to TypeScript source for an expression.
  */
-function valueToExpression(value: unknown): ts.Expression {
+function valueToSource(value: unknown): string {
   if (value === undefined || value === null) {
-    return ts.factory.createIdentifier("undefined");
+    return "undefined";
   }
-  if (typeof value === "boolean") {
-    return value ? ts.factory.createTrue() : ts.factory.createFalse();
-  }
-  if (typeof value === "number") {
-    return ts.factory.createNumericLiteral(value);
-  }
-  if (typeof value === "string") {
-    return ts.factory.createStringLiteral(value);
+  if (
+    typeof value === "boolean" ||
+    typeof value === "number" ||
+    typeof value === "string"
+  ) {
+    return JSON.stringify(value);
   }
   if (Array.isArray(value)) {
-    return ts.factory.createArrayLiteralExpression(
-      value.map((item) => valueToExpression(item)),
-      false
-    );
+    return `[${value.map((item) => valueToSource(item)).join(", ")}]`;
   }
-  // Fallback to JSON for complex types
-  return ts.factory.createStringLiteral(JSON.stringify(value));
+  // Fallback to a JSON string for complex types
+  return JSON.stringify(JSON.stringify(value));
+}
+
+const IDENTIFIER_PATTERN = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+
+/**
+ * Converts an object key to TypeScript source, quoting it unless it is a
+ * plain identifier.
+ */
+function keyToSource(key: string): string {
+  return IDENTIFIER_PATTERN.test(key) ? key : JSON.stringify(key);
 }
 
 /**
@@ -67,7 +71,7 @@ function toConstantName(key: string): string {
  * reference it by name wherever it appears.
  */
 function hoistSharedArrayConstants(models: Record<string, ModelProfile>): {
-  declarations: ts.Statement[];
+  declarations: string[];
   identifierFor: Map<string, string>;
 } {
   const groups = new Map<
@@ -86,7 +90,7 @@ function hoistSharedArrayConstants(models: Record<string, ModelProfile>): {
 
   const usedNames = new Map<string, number>();
   const identifierFor = new Map<string, string>();
-  const declarations: ts.Statement[] = [];
+  const declarations: string[] = [];
   for (const [groupKey, group] of groups) {
     if (group.count < 2) continue; // not worth hoisting a one-off value
     const baseName = toConstantName(group.key);
@@ -94,141 +98,59 @@ function hoistSharedArrayConstants(models: Record<string, ModelProfile>): {
     usedNames.set(baseName, suffix + 1);
     const identifier = suffix === 0 ? baseName : `${baseName}_${suffix + 1}`;
     identifierFor.set(groupKey, identifier);
-    declarations.push(
-      ts.factory.createVariableStatement(
-        undefined,
-        ts.factory.createVariableDeclarationList(
-          [
-            ts.factory.createVariableDeclaration(
-              ts.factory.createIdentifier(identifier),
-              undefined,
-              undefined,
-              valueToExpression(group.value)
-            ),
-          ],
-          ts.NodeFlags.Const
-        )
-      )
-    );
+    declarations.push(`const ${identifier} = ${valueToSource(group.value)};`);
   }
   return { declarations, identifierFor };
 }
 
 /**
- * Generates TypeScript code for model profiles using the TypeScript AST API.
+ * Generates TypeScript source for the model profiles module.
+ *
+ * The output is assembled as text, not with the TypeScript compiler API,
+ * because TypeScript 7 no longer ships that API. Oxfmt formats it afterwards.
+ *
+ * Models are sorted by ID so the output, including the names of shared
+ * constants, does not depend on the order models.dev returns them in.
  */
-function generateTypeScript(models: Record<string, ModelProfile>): string {
+function generateTypeScript(
+  unsortedModels: Record<string, ModelProfile>
+): string {
+  const models = Object.fromEntries(
+    Object.entries(unsortedModels).sort(([left], [right]) =>
+      left < right ? -1 : left > right ? 1 : 0
+    )
+  );
   const { declarations: sharedConstantDeclarations, identifierFor } =
     hoistSharedArrayConstants(models);
 
-  // Create property assignments for each profile
-  const modelProfiles = Object.entries(models).map(([modelName, profile]) => {
-    // Create property assignments for the profile
-    const profileProperties = Object.entries(profile)
+  const modelEntries = Object.entries(models).map(([modelName, profile]) => {
+    const properties = Object.entries(profile)
       .filter(([, value]) => value !== undefined)
       .map(([key, value]) => {
-        const groupKey = Array.isArray(value)
-          ? `${key}\u0000${JSON.stringify(value)}`
+        const sharedIdentifier = Array.isArray(value)
+          ? identifierFor.get(`${key}\u0000${JSON.stringify(value)}`)
           : undefined;
-        const sharedIdentifier = groupKey
-          ? identifierFor.get(groupKey)
-          : undefined;
-        return ts.factory.createPropertyAssignment(
-          ts.factory.createIdentifier(key),
-          sharedIdentifier
-            ? ts.factory.createIdentifier(sharedIdentifier)
-            : valueToExpression(value)
-        );
+        return `    ${keyToSource(key)}: ${
+          sharedIdentifier ?? valueToSource(value)
+        },`;
       });
-
-    return ts.factory.createPropertyAssignment(
-      ts.factory.createStringLiteral(modelName),
-      ts.factory.createObjectLiteralExpression(profileProperties, true)
+    return [`  ${JSON.stringify(modelName)}: {`, ...properties, "  },"].join(
+      "\n"
     );
   });
 
-  // Create the profiles object literal - use multiline for proper formatting
-  const profilesObject = ts.factory.createObjectLiteralExpression(
-    modelProfiles,
-    true // Use multiline to get newlines between entries
-  );
-
-  // Create the type annotation: Record<string, ModelProfile>
-  const recordType = ts.factory.createTypeReferenceNode(
-    ts.factory.createIdentifier("Record"),
-    [
-      ts.factory.createKeywordTypeNode(ts.SyntaxKind.StringKeyword),
-      ts.factory.createTypeReferenceNode(
-        ts.factory.createIdentifier("ModelProfile"),
-        undefined
-      ),
-    ]
-  );
-
-  // Create: const profiles: Record<string, ModelProfile> = { ... }
-  const profilesVariable = ts.factory.createVariableStatement(
-    undefined,
-    ts.factory.createVariableDeclarationList(
-      [
-        ts.factory.createVariableDeclaration(
-          ts.factory.createIdentifier("PROFILES"),
-          undefined,
-          recordType,
-          profilesObject
-        ),
-      ],
-      ts.NodeFlags.Const
-    )
-  );
-
-  // Create import: import type { ModelProfile } from "@langchain/core/language_models/profile";
-  const importSpecifier = ts.factory.createImportSpecifier(
-    false, // Specifier itself is not type-only (clause handles it)
-    undefined,
-    ts.factory.createIdentifier("ModelProfile")
-  );
-  const importDeclaration = ts.factory.createImportDeclaration(
-    undefined,
-    ts.factory.createImportClause(
-      true, // Mark the entire import clause as type-only
-      undefined,
-      ts.factory.createNamedImports([importSpecifier])
-    ),
-    ts.factory.createStringLiteral("@langchain/core/language_models/profile")
-  );
-
-  // Create export: export default models;
-  const exportDefault = ts.factory.createExportAssignment(
-    undefined,
-    false,
-    ts.factory.createIdentifier("PROFILES")
-  );
-
-  // Create the source file with empty statements for spacing
-  const sourceFile = ts.factory.createSourceFile(
-    [
-      importDeclaration,
-      ...sharedConstantDeclarations,
-      profilesVariable,
-      exportDefault,
-    ],
-    ts.factory.createToken(ts.SyntaxKind.EndOfFileToken),
-    ts.NodeFlags.None
-  );
-
-  // Add JSDoc comment to the source file
-  ts.addSyntheticLeadingComment(
-    importDeclaration,
-    ts.SyntaxKind.MultiLineCommentTrivia,
-    "*\n * This file was automatically generated by an automated script. Do not edit manually.\n ",
-    true
-  );
-
-  // Print the source file to string
-  const printer = ts.createPrinter({
-    removeComments: false,
-  });
-  return printer.printFile(sourceFile);
+  return [
+    "/**",
+    " * This file was automatically generated by an automated script. Do not edit manually.",
+    " */",
+    'import type { ModelProfile } from "@langchain/core/language_models/profile";',
+    ...sharedConstantDeclarations,
+    "const PROFILES: Record<string, ModelProfile> = {",
+    ...modelEntries,
+    "};",
+    "export default PROFILES;",
+    "",
+  ].join("\n");
 }
 
 /**
@@ -334,6 +256,58 @@ export async function generateModelProfiles(
   console.log(`✅ Generated model profiles file: ${resolvedOutputPath}`);
 }
 
+/**
+ * Copies `text` while skipping over JSON string literals untouched, letting
+ * `handle` decide what to emit for every character outside a string.
+ */
+function mapOutsideStrings(
+  text: string,
+  handle: (index: number) => { emit: string; next: number }
+): string {
+  let result = "";
+  let index = 0;
+  while (index < text.length) {
+    if (text[index] === '"') {
+      let end = index + 1;
+      while (end < text.length && text[end] !== '"') {
+        end += text[end] === "\\" ? 2 : 1;
+      }
+      result += text.slice(index, end + 1);
+      index = end + 1;
+    } else {
+      const { emit, next } = handle(index);
+      result += emit;
+      index = next;
+    }
+  }
+  return result;
+}
+
+/**
+ * Turns JSONC text into plain JSON by removing `//` and `/* *\/` comments and
+ * trailing commas, leaving string contents untouched.
+ */
+export function stripJsonComments(text: string): string {
+  const withoutComments = mapOutsideStrings(text, (index) => {
+    if (text.startsWith("//", index)) {
+      const end = text.indexOf("\n", index);
+      return { emit: "", next: end === -1 ? text.length : end };
+    }
+    if (text.startsWith("/*", index)) {
+      const end = text.indexOf("*/", index + 2);
+      return { emit: "", next: end === -1 ? text.length : end + 2 };
+    }
+    return { emit: text[index], next: index + 1 };
+  });
+  return mapOutsideStrings(withoutComments, (index) => {
+    const char = withoutComments[index];
+    if (char === "," && /^\s*[}\]]/.test(withoutComments.slice(index + 1))) {
+      return { emit: "", next: index + 1 };
+    }
+    return { emit: char, next: index + 1 };
+  });
+}
+
 const OXFMT_CONFIG_FILES = [".oxfmtrc.jsonc", ".oxfmtrc.json"];
 let cachedOxfmtConfig: FormatConfig | undefined;
 
@@ -345,13 +319,15 @@ async function loadOxfmtConfig(): Promise<FormatConfig | undefined> {
     const configPath = path.join(monorepoRoot, filename);
     try {
       const raw = await fs.promises.readFile(configPath, "utf-8");
-      const { config, error } = ts.parseConfigFileTextToJson(configPath, raw);
-      if (error) {
-        throw new Error(
-          ts.flattenDiagnosticMessageText(error.messageText, "\n")
-        );
+      let parsed: Record<string, unknown>;
+      try {
+        parsed = JSON.parse(stripJsonComments(raw)) as Record<string, unknown>;
+      } catch (parseError) {
+        const msg = `Failed to parse ${configPath}: ${
+          parseError instanceof Error ? parseError.message : String(parseError)
+        }`;
+        throw new Error(msg);
       }
-      const parsed = config as Record<string, unknown>;
       if ("$schema" in parsed) {
         delete parsed.$schema;
       }

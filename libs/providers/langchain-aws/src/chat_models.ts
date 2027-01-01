@@ -8,9 +8,11 @@ import type {
 import { CallbackManagerForLLMRun } from "@langchain/core/callbacks/manager";
 import type { ChatModelStreamEvent } from "@langchain/core/language_models/event";
 import { convertBedrockConverseStream } from "./utils/stream_events.js";
+import { getFinishReasonMetadata } from "./utils/finish_reason.js";
 import {
   type BaseChatModelParams,
   BaseChatModel,
+  ChatGenerationChunkAggregator,
   LangSmithParams,
   BaseChatModelCallOptions,
 } from "@langchain/core/language_models/chat_models";
@@ -747,7 +749,7 @@ export interface ChatBedrockConverseCallOptions
  */
 export class ChatBedrockConverse
   extends BaseChatModel<ChatBedrockConverseCallOptions, AIMessageChunk>
-  implements ChatBedrockConverseInput
+  implements Omit<ChatBedrockConverseInput, "profile">
 {
   // Used for tracing, replace with the same name as your class
   static lc_name() {
@@ -906,6 +908,7 @@ export class ChatBedrockConverse
       fields.client ??
       new BedrockRuntimeClient({
         ...fields.clientOptions,
+        maxAttempts: fields.clientOptions?.maxAttempts ?? 1,
         ...createBedrockBearerTokenClientConfig(bedrockBearerToken),
         region,
         credentials,
@@ -1052,14 +1055,11 @@ export class ChatBedrockConverse
     options.signal?.throwIfAborted();
     if (this.streaming) {
       const stream = this._streamResponseChunks(messages, options, runManager);
-      let finalResult: ChatGenerationChunk | undefined;
+      const aggregator = new ChatGenerationChunkAggregator();
       for await (const chunk of stream) {
-        if (finalResult === undefined) {
-          finalResult = chunk;
-        } else {
-          finalResult = finalResult.concat(chunk);
-        }
+        aggregator.add(chunk);
       }
+      const finalResult = aggregator.result();
       if (finalResult === undefined) {
         throw new Error(
           "Could not parse final output from Bedrock streaming call."
@@ -1325,7 +1325,10 @@ export class ChatBedrockConverse
                 text: "",
                 message: new AIMessageChunk({
                   content: "",
-                  response_metadata: { ...chunk },
+                  response_metadata: {
+                    ...chunk,
+                    ...getFinishReasonMetadata(chunk.messageStop?.stopReason),
+                  },
                 }),
               });
             }

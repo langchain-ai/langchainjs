@@ -197,7 +197,7 @@ function mapToolSourceToSearchSource(
  * import { ChatXAI, tools } from "@langchain/xai";
  *
  * const llm = new ChatXAI({
- *   model: "grok-3-fast",
+ *   model: "grok-4.7",
  * });
  *
  * const searchTool = tools.xaiLiveSearch({

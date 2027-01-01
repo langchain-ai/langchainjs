@@ -5,14 +5,14 @@
     "outDir": "dist"
   },
   "include": ["src/**/*"],
-  "exclude": ["dist", "node_modules"],
+  "exclude": ["dist", "node_modules", "src/**/tests/**", "src/**/*.test.ts"],
   "references": [
     { "path": "../langchain-core" },
     { "path": "../langchain-textsplitters" },
     { "path": "../providers/langchain-anthropic" },
     { "path": "../providers/langchain-aws" },
     { "path": "../providers/langchain-cloudflare" },
-
+    { "path": "../providers/langchain-cohere" },
     { "path": "../providers/langchain-deepseek" },
     { "path": "../providers/langchain-fireworks" },
     { "path": "../providers/langchain-google-common" },

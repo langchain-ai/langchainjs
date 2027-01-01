@@ -1,5 +1,6 @@
 import { OpenAI as OpenAIClient } from "openai";
 import { CallbackManagerForLLMRun } from "@langchain/core/callbacks/manager";
+import { ChatGenerationChunkAggregator } from "@langchain/core/language_models/chat_models";
 import type { ChatModelStreamEvent } from "@langchain/core/language_models/event";
 import type { ModelProfile } from "@langchain/core/language_models/profile";
 import { AIMessage, type BaseMessage } from "@langchain/core/messages";
@@ -100,6 +101,7 @@ export class ChatOpenAIResponses<
     if (strict === undefined && this.supportsStrictToolCalling !== undefined) {
       strict = this.supportsStrictToolCalling;
     }
+    const maxTokens = options?.maxTokens ?? this.maxTokens;
 
     const params: ChatResponsesInvocationParams = {
       model: this.model,
@@ -123,9 +125,24 @@ export class ChatOpenAIResponses<
         ? options?.tool_choice
         : (() => {
             const formatted = formatToOpenAIToolChoice(options?.tool_choice);
+            // "none" | "auto" | "required" are valid Responses `tool_choice`
+            // values (ToolChoiceOptions) and need no conversion — only the
+            // named-function shape differs between the two APIs.
+            if (typeof formatted === "string") {
+              return formatted;
+            }
             if (typeof formatted === "object" && "type" in formatted) {
               if (formatted.type === "function") {
-                return { type: "function", name: formatted.function.name };
+                const name =
+                  "name" in formatted && typeof formatted.name === "string"
+                    ? formatted.name
+                    : formatted.function?.name;
+                if (typeof name !== "string" || name.length === 0) {
+                  throw new Error(
+                    "Invalid tool_choice: function name must be a non-empty string."
+                  );
+                }
+                return { type: "function", name };
               } else if (formatted.type === "allowed_tools") {
                 return {
                   type: "allowed_tools",
@@ -162,7 +179,7 @@ export class ChatOpenAIResponses<
         return { format, verbosity: options?.verbosity };
       })(),
       parallel_tool_calls: options?.parallel_tool_calls,
-      max_output_tokens: this.maxTokens === -1 ? undefined : this.maxTokens,
+      max_output_tokens: maxTokens === -1 ? undefined : maxTokens,
       ...(this.zdrEnabled ? { store: false } : {}),
       ...this.modelKwargs,
       prompt_cache_key:
@@ -198,14 +215,15 @@ export class ChatOpenAIResponses<
     const invocationParams = this.invocationParams(options);
     if (invocationParams.stream) {
       const stream = this._streamResponseChunks(messages, options, runManager);
-      let finalChunk: ChatGenerationChunk | undefined;
+      const aggregator = new ChatGenerationChunkAggregator();
       for await (const chunk of stream) {
         chunk.message.response_metadata = {
           ...chunk.generationInfo,
           ...chunk.message.response_metadata,
         };
-        finalChunk = finalChunk?.concat(chunk) ?? chunk;
+        aggregator.add(chunk);
       }
+      const finalChunk = aggregator.result();
 
       return {
         generations: finalChunk ? [finalChunk] : [],

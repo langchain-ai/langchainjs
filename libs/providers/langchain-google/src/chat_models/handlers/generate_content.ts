@@ -29,11 +29,16 @@ import {
 } from "../../utils/metadata.js";
 import { iife } from "../../utils/misc.js";
 import {
-  PromptBlockedError,
   NoCandidatesError,
+  promptBlockedError,
   RequestError,
 } from "../../utils/errors.js";
 import {
+  mapGeminiFinishReason,
+  toFinishReasonMetadata,
+} from "../../utils/finish_reason.js";
+import {
+  addMissingThoughtSignatures,
   convertAIMessageToText,
   convertGeminiCandidateToAIMessage,
   convertGeminiGenerateContentResponseToUsageMetadata,
@@ -49,6 +54,8 @@ import {
 } from "../../converters/generate_content/tools.js";
 import {
   combineGoogleChatModelFields,
+  convertFieldsToImageConfig,
+  convertFieldsToResponseFormat,
   convertFieldsToSpeechConfig,
   convertFieldsToThinkingConfig,
   convertFieldsToServiceTier,
@@ -117,7 +124,11 @@ export class GenerateContentApiHandler extends GoogleChatApiHandler<
     const body = {
       ...this.invocationParams(options),
       systemInstruction: convertMessagesToGeminiSystemInstruction(messages),
-      contents: convertMessagesToGeminiContents(messages),
+      contents: addMissingThoughtSignatures(
+        convertMessagesToGeminiContents(messages),
+        this.params.model,
+        this.params.platform
+      ),
     };
 
     const moduleName = this.constructor.name;
@@ -167,7 +178,7 @@ export class GenerateContentApiHandler extends GoogleChatApiHandler<
 
     // Check for prompt feedback errors
     if (data.promptFeedback?.blockReason) {
-      throw PromptBlockedError.fromPromptFeedback(data.promptFeedback);
+      throw promptBlockedError(data.promptFeedback);
     }
 
     // Check if we have candidates
@@ -198,7 +209,7 @@ export class GenerateContentApiHandler extends GoogleChatApiHandler<
       if (trafficType?.startsWith("ON_DEMAND_")) {
         return trafficType?.substring("ON_DEMAND_".length).toLowerCase();
       }
-      return serviceTierHeader || "standard";
+      return data.usageMetadata?.serviceTier || serviceTierHeader || "standard";
     });
 
     return {
@@ -236,7 +247,11 @@ export class GenerateContentApiHandler extends GoogleChatApiHandler<
     const body = {
       ...this.invocationParams(options),
       systemInstruction: convertMessagesToGeminiSystemInstruction(messages),
-      contents: convertMessagesToGeminiContents(messages),
+      contents: addMissingThoughtSignatures(
+        convertMessagesToGeminiContents(messages),
+        this.params.model,
+        this.params.platform
+      ),
     };
 
     const url = await this.buildUrl("streamGenerateContent?alt=sse");
@@ -312,6 +327,10 @@ export class GenerateContentApiHandler extends GoogleChatApiHandler<
                 return;
               }
 
+              if (chunk.promptFeedback?.blockReason) {
+                throw promptBlockedError(chunk.promptFeedback);
+              }
+
               // Extract text delta from the chunk
               const candidate = chunk.candidates?.[0];
               if (!candidate) {
@@ -349,6 +368,12 @@ export class GenerateContentApiHandler extends GoogleChatApiHandler<
                   tool_calls: toolCalls,
                   response_metadata: {
                     model_provider: "google",
+                    ...toFinishReasonMetadata(
+                      mapGeminiFinishReason(
+                        candidate.finishReason,
+                        toolCalls.length > 0
+                      )
+                    ),
                   },
                   additional_kwargs: {
                     ...(message.additional_kwargs.originalTextContentBlock
@@ -437,7 +462,11 @@ export class GenerateContentApiHandler extends GoogleChatApiHandler<
     const body = {
       ...this.invocationParams(options),
       systemInstruction: convertMessagesToGeminiSystemInstruction(messages),
-      contents: convertMessagesToGeminiContents(messages),
+      contents: addMissingThoughtSignatures(
+        convertMessagesToGeminiContents(messages),
+        this.params.model,
+        this.params.platform
+      ),
     };
 
     const url = await this.buildUrl("streamGenerateContent?alt=sse");
@@ -532,7 +561,7 @@ export class GenerateContentApiHandler extends GoogleChatApiHandler<
       | JsonSchema7Type
       | Record<string, unknown>
       | undefined;
-    let responseMimeType: string | undefined;
+    let responseMimeType: string | undefined = fields.responseMimeType;
 
     if (fields.responseSchema) {
       // Convert Zod schema to JSON Schema if needed
@@ -548,6 +577,9 @@ export class GenerateContentApiHandler extends GoogleChatApiHandler<
       responseMimeType = "application/json";
     }
 
+    const imageConfig = convertFieldsToImageConfig(fields.imageConfig);
+    const responseFormat = convertFieldsToResponseFormat(fields);
+
     return {
       ...(tools && tools.length > 0 ? { tools } : {}),
       ...(toolConfig ? { toolConfig } : {}),
@@ -562,6 +594,7 @@ export class GenerateContentApiHandler extends GoogleChatApiHandler<
         stopSequences: fields.stopSequences,
         ...(responseMimeType ? { responseMimeType } : {}),
         ...(responseJsonSchema ? { responseJsonSchema } : {}),
+        ...(responseFormat ? { responseFormat } : {}),
         ...(fields.responseModalities && fields.responseModalities.length > 0
           ? { responseModalities: fields.responseModalities }
           : {}),
@@ -572,15 +605,30 @@ export class GenerateContentApiHandler extends GoogleChatApiHandler<
         ...(fields.enableEnhancedCivicAnswers !== undefined
           ? { enableEnhancedCivicAnswers: fields.enableEnhancedCivicAnswers }
           : {}),
-        thinkingConfig: convertFieldsToThinkingConfig(
-          this.params.model,
-          fields
-        ),
+        ...(fields.audioTranscriptionConfig
+          ? { audioTranscriptionConfig: fields.audioTranscriptionConfig }
+          : {}),
+        ...(fields.enableAffectiveDialog !== undefined
+          ? { enableAffectiveDialog: fields.enableAffectiveDialog }
+          : {}),
+        ...(fields.translationConfig
+          ? { translationConfig: fields.translationConfig }
+          : {}),
+        thinkingConfig:
+          fields.thinkingConfig ??
+          convertFieldsToThinkingConfig(
+            this.params.model,
+            fields,
+            this.params.platform
+          ),
         speechConfig: convertFieldsToSpeechConfig(fields),
-        ...(fields.imageConfig ? { imageConfig: fields.imageConfig } : {}),
+        ...(imageConfig ? { imageConfig } : {}),
         ...(mediaResolution ? { mediaResolution } : {}),
       },
       ...convertFieldsToServiceTier(this.params.platform, fields),
+      ...(fields.labels ? { labels: fields.labels } : {}),
+      ...(fields.cacheControl ? { cacheControl: fields.cacheControl } : {}),
+      ...(fields.store !== undefined ? { store: fields.store } : {}),
     };
   }
 

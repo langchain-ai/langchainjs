@@ -4,7 +4,7 @@
     "rootDir": "src",
     "outDir": "dist"
   },
-  "include": ["src/**/*", "../../../verify-fix.ts"],
-  "exclude": ["dist", "node_modules"],
+  "include": ["src/**/*"],
+  "exclude": ["dist", "node_modules", "src/**/tests/**", "src/**/*.test.ts"],
   "references": [{ "path": "../../langchain-core" }]
 }
