@@ -1,6 +1,15 @@
 import { expect, it } from "vitest";
 import * as fs from "node:fs/promises";
-import { strictParsePartialJson as parsePartialJson } from "../json.js";
+import {
+  parseJsonMarkdown,
+  strictParsePartialJson as parsePartialJson,
+} from "../json.js";
+
+it("parseJsonMarkdown handles uppercase JSON fence and CRLF", () => {
+  expect(parseJsonMarkdown('```JSON\n{"a": 1}\n```')).toEqual({ a: 1 });
+  expect(parseJsonMarkdown('```Json\r\n{"b": 2}\r\n```')).toEqual({ b: 2 });
+  expect(parseJsonMarkdown('```\r\n{"c": 3}\r\n```')).toEqual({ c: 3 });
+});
 
 function* generateSegments(rawJson: string) {
   for (let i = 1; i < rawJson.length; i += 1) {
