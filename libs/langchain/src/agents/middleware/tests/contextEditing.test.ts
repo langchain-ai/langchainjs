@@ -1,5 +1,5 @@
 /* oxlint-disable @typescript-eslint/no-explicit-any */
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   HumanMessage,
   AIMessage,
@@ -81,6 +81,18 @@ describe("contextEditingMiddleware", () => {
       );
   }
 
+  async function invokeAndCaptureModelInput(
+    agent: {
+      invoke: (input: { messages: BaseMessage[] }) => Promise<unknown>;
+    },
+    model: FakeToolCallingChatModel,
+    messages: BaseMessage[]
+  ): Promise<BaseMessage[]> {
+    const generate = vi.spyOn(model, "_generate");
+    await agent.invoke({ messages });
+    return generate.mock.calls[0][0];
+  }
+
   describe("default behavior", () => {
     it("should use not clear anything if the conversation is below the default threshold", async () => {
       const model = new FakeToolCallingChatModel({
@@ -111,10 +123,10 @@ describe("contextEditingMiddleware", () => {
         new HumanMessage("Thanks"),
       ];
 
-      const result = await agent.invoke({ messages });
+      const sent = await invokeAndCaptureModelInput(agent, model, messages);
 
       // With default 100K token threshold, nothing should be cleared
-      const clearedMessages = filterClearedMessages(result.messages);
+      const clearedMessages = filterClearedMessages(sent);
       expect(clearedMessages.length).toBe(0);
     });
 
@@ -139,10 +151,10 @@ describe("contextEditingMiddleware", () => {
       });
 
       const messages = createToolCallConversation();
-      const result = await agent.invoke({ messages });
+      const sent = await invokeAndCaptureModelInput(agent, model, messages);
 
       // Should clear the older tool message
-      const clearedMessages = filterClearedMessages(result.messages);
+      const clearedMessages = filterClearedMessages(sent);
       expect(clearedMessages.length).toBe(1);
 
       // Verify cleared message has placeholder
@@ -178,10 +190,10 @@ describe("contextEditingMiddleware", () => {
       });
 
       const messages = createToolCallConversation();
-      const result = await agent.invoke({ messages });
+      const sent = await invokeAndCaptureModelInput(agent, model, messages);
 
-      const clearedMessages = filterClearedMessages(result.messages);
-      expect(result.messages.length).toBe(10);
+      const clearedMessages = filterClearedMessages(sent);
+      expect(sent.length).toBe(9);
       expect(clearedMessages.length).toBe(2);
     });
 
@@ -206,8 +218,8 @@ describe("contextEditingMiddleware", () => {
       });
 
       const messages = createToolCallConversation();
-      const result = await agent.invoke({ messages });
-      const unclearedMessages = filterUnclearedMessages(result.messages);
+      const sent = await invokeAndCaptureModelInput(agent, model, messages);
+      const unclearedMessages = filterUnclearedMessages(sent);
 
       // Should keep at least 'keepCount' uncleared tool messages
       expect(unclearedMessages.length).toBeGreaterThanOrEqual(keepCount);
@@ -267,10 +279,10 @@ describe("contextEditingMiddleware", () => {
         new HumanMessage("One more"),
       ];
 
-      const result = await agent.invoke({ messages });
+      const sent = await invokeAndCaptureModelInput(agent, model, messages);
 
       // Find the excluded tool message
-      const excludedToolMsg = result.messages.find(
+      const excludedToolMsg = sent.find(
         (msg) => ToolMessage.isInstance(msg) && msg.tool_call_id === "call_1"
       ) as ToolMessage;
 
@@ -302,13 +314,13 @@ describe("contextEditingMiddleware", () => {
       });
 
       const messages = createToolCallConversation();
-      const result = await agent.invoke({ messages });
+      const sent = await invokeAndCaptureModelInput(agent, model, messages);
 
       // Find an AI message whose tool output was cleared
-      const clearedToolMsg = filterClearedMessages(result.messages)[0];
+      const clearedToolMsg = filterClearedMessages(sent)[0];
       expect(clearedToolMsg).toBeDefined();
       // Find the corresponding AI message
-      const aiMsg = result.messages.find(
+      const aiMsg = sent.find(
         (msg) =>
           AIMessage.isInstance(msg) &&
           msg.tool_calls?.some((tc) => tc.id === clearedToolMsg.tool_call_id)
@@ -346,9 +358,9 @@ describe("contextEditingMiddleware", () => {
       });
 
       const messages = createToolCallConversation();
-      const result = await agent.invoke({ messages });
+      const sent = await invokeAndCaptureModelInput(agent, model, messages);
 
-      const clearedMessages = filterClearedMessages(result.messages);
+      const clearedMessages = filterClearedMessages(sent);
       expect(clearedMessages.length).toBe(1);
       expect(clearedMessages[0].content).toBe(customPlaceholder);
     });
@@ -375,11 +387,11 @@ describe("contextEditingMiddleware", () => {
       });
 
       const messages = createToolCallConversation();
-      const result = await agent.invoke({ messages });
-      expect(result.messages.length).toBe(10);
+      const sent = await invokeAndCaptureModelInput(agent, model, messages);
+      expect(sent.length).toBe(9);
 
       // Should still work and clear messages
-      const clearedMessages = filterClearedMessages(result.messages);
+      const clearedMessages = filterClearedMessages(sent);
       expect(clearedMessages.length).toBe(1);
     });
 
@@ -403,11 +415,11 @@ describe("contextEditingMiddleware", () => {
       });
 
       const messages = createToolCallConversation();
-      const result = await agent.invoke({ messages });
-      expect(result.messages.length).toBe(10);
+      const sent = await invokeAndCaptureModelInput(agent, model, messages);
+      expect(sent.length).toBe(9);
 
       // Should still work and keep the specified number of messages
-      const unclearedMessages = filterUnclearedMessages(result.messages);
+      const unclearedMessages = filterUnclearedMessages(sent);
       expect(unclearedMessages.length).toBe(1);
     });
 
@@ -484,10 +496,10 @@ describe("contextEditingMiddleware", () => {
         middleware: [middleware],
       });
 
-      const result = await agent.invoke({ messages });
+      const sent = await invokeAndCaptureModelInput(agent, model, messages);
 
-      const clearedMessages = filterClearedMessages(result.messages);
-      const unclearedMessages = filterUnclearedMessages(result.messages);
+      const clearedMessages = filterClearedMessages(sent);
+      const unclearedMessages = filterUnclearedMessages(sent);
 
       // With keep: { messages: 1 }, we'd normally keep 1 message
       // But with clearAtLeast: 800, we need to clear more to meet the token requirement
@@ -556,12 +568,10 @@ describe("contextEditingMiddleware", () => {
       const messages = createToolCallConversation();
       const humanCountBefore = messages.filter(HumanMessage.isInstance).length;
 
-      const result = await agent.invoke({ messages });
+      const sent = await invokeAndCaptureModelInput(agent, model, messages);
       expect(customEditCalled).toBe(true);
 
-      const humanCountAfter = result.messages.filter(
-        HumanMessage.isInstance
-      ).length;
+      const humanCountAfter = sent.filter(HumanMessage.isInstance).length;
 
       // Should have fewer human messages
       expect(humanCountAfter).toBeLessThan(humanCountBefore);
@@ -670,9 +680,46 @@ describe("contextEditingMiddleware", () => {
         }),
       ];
 
-      const result = await agent.invoke({ messages });
-      const clearedMessages = filterClearedMessages(result.messages);
+      const sent = await invokeAndCaptureModelInput(agent, model, messages);
+      const clearedMessages = filterClearedMessages(sent);
       expect(clearedMessages.length).toBe(0);
+    });
+  });
+
+  describe("agent state", () => {
+    it("should leave the saved messages unchanged when clearing", async () => {
+      const model = new FakeToolCallingChatModel({
+        responses: [new AIMessage("Response")],
+      });
+      const agent = createAgent({
+        model,
+        middleware: [
+          contextEditingMiddleware({
+            edits: [
+              new ClearToolUsesEdit({
+                trigger: { tokens: 50 },
+                keep: { messages: 0 },
+                clearToolInputs: true,
+              }),
+            ],
+          }),
+        ],
+      });
+      const messages = createToolCallConversation();
+      const generate = vi.spyOn(model, "_generate");
+
+      const result = await agent.invoke({ messages });
+
+      expect(filterClearedMessages(generate.mock.calls[0][0])).toHaveLength(2);
+      const saved = result.messages.slice(0, messages.length);
+      expect(saved.map((m) => m.content)).toEqual(
+        messages.map((m) => m.content)
+      );
+      expect(
+        saved.filter(AIMessage.isInstance).flatMap((m) => m.tool_calls)
+      ).toEqual(
+        messages.filter(AIMessage.isInstance).flatMap((m) => m.tool_calls)
+      );
     });
   });
 
@@ -717,10 +764,10 @@ describe("contextEditingMiddleware", () => {
         new HumanMessage("More"),
       ];
 
-      const result = await agent.invoke({ messages });
+      const sent = await invokeAndCaptureModelInput(agent, model, messages);
 
       // Should not try to clear an already cleared message
-      const clearedMsg = result.messages.find(
+      const clearedMsg = sent.find(
         (msg) => ToolMessage.isInstance(msg) && msg.tool_call_id === "call_1"
       ) as ToolMessage;
 
@@ -760,14 +807,14 @@ describe("contextEditingMiddleware", () => {
       ];
 
       // Should handle gracefully without throwing
-      const result = await agent.invoke({ messages });
+      const sent = await invokeAndCaptureModelInput(agent, model, messages);
       expect(
-        result.messages.find(
+        sent.find(
           (msg) =>
             ToolMessage.isInstance(msg) && msg.tool_call_id === "orphan_call"
         )
       ).not.toBeDefined();
-      const clearedMessages = filterClearedMessages(result.messages);
+      const clearedMessages = filterClearedMessages(sent);
       expect(clearedMessages.length).toBe(0);
     });
   });
