@@ -69,15 +69,34 @@ describe("convertUsageMetadata", () => {
       prompt_tokens: 100,
       completion_tokens: 50,
       total_tokens: 150,
-      prompt_tokens_details: { cached_tokens: 80, audio_tokens: 5 },
+      prompt_tokens_details: {
+        cached_tokens: 80,
+        cache_write_tokens: 15,
+        audio_tokens: 5,
+      },
       completion_tokens_details: { reasoning_tokens: 10 },
     };
     expect(convertUsageMetadata(usage)).toEqual({
       input_tokens: 100,
       output_tokens: 50,
       total_tokens: 150,
-      input_token_details: { cache_read: 80, audio: 5 },
+      input_token_details: { cache_read: 80, cache_creation: 15, audio: 5 },
       output_token_details: { reasoning: 10 },
+    });
+  });
+
+  it("maps standalone and zero cache_write_tokens to cache_creation", () => {
+    const usage: OpenRouter.ChatGenerationTokenUsage = {
+      prompt_tokens: 40,
+      completion_tokens: 10,
+      total_tokens: 50,
+      prompt_tokens_details: { cache_write_tokens: 0 },
+    };
+    expect(convertUsageMetadata(usage)).toEqual({
+      input_tokens: 40,
+      output_tokens: 10,
+      total_tokens: 50,
+      input_token_details: { cache_creation: 0 },
     });
   });
 

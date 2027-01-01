@@ -188,6 +188,8 @@ export function convertUsageMetadata(
     const input_token_details: Record<string, number> = {};
     if (promptDetails.cached_tokens != null)
       input_token_details.cache_read = promptDetails.cached_tokens;
+    if (promptDetails.cache_write_tokens != null)
+      input_token_details.cache_creation = promptDetails.cache_write_tokens;
     if (promptDetails.audio_tokens != null)
       input_token_details.audio = promptDetails.audio_tokens;
     if (Object.keys(input_token_details).length > 0)
