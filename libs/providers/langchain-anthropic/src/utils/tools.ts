@@ -2,11 +2,11 @@ import type { Anthropic } from "@anthropic-ai/sdk";
 import * as z from "zod/v4";
 import { AnthropicToolChoice } from "../types.js";
 
-const TOP_LEVEL_SCHEMA_COMPOSITION_KEYS = ["oneOf", "anyOf", "allOf"] as const;
+const TOP_LEVEL_SCHEMA_COMPOSITION_KEYS = ["oneOf", "anyOf"] as const;
 
 /**
  * Returns root-level JSON Schema composition keys that Anthropic rejects for
- * custom tool input schemas. Nested composition keys remain supported.
+ * custom tool input schemas. Root-level allOf and nested composition are supported.
  */
 export function getTopLevelSchemaCompositionKeys(
   tool: Anthropic.Messages.Tool
