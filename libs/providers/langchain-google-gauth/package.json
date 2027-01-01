@@ -27,7 +27,7 @@
   },
   "dependencies": {
     "@langchain/google-common": "workspace:*",
-    "google-auth-library": "^11.3.4"
+    "google-auth-library": "^11.4.1"
   },
   "devDependencies": {
     "@langchain/core": "workspace:^",
