@@ -82,7 +82,7 @@ export async function* consumeAsyncIterableInContext<T>(
     const { value, done } =
       await AsyncLocalStorageProviderSingleton.runWithConfig(
         pickRunnableConfigKeys(context),
-        iterator.next.bind(iter),
+        iterator.next.bind(iterator),
         true
       );
     if (done) {
