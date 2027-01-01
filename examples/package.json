@@ -127,7 +127,7 @@
     "@types/js-yaml": "^4",
     "@types/uuid": "^11",
     "reflect-metadata": "^0.2.2",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.18",
     "typeorm": "^1.1.2",
     "typescript": "~7.0.2",
     "zod": "^4.6.6"
