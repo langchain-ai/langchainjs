@@ -248,6 +248,109 @@ describe("Simplified Tool Adapter Tests", () => {
     }
   );
 
+  describe("structured output without text", () => {
+    const weather = { city: "Oslo", tempC: 7 };
+
+    async function callWith(
+      result: Record<string, unknown>,
+      options?: Parameters<typeof loadMcpTools>[2]
+    ) {
+      const client = {
+        callTool: vi.fn().mockResolvedValue(result),
+        listTools: vi.fn().mockResolvedValue({
+          tools: [{ name: "weather", inputSchema: { type: "object" } }],
+        }),
+        getProtocolEra: vi.fn(() => "legacy" as const),
+      } as unknown as MockedObject<Client>;
+      const [tool] = await loadMcpTools("test", client, options);
+
+      return tool.invoke({
+        type: "tool_call",
+        id: "call_1",
+        name: tool.name,
+        args: {},
+      }) as Promise<ToolMessage>;
+    }
+
+    test("gives the model the JSON when there is no content", async () => {
+      const message = await callWith({
+        content: [],
+        structuredContent: weather,
+      });
+
+      expect(message.content).toBe(JSON.stringify(weather));
+      expect(message.artifact).toContainEqual({
+        type: "mcp_structured_content",
+        data: weather,
+      });
+    });
+
+    test("gives the model the JSON when every block goes to the artifact", async () => {
+      const message = await callWith({
+        content: [
+          {
+            type: "resource",
+            resource: { uri: "file:///w.json", text: "{}" },
+          },
+        ],
+        structuredContent: weather,
+      });
+
+      expect(message.content).toBe(JSON.stringify(weather));
+    });
+
+    test("keeps the server's text when there is some", async () => {
+      const message = await callWith({
+        content: [{ type: "text", text: "7°C in Oslo" }],
+        structuredContent: weather,
+      });
+
+      expect(message.content).toBe("7°C in Oslo");
+    });
+
+    test("leaves the content empty when text is routed to the artifact", async () => {
+      const message = await callWith(
+        { content: [], structuredContent: weather },
+        { outputHandling: { text: "artifact" } }
+      );
+
+      expect(message.content).toEqual([]);
+    });
+
+    test("replaces an empty text block with the JSON", async () => {
+      const message = await callWith({
+        content: [{ type: "text", text: "" }],
+        structuredContent: weather,
+      });
+
+      expect(message.content).toBe(JSON.stringify(weather));
+    });
+
+    test("adds the JSON next to non-text content", async () => {
+      const message = await callWith({
+        content: [{ type: "image", data: "aGk=", mimeType: "image/png" }],
+        structuredContent: weather,
+      });
+
+      expect(message.content).toEqual([
+        { type: "image", data: "aGk=", mimeType: "image/png" },
+        { type: "text", text: JSON.stringify(weather) },
+      ]);
+    });
+
+    test.each([0, false, null, "text", [1, 2]])(
+      "serializes a %j structuredContent",
+      async (value) => {
+        const message = await callWith({
+          content: [],
+          structuredContent: value,
+        });
+
+        expect(message.content).toBe(JSON.stringify(value));
+      }
+    );
+  });
+
   test("reports a client that cannot rebind headers", async () => {
     const client = {
       callTool: vi.fn().mockResolvedValue({ content: [] }),

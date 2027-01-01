@@ -52,6 +52,9 @@ export const outputHandlingSchema = z.union([
  *   "resource": "artifact"
  * }
  *
+ * When no text reaches the model, the JSON of a result's `structuredContent` is added to the content
+ * as text. Routing `text` to `artifact` turns that off for successful results.
+ *
  * Items in the `content` field will be used as input context for the LLM, while the artifact field is
  * used for capturing tool output that won't be shown to the model, to be used in some later workflow
  * step.
@@ -273,12 +276,25 @@ export function convertCallToolResult({
   result,
   outputHandling,
 }: ConvertCallToolResultArgs): [ExtendedContent, ExtendedArtifact[]] {
-  const convertedContent = result.content
+  let convertedContent = result.content
     .filter(
       (block) =>
         outputTypeForContentType(block.type, outputHandling) === "content"
     )
     .flatMap((block) => toolOutputToContentBlocks(block, toolName, serverName));
+
+  // Servers SHOULD repeat structured output as text; when none reaches the
+  // model, give it the JSON so it doesn't answer without the data.
+  if (
+    result.structuredContent !== undefined &&
+    outputTypeForContentType("text", outputHandling) === "content" &&
+    !convertedContent.some(isNonEmptyText)
+  ) {
+    convertedContent = [
+      ...convertedContent.filter((block) => block.type !== "text"),
+      { type: "text", text: JSON.stringify(result.structuredContent) },
+    ];
+  }
 
   const artifacts = result.content.filter(
     (block) =>
@@ -328,20 +344,33 @@ export function convertCallToolResult({
   return [convertedContent, enhancedArtifacts];
 }
 
+function isNonEmptyText(block: ContentBlock): boolean {
+  return (
+    block.type === "text" &&
+    typeof block.text === "string" &&
+    block.text.trim() !== ""
+  );
+}
+
+/** Text of an error result, falling back to its structured output. */
+function errorText(result: CallToolResult): string {
+  const text = result.content
+    .map((content: MCPContentBlock) =>
+      content.type === "text" ? content.text : ""
+    )
+    .join("\n");
+
+  return text.trim() === "" && result.structuredContent !== undefined
+    ? JSON.stringify(result.structuredContent)
+    : text;
+}
+
 /** A failed `ToolMessage` without text is fragile for some providers. */
 function withErrorText(content: ExtendedContent): ExtendedContent {
   const blocks: ContentBlock[] =
     typeof content === "string" ? [{ type: "text", text: content }] : content;
 
-  if (
-    blocks.some(
-      (block) =>
-        block.type === "text" &&
-        typeof block.text === "string" &&
-        block.text.trim() !== ""
-    )
-  )
-    return content;
+  if (blocks.some(isNonEmptyText)) return content;
 
   const text = "The MCP tool returned an error without text content.";
   const shown = blocks.filter((block) => block.type !== "text");
@@ -369,11 +398,7 @@ export function convertCallToolError({
 
   if (!toolCallId)
     throw new ToolException(
-      `MCP tool '${toolName}' on server '${serverName}' returned an error: ${result.content
-        .map((content: MCPContentBlock) =>
-          content.type === "text" ? content.text : ""
-        )
-        .join("\n")}`,
+      `MCP tool '${toolName}' on server '${serverName}' returned an error: ${errorText(result)}`,
       undefined,
       result
     );
