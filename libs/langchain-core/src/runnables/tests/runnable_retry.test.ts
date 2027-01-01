@@ -122,3 +122,18 @@ test("RunnableRetry batch with an onFailedAttempt handler", async () => {
   expect(attemptCount).toEqual(5);
   expect(result.sort()).toEqual([3, 4, 5]);
 });
+
+test("RunnableRetry batch does not repeat a successful void operation", async () => {
+  const attempts = [0, 0];
+  const save = RunnableLambda.from((index: number) => {
+    attempts[index] += 1;
+    if (index === 1 && attempts[index] === 1) {
+      throw new Error("Temporary failure");
+    }
+  }).withRetry({ stopAfterAttempt: 2 });
+
+  const results = await save.batch([0, 1]);
+
+  expect(attempts).toEqual([1, 2]);
+  expect(results).toEqual([undefined, undefined]);
+});

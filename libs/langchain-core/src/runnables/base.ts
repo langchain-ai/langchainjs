@@ -1828,7 +1828,7 @@ export class RunnableRetry<
             .map((_, i) => i)
             .filter(
               (i) =>
-                resultsMap[i.toString()] === undefined ||
+                !Object.hasOwn(resultsMap, i) ||
                 // oxlint-disable-next-line no-instanceof/no-instanceof
                 resultsMap[i.toString()] instanceof Error
             );
