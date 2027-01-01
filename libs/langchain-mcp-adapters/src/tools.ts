@@ -139,7 +139,8 @@ function createToolInvocation(
   serverName: string,
   descriptor: MCPTool,
   logLevel: LoggingLevel | undefined,
-  elicitation: boolean
+  elicitation: boolean,
+  currentClient?: () => MCPInstance | undefined
 ): ToolInvocation {
   const modern = client.getProtocolEra() === "modern";
   // Legacy servers answer elicitation through `onElicitation`, never in band.
@@ -174,8 +175,8 @@ function createToolInvocation(
   /**
    * Bind the wire call to a client.
    *
-   * Only the client varies: a forked connection must serve the era tools were
-   * discovered under, which `selectHeaderPolicy` enforces before calling here.
+   * Only the client varies: a forked or replacement connection must serve the
+   * era tools were discovered under, which `sameEra` enforces before calling here.
    */
   const executor =
     (connectedClient: MCPInstance): ToolRound =>
@@ -193,31 +194,29 @@ function createToolInvocation(
 
   const unbound = executor(client);
 
+  /** A replacement client must speak the era the tools were discovered under. */
+  function sameEra(connectedClient: MCPInstance): MCPInstance {
+    const connectedModern = connectedClient.getProtocolEra() === "modern";
+    if (connectedModern !== modern)
+      throw new ToolException(
+        `MCP connection for server "${serverName}" changed protocol era after tool discovery.`
+      );
+
+    return connectedClient;
+  }
+
   /** Header-bound clients remain runtime resources, never checkpointed state. */
-  function selectHeaderPolicy() {
-    if ("fork" in client && typeof client.fork === "function") {
-      const fork = client.fork.bind(client);
-
-      return async (headers: NonNullable<ToolCallModification["headers"]>) => {
-        const connectedClient = await fork(headers);
-        const connectedModern = connectedClient.getProtocolEra() === "modern";
-        if (connectedModern !== modern)
-          throw new ToolException(
-            `MCP connection for server "${serverName}" changed protocol era after tool discovery.`
-          );
-
-        return executor(connectedClient);
-      };
-    }
-
-    return async (_headers: NonNullable<ToolCallModification["headers"]>) => {
+  async function forkWithHeaders(
+    base: MCPInstance,
+    headers: NonNullable<ToolCallModification["headers"]>
+  ): Promise<ToolRound> {
+    if (!("fork" in base) || typeof base.fork !== "function")
       throw new ToolException(
         `MCP client for server "${serverName}" does not support header changes`
       );
-    };
-  }
 
-  const headerPolicy = selectHeaderPolicy();
+    return executor(sameEra(await base.fork(headers)));
+  }
 
   return {
     elicitation: inBand,
@@ -231,10 +230,15 @@ function createToolInvocation(
           })
         : undefined,
     async bind(headers: ToolCallModification["headers"]) {
-      if (headers && Object.keys(headers).length > 0)
-        return headerPolicy(headers);
+      // A restart or reconnect replaces the server's client; tools loaded
+      // before it must reach the new one.
+      const current = currentClient?.() ?? client;
+      const base = current === client ? client : sameEra(current);
 
-      return unbound;
+      if (headers && Object.keys(headers).length > 0)
+        return forkWithHeaders(base, headers);
+
+      return base === client ? unbound : executor(base);
     },
   };
 }
@@ -496,7 +500,8 @@ export async function convertMcpTools(
   serverName: string,
   client: MCPInstance,
   mcpTools: MCPTool[],
-  options?: LoadMcpToolsOptions
+  options?: LoadMcpToolsOptions,
+  currentClient?: () => MCPInstance | undefined
 ): Promise<DynamicStructuredTool[]> {
   const parsedOptions = loadMcpToolsOptionsSchema.parse(options ?? {});
   const {
@@ -534,7 +539,8 @@ export async function convertMcpTools(
               serverName,
               tool,
               logLevel,
-              elicitation
+              elicitation,
+              currentClient
             );
 
             // Model-facing only: some providers reject an object schema

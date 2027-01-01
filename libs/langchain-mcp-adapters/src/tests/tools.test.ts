@@ -17,7 +17,7 @@ import type {
 } from "@langchain/core/messages";
 
 import { z } from "zod";
-import { loadMcpTools } from "../tools.js";
+import { convertMcpTools, loadMcpTools } from "../tools.js";
 
 vi.mock(
   "@modelcontextprotocol/client",
@@ -290,6 +290,69 @@ describe("Simplified Tool Adapter Tests", () => {
       /changed protocol era after tool discovery/
     );
     expect(forked.callTool).not.toHaveBeenCalled();
+  });
+
+  test("forks a replacement client for a call with headers", async () => {
+    const descriptors = [
+      { name: "echo", inputSchema: { type: "object" as const } },
+    ];
+    const forked = {
+      callTool: vi.fn().mockResolvedValue({ content: [] }),
+      getProtocolEra: vi.fn(() => "modern" as const),
+    };
+    const originalFork = vi.fn();
+    const replacementFork = vi.fn(async () => forked);
+    const original = {
+      callTool: vi.fn().mockResolvedValue({ content: [] }),
+      getProtocolEra: vi.fn(() => "modern" as const),
+      fork: originalFork,
+    } as unknown as MockedObject<Client>;
+    const replacement = {
+      callTool: vi.fn().mockResolvedValue({ content: [] }),
+      getProtocolEra: vi.fn(() => "modern" as const),
+      fork: replacementFork,
+    } as unknown as MockedObject<Client>;
+
+    const [tool] = await convertMcpTools(
+      "test",
+      original,
+      descriptors,
+      { beforeToolCall: () => ({ headers: { "X-Tenant": "a" } }) },
+      () => replacement
+    );
+    await tool.invoke({});
+
+    expect(replacementFork).toHaveBeenCalledWith({ "X-Tenant": "a" });
+    expect(originalFork).not.toHaveBeenCalled();
+    expect(forked.callTool).toHaveBeenCalledTimes(1);
+  });
+
+  test("refuses a replacement client that changed protocol era", async () => {
+    const descriptors = [
+      { name: "echo", inputSchema: { type: "object" as const } },
+    ];
+    const original = {
+      callTool: vi.fn().mockResolvedValue({ content: [] }),
+      getProtocolEra: vi.fn(() => "modern" as const),
+    } as unknown as MockedObject<Client>;
+    const replacement = {
+      callTool: vi.fn().mockResolvedValue({ content: [] }),
+      getProtocolEra: vi.fn(() => "legacy" as const),
+    } as unknown as MockedObject<Client>;
+
+    const [tool] = await convertMcpTools(
+      "test",
+      original,
+      descriptors,
+      {},
+      () => replacement
+    );
+
+    await expect(tool.invoke({})).rejects.toThrow(
+      /changed protocol era after tool discovery/
+    );
+    expect(original.callTool).not.toHaveBeenCalled();
+    expect(replacement.callTool).not.toHaveBeenCalled();
   });
 
   test("leaves an error result to the adapter rather than schema validation", async () => {
