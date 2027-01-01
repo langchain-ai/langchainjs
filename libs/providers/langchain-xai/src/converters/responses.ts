@@ -204,6 +204,28 @@ export function convertResponseToAIMessage(response: XAIResponse): AIMessage {
 // ============================================================================
 
 /**
+ * Passes stream events through, throwing when the API reports that the
+ * response failed. These failures arrive inside a stream that already
+ * returned HTTP 200, so the status check on the request cannot see them.
+ *
+ * @param source - The xAI streaming events
+ * @returns The same events, up to the first failure
+ */
+export async function* throwOnFailedResponse(
+  source: AsyncIterable<XAIResponsesStreamEvent>
+): AsyncGenerator<XAIResponsesStreamEvent> {
+  for await (const event of source) {
+    if (event.type === "error" || event.type === "response.failed") {
+      const error =
+        event.type === "error" ? event : (event.response.error ?? event.error);
+      const details = [error?.code, error?.message].filter(Boolean).join(": ");
+      throw new Error(`xAI API error: ${details || "the response failed"}`);
+    }
+    yield event;
+  }
+}
+
+/**
  * Converts an xAI streaming event to a LangChain ChatGenerationChunk.
  *
  * @param event - The xAI streaming event
@@ -238,7 +260,10 @@ export function convertStreamEventToChunk(
     });
   }
 
-  if (event.type === "response.completed") {
+  if (
+    event.type === "response.completed" ||
+    event.type === "response.incomplete"
+  ) {
     const aiMessage = convertResponseToAIMessage(event.response);
     return new ChatGenerationChunk({
       text: "",

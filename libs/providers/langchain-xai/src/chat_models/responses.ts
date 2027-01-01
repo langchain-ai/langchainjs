@@ -28,6 +28,7 @@ import {
   convertResponseToAIMessage,
   convertStreamEventToChunk,
   extractTextFromOutput,
+  throwOnFailedResponse,
 } from "../converters/responses.js";
 import { convertXAIResponsesStream } from "../utils/responses_stream_events.js";
 
@@ -409,7 +410,7 @@ export class ChatXAIResponses<
     };
 
     yield* convertXAIResponsesStream(
-      abortableStream(streamIterable, options.signal)
+      throwOnFailedResponse(abortableStream(streamIterable, options.signal))
     );
   }
 
@@ -427,7 +428,7 @@ export class ChatXAIResponses<
       stream: true,
     } as XAIResponsesCreateParamsStreaming);
 
-    for await (const event of streamIterable) {
+    for await (const event of throwOnFailedResponse(streamIterable)) {
       if (options.signal?.aborted) {
         return;
       }
