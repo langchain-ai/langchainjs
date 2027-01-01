@@ -11,6 +11,15 @@ export abstract class ListOutputParser extends BaseTransformOutputParser<
 > {
   re?: RegExp;
 
+  /**
+   * Extract text from a message, including content-block arrays.
+   * The default parser conversion JSON-stringifies block arrays, which
+   * breaks list parsing for chat models that emit structured content.
+   */
+  protected override _baseMessageToString(message: BaseMessage): string {
+    return message.text;
+  }
+
   async *_transform(
     inputGenerator: AsyncGenerator<string | BaseMessage>
   ): AsyncGenerator<string[]> {
@@ -20,8 +29,8 @@ export abstract class ListOutputParser extends BaseTransformOutputParser<
         // add current chunk to buffer
         buffer += input;
       } else {
-        // extract message content and add to buffer
-        buffer += input.content;
+        // extract message text (string or content blocks) and add to buffer
+        buffer += this._baseMessageToString(input);
       }
       // get parts in buffer
       if (!this.re) {

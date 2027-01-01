@@ -1,5 +1,6 @@
 import { test, expect } from "vitest";
 import { FakeStreamingLLM } from "../../utils/testing/index.js";
+import { AIMessage, AIMessageChunk } from "../../messages/index.js";
 import { BytesOutputParser } from "../bytes.js";
 import {
   CommaSeparatedListOutputParser,
@@ -83,3 +84,57 @@ for (const [Parser, input, output] of listTestCases) {
     await expect(parser.parse(input)).resolves.toEqual(output);
   });
 }
+
+test("CommaSeparatedListOutputParser reads text from content-block messages", async () => {
+  const parser = new CommaSeparatedListOutputParser();
+  const message = new AIMessage({
+    content: [
+      { type: "text", text: "alpha, beta, gamma" },
+      { type: "reasoning", reasoning: "ignore this, please" },
+    ],
+  });
+
+  await expect(parser.invoke(message)).resolves.toEqual([
+    "alpha",
+    "beta",
+    "gamma",
+  ]);
+
+  async function* chunks() {
+    yield new AIMessageChunk({
+      content: [{ type: "text", text: "alpha, " }],
+    });
+    yield new AIMessageChunk({
+      content: [{ type: "text", text: "beta, gamma" }],
+    });
+  }
+
+  await expect(acc(parser.transform(chunks(), {}))).resolves.toEqual([
+    ["alpha"],
+    ["beta"],
+    ["gamma"],
+  ]);
+});
+
+test("MarkdownListOutputParser reads text from content-block messages", async () => {
+  const parser = new MarkdownListOutputParser();
+  const message = new AIMessage({
+    content: [{ type: "text", text: "- apple\n- banana" }],
+  });
+
+  await expect(parser.invoke(message)).resolves.toEqual(["apple", "banana"]);
+
+  async function* chunks() {
+    yield new AIMessageChunk({
+      content: [{ type: "text", text: "- apple\n" }],
+    });
+    yield new AIMessageChunk({
+      content: [{ type: "text", text: "- banana" }],
+    });
+  }
+
+  await expect(acc(parser.transform(chunks(), {}))).resolves.toEqual([
+    ["apple"],
+    ["banana"],
+  ]);
+});
