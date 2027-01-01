@@ -31,7 +31,7 @@ const QUOTA_EXHAUSTED_MESSAGE_PATTERNS = [
 ];
 
 const RETRY_AFTER_MESSAGE_PATTERN =
-  /(?:try again in|retry after)\s+(\d+(?:\.\d+)?)\s*(milliseconds?|ms|seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h)\b/i;
+  /(?:try again in|retry after|retry in)\s+(\d+(?:\.\d+)?)\s*(milliseconds?|ms|seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h)\b/i;
 
 type RateLimitAction = "wait" | "capacity" | "stop";
 
@@ -93,6 +93,26 @@ function getErrorCode(error: unknown): string | undefined {
     "code" in error.error &&
     typeof error.error.code === "string"
     ? error.error.code
+    : undefined;
+}
+
+/**
+ * Reads a retry delay that a provider has already attached to the error, in
+ * milliseconds. This is the same field the retry loop uses to schedule the
+ * next attempt, so honoring it here keeps classification and backoff aligned.
+ */
+function getDirectRetryAfterMs(error: unknown): number | undefined {
+  if (
+    typeof error !== "object" ||
+    error === null ||
+    !("retryAfterMs" in error)
+  ) {
+    return undefined;
+  }
+
+  const value = error.retryAfterMs;
+  return typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? value
     : undefined;
 }
 
@@ -220,6 +240,26 @@ export function classifyRateLimitError(
   }
 
   const message = getErrorMessage(error);
+  const retryAfterMs =
+    getDirectRetryAfterMs(error) ??
+    parseRetryAfterMs(_getRetryAfterHeader(error)) ??
+    parseRetryAfterFromMessageMs(message);
+
+  // Some providers (Gemini included) describe per-minute rate limits with the
+  // same "quota"/"billing" wording as an exhausted quota, but also include a
+  // short retry hint. The hint is the reliable signal that the limit clears on
+  // its own, so a short one takes precedence over the message wording.
+  if (
+    retryAfterMs !== undefined &&
+    retryAfterMs <= RETRY_AFTER_AUTO_RETRY_THRESHOLD_MS
+  ) {
+    return {
+      action: "wait",
+      retryAfterMs,
+      reason: "retry_after_hint",
+    };
+  }
+
   if (
     message &&
     QUOTA_EXHAUSTED_MESSAGE_PATTERNS.some((pattern) => pattern.test(message))
@@ -227,19 +267,7 @@ export function classifyRateLimitError(
     return { action: "stop", reason: "quota_message" };
   }
 
-  const retryAfterMs =
-    parseRetryAfterMs(_getRetryAfterHeader(error)) ??
-    parseRetryAfterFromMessageMs(message);
-
   if (retryAfterMs !== undefined) {
-    if (retryAfterMs <= RETRY_AFTER_AUTO_RETRY_THRESHOLD_MS) {
-      return {
-        action: "wait",
-        retryAfterMs,
-        reason: "retry_after_hint",
-      };
-    }
-
     return {
       action: "capacity",
       retryAfterMs,

@@ -186,6 +186,27 @@ describe("AsyncCaller", () => {
     expect(callable).toHaveBeenCalledTimes(1);
   });
 
+  test("defaultFailedAttemptHandler retries a Gemini per-minute 429 with RetryInfo", async () => {
+    const caller = new AsyncCaller({ maxRetries: 2 });
+
+    const err = Object.assign(
+      new Error(
+        "You exceeded your current quota, please check your plan and billing details."
+      ),
+      { status: 429, retryAfterMs: 10 }
+    );
+    const callable = vi
+      .fn<() => Promise<void>>()
+      .mockRejectedValueOnce(err)
+      .mockResolvedValueOnce();
+
+    await expect(caller.call(callable)).resolves.toBeUndefined();
+    expect(callable).toHaveBeenCalledTimes(2);
+    expect((err as unknown as Record<string, unknown>).rateLimitType).toBe(
+      "wait"
+    );
+  });
+
   test("defaultFailedAttemptHandler aborts headerless statusCode 429s", async () => {
     const caller = new AsyncCaller({ maxRetries: 2 });
 
@@ -331,6 +352,74 @@ describe("classifyRateLimitError", () => {
     expect(classifyRateLimitError(error)).toMatchObject({
       action: "stop",
       reason: "quota_message",
+    });
+  });
+
+  test("classifies Gemini per-minute quota wording with normalized retry metadata as wait", () => {
+    const error = Object.assign(
+      new Error(
+        "You exceeded your current quota, please check your plan and billing details."
+      ),
+      { status: 429, retryAfterMs: 30_000 }
+    );
+
+    expect(classifyRateLimitError(error)).toMatchObject({
+      action: "wait",
+      retryAfterMs: 30_000,
+      reason: "retry_after_hint",
+    });
+  });
+
+  test("classifies Gemini 'retry in' wording as wait", () => {
+    const error = Object.assign(
+      new Error(
+        "You exceeded your current quota, please check your plan and billing details. Please retry in 30.5s."
+      ),
+      { status: 429 }
+    );
+
+    expect(classifyRateLimitError(error)).toMatchObject({
+      action: "wait",
+      retryAfterMs: 30_500,
+      reason: "retry_after_hint",
+    });
+  });
+
+  test("honors a short direct retryAfterMs before quota wording", () => {
+    const error = Object.assign(
+      new Error("You exceeded your current quota, billing details follow."),
+      { status: 429, retryAfterMs: 1_500 }
+    );
+
+    expect(classifyRateLimitError(error)).toMatchObject({
+      action: "wait",
+      retryAfterMs: 1_500,
+      reason: "retry_after_hint",
+    });
+  });
+
+  test("keeps quota wording with a long retry hint as stop", () => {
+    const error = Object.assign(new Error("Quota exhausted"), {
+      status: 429,
+      retryAfterMs: 120_000,
+    });
+
+    expect(classifyRateLimitError(error)).toMatchObject({
+      action: "stop",
+      reason: "quota_message",
+    });
+  });
+
+  test("keeps insufficient_quota as stop even with a short retry hint", () => {
+    const error = Object.assign(new Error("Insufficient quota"), {
+      status: 429,
+      error: { code: "insufficient_quota" },
+      retryAfterMs: 1_000,
+    });
+
+    expect(classifyRateLimitError(error)).toMatchObject({
+      action: "stop",
+      reason: "insufficient_quota",
     });
   });
 

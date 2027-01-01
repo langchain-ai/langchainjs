@@ -3,6 +3,8 @@ import type { TaskType, EmbedContentRequest } from "@google/generative-ai";
 import { getEnvironmentVariable } from "@langchain/core/utils/env";
 import { Embeddings, EmbeddingsParams } from "@langchain/core/embeddings";
 import { chunkArray } from "@langchain/core/utils/chunk_array";
+import { classifyRateLimitError } from "@langchain/core/utils/async_caller";
+import { normalizeGoogleGenerativeAIError } from "./utils/errors.js";
 
 /**
  * Interface that extends EmbeddingsParams and defines additional
@@ -164,8 +166,13 @@ export class GoogleGenerativeAIEmbeddings
 
   protected async _embedQueryContent(text: string): Promise<number[]> {
     const req = this._convertToContent(text);
-    const res = await this.client.embedContent(req);
-    return res.embedding.values ?? [];
+    try {
+      const res = await this.client.embedContent(req);
+      return res.embedding.values ?? [];
+    } catch (e) {
+      normalizeGoogleGenerativeAIError(e);
+      throw e;
+    }
   }
 
   protected async _embedDocumentsContent(
@@ -181,8 +188,24 @@ export class GoogleGenerativeAIEmbeddings
     }));
 
     const responses = await Promise.allSettled(
-      batchEmbedRequests.map((req) => this.client.batchEmbedContents(req))
+      batchEmbedRequests.map((req) =>
+        this.client.batchEmbedContents(req).catch((e) => {
+          normalizeGoogleGenerativeAIError(e);
+          throw e;
+        })
+      )
     );
+
+    // Keep the existing partial-failure behavior for everything except a
+    // transient per-minute limit: that one must reach AsyncCaller so the batch
+    // is retried instead of silently returning empty vectors.
+    const retryableRateLimit = responses
+      .filter((res): res is PromiseRejectedResult => res.status === "rejected")
+      .map((res) => res.reason)
+      .find((reason) => classifyRateLimitError(reason)?.action === "wait");
+    if (retryableRateLimit !== undefined) {
+      throw retryableRateLimit;
+    }
 
     const embeddings = responses.flatMap((res, idx) => {
       if (res.status === "fulfilled") {
