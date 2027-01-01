@@ -63,7 +63,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("ChatXAIResponses streams that do not complete", () => {
+describe("ChatXAIResponses responses that do not complete", () => {
   describe.each([
     ["error", ERROR_EVENT, "rate_limit_exceeded: Too many requests"],
     ["response.failed", FAILED_EVENT, "server_error: The model failed"],
@@ -95,6 +95,42 @@ describe("ChatXAIResponses streams that do not complete", () => {
       },
     ]);
     await expect(model.invoke("Hi")).rejects.toThrow("Reported on the event");
+  });
+
+  test("closes the connection when the response fails", async () => {
+    const cancel = vi.fn();
+    const body = new ReadableStream({
+      start(controller) {
+        const line = `data: ${JSON.stringify(ERROR_EVENT)}\n\n`;
+        controller.enqueue(new TextEncoder().encode(line));
+      },
+      cancel,
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(body))
+    );
+    const model = new ChatXAIResponses({
+      apiKey: "fake-key",
+      streaming: true,
+      maxRetries: 0,
+    });
+
+    await expect(model.invoke("Hi")).rejects.toThrow("Too many requests");
+
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  test("rejects a failed response that was not streamed", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json(FAILED_EVENT.response))
+    );
+    const model = new ChatXAIResponses({ apiKey: "fake-key", maxRetries: 0 });
+
+    await expect(model.invoke("Hi")).rejects.toThrow(
+      "server_error: The model failed"
+    );
   });
 
   test("keeps status and usage when the response is incomplete", async () => {

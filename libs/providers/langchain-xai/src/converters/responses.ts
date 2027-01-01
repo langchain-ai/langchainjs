@@ -204,6 +204,19 @@ export function convertResponseToAIMessage(response: XAIResponse): AIMessage {
 // ============================================================================
 
 /**
+ * Builds the error for a response that xAI reports as failed.
+ *
+ * @param error - The error object from the response, if it has one
+ * @returns An error naming the code and message xAI gave
+ */
+export function createFailedResponseError(
+  error?: { code?: string | null; message?: string | null } | null
+): Error {
+  const details = [error?.code, error?.message].filter(Boolean).join(": ");
+  return new Error(`xAI API error: ${details || "the response failed"}`);
+}
+
+/**
  * Passes stream events through, throwing when the API reports that the
  * response failed. These failures arrive inside a stream that already
  * returned HTTP 200, so the status check on the request cannot see them.
@@ -218,8 +231,7 @@ export async function* throwOnFailedResponse(
     if (event.type === "error" || event.type === "response.failed") {
       const error =
         event.type === "error" ? event : (event.response.error ?? event.error);
-      const details = [error?.code, error?.message].filter(Boolean).join(": ");
-      throw new Error(`xAI API error: ${details || "the response failed"}`);
+      throw createFailedResponseError(error);
     }
     yield event;
   }

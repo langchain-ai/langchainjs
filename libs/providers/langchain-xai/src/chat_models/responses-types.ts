@@ -658,7 +658,11 @@ export interface XAIResponsesCreateParamsNonStreaming extends XAIResponsesCreate
 /**
  * Response status values.
  */
-export type XAIResponsesStatus = "completed" | "in_progress" | "incomplete";
+export type XAIResponsesStatus =
+  | "completed"
+  | "in_progress"
+  | "incomplete"
+  | "failed";
 
 /**
  * Response object type literal.

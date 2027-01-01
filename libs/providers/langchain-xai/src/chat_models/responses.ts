@@ -28,6 +28,7 @@ import {
   convertResponseToAIMessage,
   convertStreamEventToChunk,
   extractTextFromOutput,
+  createFailedResponseError,
   throwOnFailedResponse,
 } from "../converters/responses.js";
 import { convertXAIResponsesStream } from "../utils/responses_stream_events.js";
@@ -316,6 +317,8 @@ export class ChatXAIResponses<
         }
       }
     } finally {
+      // Closes the connection when the caller stops early or an event throws.
+      await reader.cancel().catch(() => {});
       reader.releaseLock();
     }
   }
@@ -359,6 +362,10 @@ export class ChatXAIResponses<
       ...invocationParams,
       stream: false,
     } as XAIResponsesCreateParamsNonStreaming);
+
+    if (response.status === "failed") {
+      throw createFailedResponseError(response.error);
+    }
 
     const aiMessage = convertResponseToAIMessage(response);
     const text = extractTextFromOutput(response.output);
