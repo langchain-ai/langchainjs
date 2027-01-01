@@ -35,7 +35,7 @@ overrides:
   fast-xml-parser: '>=5.12.1 <6'
   '@grpc/grpc-js': '>=1.14.6'
   '@google-cloud/firestore@9': '>=9.4.1 <10'
-  thrift: '>=0.23.0 <0.24'
+  thrift: '>=0.24.0 <0.25'
   flatted: '>=3.4.2'
   simple-git: '>=3.32.3'
   sharp: '>=0.35.3'
@@ -246,7 +246,7 @@ importers:
         version: link:../libs/providers/langchain-xai
       '@layerup/layerup-security':
         specifier: ^1.6.0
-        version: 1.6.0(encoding@0.1.13)(ws@5.2.10(bufferutil@4.1.0))(zod@4.6.7)
+        version: 1.6.0(encoding@0.1.13)(ws@8.23.4(bufferutil@4.1.0))(zod@4.6.7)
       '@opensearch-project/opensearch':
         specifier: ^3.9.0
         version: 3.9.0
@@ -339,7 +339,7 @@ importers:
         version: 2.2.7
       exa-js:
         specifier: ^1.10.3
-        version: 1.10.3(encoding@0.1.13)(ws@5.2.10(bufferutil@4.1.0))
+        version: 1.10.3(encoding@0.1.13)(ws@8.23.4(bufferutil@4.1.0))
       firebase-admin:
         specifier: ^14.5.0
         version: 14.5.0(encoding@0.1.13)
@@ -360,25 +360,25 @@ importers:
         version: link:../libs/langchain
       langsmith:
         specifier: ^0.14.0
-        version: 0.14.0(@opentelemetry/api@1.10.0)(openai@7.48.0(@aws-sdk/credential-provider-node@3.972.100)(@smithy/hash-node@4.5.2)(@smithy/signature-v4@5.7.6)(google-auth-library@11.3.4)(undici@8.12.3)(ws@5.2.10(bufferutil@4.1.0))(zod@4.6.7))(ws@5.2.10(bufferutil@4.1.0))
+        version: 0.14.0(@opentelemetry/api@1.10.0)(openai@7.48.0(@aws-sdk/credential-provider-node@3.972.100)(@smithy/hash-node@4.5.2)(@smithy/signature-v4@5.7.6)(google-auth-library@11.3.4)(undici@8.12.3)(ws@8.23.4(bufferutil@4.1.0))(zod@4.6.7))(ws@8.23.4(bufferutil@4.1.0))
       lorem-ipsum:
         specifier: ^3.0.0
         version: 3.0.0
       lunary:
         specifier: ^1.0.18
-        version: 1.0.18(openai@7.48.0(@aws-sdk/credential-provider-node@3.972.100)(@smithy/hash-node@4.5.2)(@smithy/signature-v4@5.7.6)(google-auth-library@11.3.4)(undici@8.12.3)(ws@5.2.10(bufferutil@4.1.0))(zod@4.6.7))(react@19.2.5)
+        version: 1.0.18(openai@7.48.0(@aws-sdk/credential-provider-node@3.972.100)(@smithy/hash-node@4.5.2)(@smithy/signature-v4@5.7.6)(google-auth-library@11.3.4)(undici@8.12.3)(ws@8.23.4(bufferutil@4.1.0))(zod@4.6.7))(react@19.2.5)
       mariadb:
         specifier: ^3.5.4
         version: 3.5.4
       mem0ai:
         specifier: ^3.3.1
-        version: 3.3.1(99617bb158f0e4cd53fd44ebe2a9003c)
+        version: 3.3.1(164004f6938caf925deaa792ddf27fc4)
       mongodb:
         specifier: ^7.9.0
         version: 7.9.1(@aws-sdk/credential-providers@3.1034.0)(socks@2.8.10)
       openai:
         specifier: ^7.47.0
-        version: 7.48.0(@aws-sdk/credential-provider-node@3.972.100)(@smithy/hash-node@4.5.2)(@smithy/signature-v4@5.7.6)(google-auth-library@11.3.4)(undici@8.12.3)(ws@5.2.10(bufferutil@4.1.0))(zod@4.6.7)
+        version: 7.48.0(@aws-sdk/credential-provider-node@3.972.100)(@smithy/hash-node@4.5.2)(@smithy/signature-v4@5.7.6)(google-auth-library@11.3.4)(undici@8.12.3)(ws@8.23.4(bufferutil@4.1.0))(zod@4.6.7)
       peggy:
         specifier: ^5.1.1
         version: 5.1.1
@@ -6590,9 +6590,6 @@ packages:
   ast-v8-to-istanbul@1.0.8:
     resolution: {integrity: sha512-lPdpagk13ANXV+HClJEpCZM7kUsl5XcvgqKzZhaj6Ve1ZFICcY2sGhAN1n1vT0tML6EclT7bfVgTxqL57Gkpow==}
 
-  async-limiter@1.0.1:
-    resolution: {integrity: sha512-csOlWGAcRFJaI6m+F2WKdnMKr4HhdhFVBk0H/QbJFMCr+uO2kwohwXQPxw/9OCxp05r5ghVBFSyioixx3gfkNQ==}
-
   async-lock@1.4.1:
     resolution: {integrity: sha512-Az2ZTpuytrtqENulXwO3GGv1Bztugx6TT37NIo7imr/Qo0gsYiGtSdBa2B6fsXhTpVZDNfu1Qn3pk531e3q+nQ==}
 
@@ -9953,14 +9950,6 @@ packages:
   pure-rand@7.0.1:
     resolution: {integrity: sha512-oTUZM/NAZS8p7ANR3SHh30kXB+zK2r2BPcEn/awJIbOvq82WoMN4p62AWWp3Hhw50G0xMsw1mhIBLqHw64EcNQ==}
 
-  q@1.5.1:
-    resolution: {integrity: sha512-kV/CThkXo6xyFEZUugw/+pIOywXcDbFYgSct5cT3gqlbkBE1SJdwy6UQoZvodiWF/ckQLZyDE/Bu1M6gVu5lVw==}
-    engines: {node: '>=0.6.0', teleport: '>=0.2.0'}
-    deprecated: |-
-      You or someone you depend on is using Q, the JavaScript Promise library that gave JavaScript developers strong feelings about promises. They can almost certainly migrate to the native JavaScript promise now. Thank you literally everyone for joining me in this bet against the odds. Be excellent to each other.
-
-      (For a CapTP with native promises, see @endo/eventual-send and @endo/captp)
-
   qs@6.17.1:
     resolution: {integrity: sha512-jd3COkaKVgGUW+ZHyEHCG9bH7RoaaiWuMgzsIBjUMVjLAaWGWpoUAVwljVvBHxRu/2qEHnadLGZrkutYUBPQJA==}
     engines: {node: '>=0.6'}
@@ -10535,8 +10524,8 @@ packages:
   text-hex@1.0.0:
     resolution: {integrity: sha512-uuVGNWzgJ4yhRaNSiubPY7OjISw4sw4E5Uv0wbjp+OzcbmVU/rsT8ujgcXJhn9ypzsgr5vlzpPqP+MBBKcGvbg==}
 
-  thrift@0.23.0:
-    resolution: {integrity: sha512-j7F1ls8JogClU88Ta/pwD/OzYuiFeD6Z5GoWw7ip+jcDhcNYFKgfXYEsyLXYpiNfJO94fbLnITGxyfZ19YzA6Q==}
+  thrift@0.24.0:
+    resolution: {integrity: sha512-v9eU1uxWXQ8+4hESZaXlwUBB89TDBM1Q0/EBs1uTg639Zi5qONoiX6mW68NGRoVeEbe4XhmIweB3rR8UMxP1jA==}
     engines: {node: '>= 10.18.0'}
 
   tinybench@2.9.0:
@@ -11257,17 +11246,6 @@ packages:
   write-file-atomic@5.0.1:
     resolution: {integrity: sha512-+QU2zd6OTD8XWIJCbffaiQeH9U73qIqafo1x6V1snCWYGJf6cVE0cDR4D8xRzcEnfI21IFrUPzPGtcPf8AC+Rw==}
     engines: {node: ^14.17.0 || ^16.13.0 || >=18.0.0}
-
-  ws@5.2.10:
-    resolution: {integrity: sha512-RpKy7osvOxzaYQhldNQY83E0ic3s/ZpO+M4aKu5tdslAR1MBCqUnJprCL0kOtdbJR2ruRN0YUD69MofmluIb8w==}
-    peerDependencies:
-      bufferutil: ^4.0.1
-      utf-8-validate: ^5.0.2
-    peerDependenciesMeta:
-      bufferutil:
-        optional: true
-      utf-8-validate:
-        optional: true
 
   ws@8.23.4:
     resolution: {integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==}
@@ -13533,17 +13511,6 @@ snapshots:
 
   '@langchain/protocol@0.0.21': {}
 
-  '@layerup/layerup-security@1.6.0(encoding@0.1.13)(ws@5.2.10(bufferutil@4.1.0))(zod@4.6.7)':
-    dependencies:
-      axios: 1.22.0
-      openai: 4.104.0(encoding@0.1.13)(ws@5.2.10(bufferutil@4.1.0))(zod@4.6.7)
-    transitivePeerDependencies:
-      - debug
-      - encoding
-      - supports-color
-      - ws
-      - zod
-
   '@layerup/layerup-security@1.6.0(encoding@0.1.13)(ws@8.23.4(bufferutil@4.1.0))(zod@4.6.7)':
     dependencies:
       axios: 1.22.0
@@ -14466,7 +14433,7 @@ snapshots:
       long: 5.3.2
       node-int64: 0.4.0
       snappyjs: 0.7.0
-      thrift: 0.23.0(bufferutil@4.1.0)
+      thrift: 0.24.0(bufferutil@4.1.0)
       varint: 6.0.0
       xxhash-wasm: 1.1.0
     transitivePeerDependencies:
@@ -15825,8 +15792,6 @@ snapshots:
       estree-walker: 3.0.3
       js-tokens: 10.0.2
 
-  async-limiter@1.0.1: {}
-
   async-lock@1.4.1: {}
 
   async-retry@1.3.3:
@@ -16948,17 +16913,6 @@ snapshots:
     dependencies:
       eventsource-parser: 3.1.1
 
-  exa-js@1.10.3(encoding@0.1.13)(ws@5.2.10(bufferutil@4.1.0)):
-    dependencies:
-      cross-fetch: 4.1.0(encoding@0.1.13)
-      dotenv: 16.4.7
-      openai: 5.23.2(ws@5.2.10(bufferutil@4.1.0))(zod@3.25.76)
-      zod: 3.25.76
-      zod-to-json-schema: 3.25.2(zod@3.25.76)
-    transitivePeerDependencies:
-      - encoding
-      - ws
-
   exa-js@1.10.3(encoding@0.1.13)(ws@8.23.4(bufferutil@4.1.0)):
     dependencies:
       cross-fetch: 4.1.0(encoding@0.1.13)
@@ -17814,9 +17768,9 @@ snapshots:
 
   isexe@2.0.0: {}
 
-  isomorphic-ws@4.0.1(ws@5.2.10(bufferutil@4.1.0)):
+  isomorphic-ws@4.0.1(ws@8.23.4(bufferutil@4.1.0)):
     dependencies:
-      ws: 5.2.10(bufferutil@4.1.0)
+      ws: 8.23.4(bufferutil@4.1.0)
 
   isstream@0.1.2: {}
 
@@ -18337,14 +18291,6 @@ snapshots:
 
   kuler@2.0.0: {}
 
-  langsmith@0.14.0(@opentelemetry/api@1.10.0)(openai@7.48.0(@aws-sdk/credential-provider-node@3.972.100)(@smithy/hash-node@4.5.2)(@smithy/signature-v4@5.7.6)(google-auth-library@11.3.4)(undici@8.12.3)(ws@5.2.10(bufferutil@4.1.0))(zod@4.6.7))(ws@5.2.10(bufferutil@4.1.0)):
-    dependencies:
-      p-queue: 6.6.2
-    optionalDependencies:
-      '@opentelemetry/api': 1.10.0
-      openai: 7.48.0(@aws-sdk/credential-provider-node@3.972.100)(@smithy/hash-node@4.5.2)(@smithy/signature-v4@5.7.6)(google-auth-library@11.3.4)(undici@8.12.3)(ws@5.2.10(bufferutil@4.1.0))(zod@4.6.7)
-      ws: 5.2.10(bufferutil@4.1.0)
-
   langsmith@0.14.0(@opentelemetry/api@1.10.0)(openai@7.48.0(@aws-sdk/credential-provider-node@3.972.100)(@smithy/hash-node@4.5.2)(@smithy/signature-v4@5.7.6)(google-auth-library@11.3.4)(undici@8.12.3)(ws@8.23.4(bufferutil@4.1.0))(zod@4.6.7))(ws@8.23.4(bufferutil@4.1.0)):
     dependencies:
       p-queue: 6.6.2
@@ -18513,13 +18459,6 @@ snapshots:
 
   lru.min@1.1.5: {}
 
-  lunary@1.0.18(openai@7.48.0(@aws-sdk/credential-provider-node@3.972.100)(@smithy/hash-node@4.5.2)(@smithy/signature-v4@5.7.6)(google-auth-library@11.3.4)(undici@8.12.3)(ws@5.2.10(bufferutil@4.1.0))(zod@4.6.7))(react@19.2.5):
-    dependencies:
-      unctx: 2.5.0
-    optionalDependencies:
-      openai: 7.48.0(@aws-sdk/credential-provider-node@3.972.100)(@smithy/hash-node@4.5.2)(@smithy/signature-v4@5.7.6)(google-auth-library@11.3.4)(undici@8.12.3)(ws@5.2.10(bufferutil@4.1.0))(zod@4.6.7)
-      react: 19.2.5
-
   lunary@1.0.18(openai@7.48.0(@aws-sdk/credential-provider-node@3.972.100)(@smithy/hash-node@4.5.2)(@smithy/signature-v4@5.7.6)(google-auth-library@11.3.4)(undici@8.12.3)(ws@8.23.4(bufferutil@4.1.0))(zod@4.6.7))(react@19.2.5):
     dependencies:
       unctx: 2.5.0
@@ -18619,13 +18558,13 @@ snapshots:
       - supports-color
       - ws
 
-  mem0ai@3.3.1(99617bb158f0e4cd53fd44ebe2a9003c):
+  mem0ai@3.3.1(164004f6938caf925deaa792ddf27fc4):
     dependencies:
       '@cloudflare/workers-types': 5.20261031.1
       axios: 1.22.0
       better-sqlite3: 13.0.3
       compromise: 14.15.0
-      openai: 4.104.0(encoding@0.1.13)(ws@5.2.10(bufferutil@4.1.0))(zod@3.25.76)
+      openai: 4.104.0(encoding@0.1.13)(ws@8.23.4(bufferutil@4.1.0))(zod@3.25.76)
       uuid: 11.1.1
       zod: 3.25.76
     optionalDependencies:
@@ -19032,36 +18971,6 @@ snapshots:
       powershell-utils: 0.2.1
       wsl-utils: 1.0.1
 
-  openai@4.104.0(encoding@0.1.13)(ws@5.2.10(bufferutil@4.1.0))(zod@3.25.76):
-    dependencies:
-      '@types/node': 18.19.130
-      '@types/node-fetch': 2.6.13
-      abort-controller: 3.0.0
-      agentkeepalive: 4.6.0
-      form-data-encoder: 1.7.2
-      formdata-node: 4.4.1
-      node-fetch: 2.7.0(encoding@0.1.13)
-    optionalDependencies:
-      ws: 5.2.10(bufferutil@4.1.0)
-      zod: 3.25.76
-    transitivePeerDependencies:
-      - encoding
-
-  openai@4.104.0(encoding@0.1.13)(ws@5.2.10(bufferutil@4.1.0))(zod@4.6.7):
-    dependencies:
-      '@types/node': 18.19.130
-      '@types/node-fetch': 2.6.13
-      abort-controller: 3.0.0
-      agentkeepalive: 4.6.0
-      form-data-encoder: 1.7.2
-      formdata-node: 4.4.1
-      node-fetch: 2.7.0(encoding@0.1.13)
-    optionalDependencies:
-      ws: 5.2.10(bufferutil@4.1.0)
-      zod: 4.6.7
-    transitivePeerDependencies:
-      - encoding
-
   openai@4.104.0(encoding@0.1.13)(ws@8.23.4(bufferutil@4.1.0))(zod@3.25.76):
     dependencies:
       '@types/node': 18.19.130
@@ -19107,25 +19016,10 @@ snapshots:
       - encoding
     optional: true
 
-  openai@5.23.2(ws@5.2.10(bufferutil@4.1.0))(zod@3.25.76):
-    optionalDependencies:
-      ws: 5.2.10(bufferutil@4.1.0)
-      zod: 3.25.76
-
   openai@5.23.2(ws@8.23.4(bufferutil@4.1.0))(zod@3.25.76):
     optionalDependencies:
       ws: 8.23.4(bufferutil@4.1.0)
       zod: 3.25.76
-
-  openai@7.48.0(@aws-sdk/credential-provider-node@3.972.100)(@smithy/hash-node@4.5.2)(@smithy/signature-v4@5.7.6)(google-auth-library@11.3.4)(undici@8.12.3)(ws@5.2.10(bufferutil@4.1.0))(zod@4.6.7):
-    optionalDependencies:
-      '@aws-sdk/credential-provider-node': 3.972.100
-      '@smithy/hash-node': 4.5.2
-      '@smithy/signature-v4': 5.7.6
-      google-auth-library: 11.3.4
-      undici: 8.12.3
-      ws: 5.2.10(bufferutil@4.1.0)
-      zod: 4.6.7
 
   openai@7.48.0(@aws-sdk/credential-provider-node@3.972.100)(@smithy/hash-node@4.5.2)(@smithy/signature-v4@5.7.6)(google-auth-library@11.3.4)(undici@8.12.3)(ws@8.23.4(bufferutil@4.1.0))(zod@4.6.7):
     optionalDependencies:
@@ -19642,8 +19536,6 @@ snapshots:
   pure-rand@6.1.0: {}
 
   pure-rand@7.0.1: {}
-
-  q@1.5.1: {}
 
   qs@6.17.1:
     dependencies:
@@ -20398,14 +20290,13 @@ snapshots:
 
   text-hex@1.0.0: {}
 
-  thrift@0.23.0(bufferutil@4.1.0):
+  thrift@0.24.0(bufferutil@4.1.0):
     dependencies:
       browser-or-node: 1.3.0
-      isomorphic-ws: 4.0.1(ws@5.2.10(bufferutil@4.1.0))
+      isomorphic-ws: 4.0.1(ws@8.23.4(bufferutil@4.1.0))
       node-int64: 0.4.0
-      q: 1.5.1
-      uuid: 13.0.2
-      ws: 5.2.10(bufferutil@4.1.0)
+      uuid: 14.0.3
+      ws: 8.23.4(bufferutil@4.1.0)
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -20916,7 +20807,8 @@ snapshots:
 
   uuid@11.1.1: {}
 
-  uuid@13.0.2: {}
+  uuid@13.0.2:
+    optional: true
 
   uuid@14.0.3: {}
 
@@ -21133,12 +21025,6 @@ snapshots:
     dependencies:
       imurmurhash: 0.1.4
       signal-exit: 4.1.0
-
-  ws@5.2.10(bufferutil@4.1.0):
-    dependencies:
-      async-limiter: 1.0.1
-    optionalDependencies:
-      bufferutil: 4.1.0
 
   ws@8.23.4(bufferutil@4.1.0):
     optionalDependencies:
