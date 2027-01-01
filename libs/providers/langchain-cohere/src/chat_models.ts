@@ -133,6 +133,42 @@ function convertToDocuments(
   return documents;
 }
 
+/**
+ * Cohere chat accepts a string. Content-block arrays are joined from their
+ * text blocks; any other block type is rejected.
+ */
+function cohereMessageText(content: MessageContent): string {
+  if (typeof content === "string") {
+    return content;
+  }
+  if (Array.isArray(content)) {
+    let text = "";
+    for (const block of content) {
+      if (typeof block === "string") {
+        text += block;
+      } else if (block.type === "text" && typeof block.text === "string") {
+        text += block.text;
+      } else {
+        throw new Error(
+          `ChatCohere does not support non text message content. Received: ${JSON.stringify(
+            content,
+            null,
+            2
+          )}`
+        );
+      }
+    }
+    return text;
+  }
+  throw new Error(
+    `ChatCohere does not support non text message content. Received: ${JSON.stringify(
+      content,
+      null,
+      2
+    )}`
+  );
+}
+
 function convertMessageToCohereMessage(
   message: BaseMessage,
   toolResults: Cohere.ToolResult[]
@@ -154,18 +190,8 @@ function convertMessageToCohereMessage(
     }
   };
 
-  const getContent = (content: MessageContent): string => {
-    if (typeof content === "string") {
-      return content;
-    }
-    throw new Error(
-      `ChatCohere does not support non text message content. Received: ${JSON.stringify(
-        content,
-        null,
-        2
-      )}`
-    );
-  };
+  const getContent = (content: MessageContent): string =>
+    cohereMessageText(content);
 
   const getToolCall = (message: BaseMessage): Cohere.ToolCall[] => {
     if (isAIMessage(message) && message.tool_calls) {
@@ -851,7 +877,7 @@ export class ChatCohere<
       messageStr =
         toolResults.length > 0
           ? ""
-          : messages[messages.length - 1].content.toString();
+          : cohereMessageText(messages[messages.length - 1].content);
     } else {
       messageStr = "";
 
@@ -888,7 +914,7 @@ export class ChatCohere<
       for (let i = messages.length - 1; i >= 0; i -= 1) {
         const message = messages[i];
         if (message._getType().toLowerCase() === "human" && message.content) {
-          messageStr = message.content.toString();
+          messageStr = cohereMessageText(message.content);
           break;
         }
       }

@@ -1,5 +1,5 @@
 import { describe, expect, test, vi, afterEach } from "vitest";
-import { HumanMessage } from "@langchain/core/messages";
+import { HumanMessage, SystemMessage } from "@langchain/core/messages";
 import type { ChatGenerationChunk } from "@langchain/core/outputs";
 import { ChatCohere } from "../chat_models.js";
 
@@ -9,6 +9,34 @@ function createModel() {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe("content-block messages", () => {
+  test("invoke sends joined text instead of [object Object]", async () => {
+    const model = createModel();
+    const chat = vi.spyOn(model.client, "chat").mockResolvedValue({
+      text: "ok",
+      finishReason: "COMPLETE",
+    } as never);
+
+    await model.invoke([
+      new SystemMessage({
+        content: [{ type: "text", text: "be brief" }],
+      }),
+      new HumanMessage({
+        content: [
+          { type: "text", text: "hello" },
+          { type: "text", text: " cohere" },
+        ],
+      }),
+    ]);
+
+    expect(chat).toHaveBeenCalledTimes(1);
+    expect(chat.mock.calls[0][0]).toMatchObject({
+      message: "hello cohere",
+      chatHistory: [{ role: "SYSTEM", message: "be brief" }],
+    });
+  });
 });
 
 describe("finish reason response metadata", () => {
