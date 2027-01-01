@@ -40,7 +40,7 @@
     "dpdm": "^4.3.0",
     "ml-matrix": "^6.15.1",
     "rimraf": "^6.1.4",
-    "typescript": "~7.0.2",
+    "typescript": "~7.1.2",
     "vitest": "^5.1.2",
     "web-streams-polyfill": "^4.3.0"
   },

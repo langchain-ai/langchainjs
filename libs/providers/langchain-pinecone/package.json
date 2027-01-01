@@ -48,8 +48,8 @@
     "dpdm": "^4.3.0",
     "eslint": "^9.39.5",
     "langchain": "workspace:*",
-    "prettier": "^3.10.1",
-    "typescript": "~7.0.2",
+    "prettier": "^3.10.3",
+    "typescript": "~7.1.2",
     "vitest": "^5.1.2"
   },
   "publishConfig": {
