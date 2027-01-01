@@ -189,7 +189,7 @@
     "reflect-metadata": "^0.2.2",
     "rimraf": "^6.1.4",
     "typeorm": "^1.1.2",
-    "typescript": "~7.0.2",
+    "typescript": "~7.1.2",
     "typesense": "^3.2.0",
     "vitest": "^5.1.2",
     "voy-search": "0.6.3",

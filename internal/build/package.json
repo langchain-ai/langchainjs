@@ -15,7 +15,7 @@
     "rolldown": "^1.2.16",
     "tsdown": "^0.23.7",
     "type-fest": "^5.10.0",
-    "typescript": "^7.0.2",
+    "typescript": "^7.1.2",
     "unplugin-unused": "^0.6.0"
   },
   "devDependencies": {

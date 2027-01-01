@@ -30,7 +30,7 @@
     "@langchain/tsconfig": "workspace:*",
     "@tsconfig/recommended": "^1.0.14",
     "dpdm": "^4.3.0",
-    "typescript": "~7.0.2"
+    "typescript": "~7.1.2"
   },
   "peerDependencies": {
     "vitest": "^4.1.12"

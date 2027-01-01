@@ -113,7 +113,7 @@
     "release-it": "^21.1.2",
     "release-it-pnpm": "^4.6.6",
     "rimraf": "^6.1.4",
-    "typescript": "~7.0.2",
+    "typescript": "~7.1.2",
     "vitest": "^5.1.2",
     "@langchain/together-ai": "workspace:*"
   },
@@ -129,7 +129,7 @@
     "reflect-metadata": "^0.2.2",
     "tsx": "^4.23.15",
     "typeorm": "^1.1.2",
-    "typescript": "~7.0.2",
+    "typescript": "~7.1.2",
     "zod": "^4.6.6"
   }
 }
