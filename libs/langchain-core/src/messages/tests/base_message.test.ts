@@ -1,5 +1,6 @@
 import { test, describe, it, expect } from "vitest";
 import { ChatPromptTemplate } from "../../prompts/chat.js";
+import { ChatMessage, ChatMessageChunk } from "../chat.js";
 import {
   HumanMessage,
   HumanMessageChunk,
@@ -1259,6 +1260,40 @@ describe("Message like coercion", () => {
     const serialized = JSON.parse(JSON.stringify(originalMessages));
     const deserialized = serialized.map(coerceMessageLikeToMessage);
     expect(deserialized).toEqual(originalMessages);
+  });
+
+  it("should coerce serialized ChatMessage and ChatMessageChunk", () => {
+    const original = new ChatMessage({
+      role: "observer",
+      content: "noted",
+      id: "chat-1",
+    });
+    const deserialized = coerceMessageLikeToMessage(
+      JSON.parse(JSON.stringify(original))
+    );
+    expect(deserialized).toEqual(original);
+
+    const chunk = new ChatMessageChunk({
+      role: "observer",
+      content: "noted",
+    });
+    const coercedChunk = coerceMessageLikeToMessage(
+      JSON.parse(JSON.stringify(chunk))
+    );
+    expect(coercedChunk).toBeInstanceOf(ChatMessage);
+    expect((coercedChunk as ChatMessage).role).toBe("observer");
+    expect(coercedChunk.content).toBe("noted");
+  });
+
+  it("should coerce a generic chat message object", () => {
+    const coerced = coerceMessageLikeToMessage({
+      type: "generic",
+      role: "observer",
+      content: "noted",
+    });
+    expect(coerced).toBeInstanceOf(ChatMessage);
+    expect((coerced as ChatMessage).role).toBe("observer");
+    expect(coerced.content).toBe("noted");
   });
 });
 
