@@ -118,3 +118,49 @@ test("Can convert tool to OpenAI Tool format", async () => {
     },
   });
 });
+
+test("convertToOpenAITool does not mutate a plain tool definition when setting strict", async () => {
+  const tool = {
+    type: "function" as const,
+    function: {
+      name: "get_weather",
+      description: "Get the weather",
+      parameters: {
+        type: "object",
+        properties: { city: { type: "string" } },
+        required: ["city"],
+      },
+    },
+  };
+
+  const result = convertToOpenAITool(tool, { strict: true });
+
+  expect(result).toEqual({
+    type: "function",
+    function: { ...tool.function, strict: true },
+  });
+  // The caller's object must be left untouched...
+  expect(tool.function).not.toHaveProperty("strict");
+  expect(result).not.toBe(tool);
+  expect(result.function).not.toBe(tool.function);
+
+  // ...so reusing it without `strict` does not inherit the earlier value.
+  const reused = convertToOpenAITool(tool);
+  expect(reused.function).not.toHaveProperty("strict");
+});
+
+test("convertToOpenAITool can override strict on a frozen plain tool definition", async () => {
+  const tool = Object.freeze({
+    type: "function" as const,
+    function: Object.freeze({
+      name: "get_weather",
+      parameters: { type: "object", properties: {} },
+      strict: true,
+    }),
+  });
+
+  const result = convertToOpenAITool(tool, { strict: false });
+
+  expect(result.function).toEqual({ ...tool.function, strict: false });
+  expect(tool.function.strict).toBe(true);
+});
