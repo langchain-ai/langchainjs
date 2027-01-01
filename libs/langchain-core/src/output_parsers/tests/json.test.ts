@@ -294,6 +294,21 @@ describe("Markdown Streaming Scenarios", () => {
   }
 });
 
+test.each(["", "```json\n"])(
+  "emits a space-only chunk inside an unfinished JSON string with prefix %j",
+  async (prefix) => {
+    const parser = new JsonOutputParser();
+    const chunks = [`${prefix}{"text":"hello`, " ", 'world"}'];
+    if (prefix) chunks.push("\n```");
+    const result = await acc(parser.transform(streamChunks(chunks), {}));
+    expect(result).toEqual([
+      { text: "hello" },
+      { text: "hello " },
+      { text: "hello world" },
+    ]);
+  }
+);
+
 test("Handles markdown with text around code block", async () => {
   const input = [
     "Explanation:\n```json\n{",

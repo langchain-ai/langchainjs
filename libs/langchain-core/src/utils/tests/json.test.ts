@@ -1,6 +1,9 @@
 import { expect, it } from "vitest";
 import * as fs from "node:fs/promises";
-import { strictParsePartialJson as parsePartialJson } from "../json.js";
+import {
+  parseJsonMarkdown,
+  strictParsePartialJson as parsePartialJson,
+} from "../json.js";
 
 function* generateSegments(rawJson: string) {
   for (let i = 1; i < rawJson.length; i += 1) {
@@ -40,9 +43,38 @@ it("array", () => {
   expect(() => expectPartialJson("[null,}")).toThrow();
 });
 
+it("preserves spaces inside unfinished JSON strings in Markdown", () => {
+  expect(parseJsonMarkdown('{"text":"hello ')).toEqual({ text: "hello " });
+  expect(parseJsonMarkdown('```json\n{"text":"hello ')).toEqual({
+    text: "hello ",
+  });
+});
+
+it("keeps whitespace outside JSON strings and closed Markdown fences unchanged", () => {
+  expect(parseJsonMarkdown('  {"text":"hello "} \n')).toEqual({
+    text: "hello ",
+  });
+  expect(parseJsonMarkdown('{"text":"hello"  ')).toEqual({ text: "hello" });
+  expect(parseJsonMarkdown('{"count":1  ')).toEqual({ count: 1 });
+  expect(parseJsonMarkdown('```json\n{"text":"hello "}\n```')).toEqual({
+    text: "hello ",
+  });
+  expect(parseJsonMarkdown('```json\n{"text":"hello \n```')).toEqual({
+    text: "hello",
+  });
+  expect(parseJsonMarkdown('  {"text":"hello "} \n', JSON.parse)).toEqual({
+    text: "hello ",
+  });
+  expect(parseJsonMarkdown('  {"text":"hello ', (value) => value)).toBe(
+    '{"text":"hello'
+  );
+});
+
 it("strings", () => {
   expectPartialJson('"').toBe("");
   expectPartialJson('"hello').toBe("hello");
+  expectPartialJson('"hello  ').toBe("hello  ");
+  expectPartialJson('{"text":"  ').toEqual({ text: "  " });
   expectPartialJson('"hello"').toBe("hello");
 
   expectPartialJson(String.raw`"15\n\t\r`).toBe("15\n\t\r");

@@ -1,6 +1,6 @@
 export function parseJsonMarkdown(s: string, parser = parsePartialJson) {
   // oxlint-disable-next-line no-param-reassign
-  s = s.trim();
+  s = parser === parsePartialJson ? s.trimStart() : s.trim();
 
   const firstFenceIndex = s.indexOf("```");
   if (firstFenceIndex === -1) {
@@ -23,7 +23,11 @@ export function parseJsonMarkdown(s: string, parser = parsePartialJson) {
     finalContent = contentAfterFence.substring(0, closingFenceIndex);
   }
 
-  return parser(finalContent.trim());
+  return parser(
+    parser === parsePartialJson && closingFenceIndex === -1
+      ? finalContent.trimStart()
+      : finalContent.trim()
+  );
 }
 
 /**
@@ -113,7 +117,8 @@ export function strictParsePartialJson(s: string): unknown {
     }
 
     if (escaped) result += "\\";
-    return result;
+    // The end of the input is still inside a string. Restore its whitespace.
+    return result + s.slice(s.trimEnd().length);
   }
 
   function parseNumber(): number {
