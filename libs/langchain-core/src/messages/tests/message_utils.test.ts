@@ -126,6 +126,29 @@ describe("mergeMessageRuns", () => {
     ]);
   });
 
+  it("keeps the speaker name when consecutive messages are merged", () => {
+    const merged = mergeMessageRuns([
+      new HumanMessage({ content: "hello", name: "Ada", id: "1" }),
+      new HumanMessage({ content: "again", id: "2" }),
+    ]);
+
+    expect(merged).toHaveLength(1);
+    expect(merged[0].content).toBe("hello\nagain");
+    expect(merged[0].name).toBe("Ada");
+    expect(merged[0].id).toBe("1");
+  });
+
+  it("keeps a speaker name that is only on the later message", () => {
+    const merged = mergeMessageRuns([
+      new AIMessage({ content: "partial", id: "1" }),
+      new AIMessage({ content: " answer", name: "researcher", id: "2" }),
+    ]);
+
+    expect(merged).toHaveLength(1);
+    expect(merged[0].content).toBe("partial\n answer");
+    expect(merged[0].name).toBe("researcher");
+  });
+
   it("returns a runnable if no messages are passed", () => {
     const mergedMessages = mergeMessageRuns();
     expect(mergedMessages).toBeDefined();
