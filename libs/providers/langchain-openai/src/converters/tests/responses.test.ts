@@ -1835,12 +1835,115 @@ describe("convertMessagesToResponsesInput", () => {
       });
     });
 
-    it("keeps file-only tool content unchanged", () => {
+    it.each([
+      {
+        source: "base64 data",
+        file: {
+          data: "JVBERi0xLjQK",
+          mimeType: "application/pdf",
+          metadata: { filename: "report.pdf" },
+        },
+        expected: {
+          file_data: "data:application/pdf;base64,JVBERi0xLjQK",
+          filename: "report.pdf",
+        },
+      },
+      {
+        source: "a data URL",
+        file: {
+          data: "data:application/pdf;base64,JVBERi0xLjQK",
+          mimeType: "application/pdf",
+          metadata: { filename: "report.pdf" },
+        },
+        expected: {
+          file_data: "data:application/pdf;base64,JVBERi0xLjQK",
+          filename: "report.pdf",
+        },
+      },
+      {
+        source: "a file ID",
+        file: { fileId: "file-123" },
+        expected: { file_id: "file-123" },
+      },
+      {
+        source: "a URL",
+        file: {
+          url: "https://example.com/report.pdf",
+          metadata: { filename: "report.pdf" },
+        },
+        expected: {
+          file_url: "https://example.com/report.pdf",
+          filename: "report.pdf",
+        },
+      },
+    ])(
+      "converts a tool file with $source to input_file",
+      ({ file, expected }) => {
+        const result = convertMessagesToResponsesInput({
+          messages: [
+            new ToolMessage({
+              tool_call_id: "call_file",
+              content: [{ type: "file", ...file }],
+            }),
+          ],
+          zdrEnabled: false,
+          model: "gpt-5.5",
+        });
+
+        expect(result[0]).toMatchObject({
+          type: "function_call_output",
+          call_id: "call_file",
+          output: [{ type: "input_file", ...expected }],
+        });
+      }
+    );
+
+    it("converts a tool file alongside an image and text", () => {
+      const result = convertMessagesToResponsesInput({
+        messages: [
+          new ToolMessage({
+            tool_call_id: "call_file",
+            content: [
+              { type: "text", text: "Read report.pdf" },
+              { type: "image", mimeType: "image/png", data: "AAA" },
+              {
+                type: "file",
+                source_type: "base64",
+                mime_type: "application/pdf",
+                data: "JVBERi0xLjQK",
+                metadata: { filename: "report.pdf" },
+              },
+            ],
+          }),
+        ],
+        zdrEnabled: false,
+        model: "gpt-5.5",
+      });
+
+      expect(result[0]).toMatchObject({
+        type: "function_call_output",
+        call_id: "call_file",
+        output: [
+          { type: "input_text", text: "Read report.pdf" },
+          {
+            type: "input_image",
+            detail: "auto",
+            image_url: "data:image/png;base64,AAA",
+          },
+          {
+            type: "input_file",
+            file_data: "data:application/pdf;base64,JVBERi0xLjQK",
+            filename: "report.pdf",
+          },
+        ],
+      });
+    });
+
+    it("keeps a tool file without a source as a JSON string", () => {
       const content = [
         {
           type: "file",
           mimeType: "application/zip",
-          data: "AAA",
         },
       ];
       const result = convertMessagesToResponsesInput({
@@ -1884,8 +1987,8 @@ describe("convertMessagesToResponsesInput", () => {
       });
     });
 
-    it("keeps non-image blocks as JSON text next to images", () => {
-      const file = { type: "file", mimeType: "application/zip", data: "BBB" };
+    it("keeps a tool file without a source as JSON text next to an image", () => {
+      const file = { type: "file", mimeType: "application/zip" };
       const result = convertMessagesToResponsesInput({
         messages: [
           new ToolMessage({
