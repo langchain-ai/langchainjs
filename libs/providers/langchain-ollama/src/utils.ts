@@ -188,7 +188,10 @@ function convertSystemMessageToOllama(message: SystemMessage): OllamaMessage[] {
   }
 }
 
-function convertToolMessageToOllama(message: ToolMessage): OllamaMessage[] {
+function convertToolMessageToOllama(
+  message: ToolMessage,
+  toolName?: string
+): OllamaMessage[] {
   if (typeof message.content !== "string") {
     throw new Error("Non string tool message content is not supported");
   }
@@ -196,6 +199,8 @@ function convertToolMessageToOllama(message: ToolMessage): OllamaMessage[] {
     {
       role: "tool",
       content: message.content,
+      // Ollama uses `tool_name` to tell the model which tool returned this result.
+      ...(toolName ? { tool_name: toolName } : {}),
     },
   ];
 }
@@ -203,15 +208,25 @@ function convertToolMessageToOllama(message: ToolMessage): OllamaMessage[] {
 export function convertToOllamaMessages(
   messages: BaseMessage[]
 ): OllamaMessage[] {
+  // Tool messages often carry only `tool_call_id`, so look up the tool name
+  // from the AI message that made the call.
+  const toolNamesById = new Map<string, string>();
   return messages.flatMap((msg) => {
     if (HumanMessage.isInstance(msg) || ChatMessage.isInstance(msg)) {
       return convertHumanGenericMessagesToOllama(msg);
     } else if (AIMessage.isInstance(msg)) {
+      for (const toolCall of msg.tool_calls ?? []) {
+        if (toolCall.id) toolNamesById.set(toolCall.id, toolCall.name);
+      }
       return convertAMessagesToOllama(msg);
     } else if (SystemMessage.isInstance(msg)) {
       return convertSystemMessageToOllama(msg);
     } else if (ToolMessage.isInstance(msg)) {
-      return convertToolMessageToOllama(msg);
+      const toolName = msg.name ?? toolNamesById.get(msg.tool_call_id);
+      // Each call gets one result, so drop the entry once it is used. A later
+      // tool message that reuses the id then can't pick up a stale name.
+      toolNamesById.delete(msg.tool_call_id);
+      return convertToolMessageToOllama(msg, toolName);
     } else {
       throw new Error(`Unsupported message type: ${msg._getType()}`);
     }
