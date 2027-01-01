@@ -85,8 +85,18 @@ export function convertToOpenAITool(
   }
 
   if (fieldsCopy?.strict !== undefined) {
-    // oxlint-disable-next-line @typescript-eslint/no-explicit-any
-    (toolDef.function as any).strict = fieldsCopy.strict;
+    // Return a copy instead of mutating `toolDef`: for a plain tool
+    // definition `toolDef` is the caller's own object, so assigning
+    // `strict` in place would leak into later calls that reuse it
+    // (and would throw for a frozen definition).
+    toolDef = {
+      ...toolDef,
+      function: {
+        ...toolDef.function,
+        strict: fieldsCopy.strict,
+        // oxlint-disable-next-line @typescript-eslint/no-explicit-any
+      } as any,
+    };
   }
 
   return toolDef;
