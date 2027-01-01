@@ -318,7 +318,7 @@ export class ChatXAIResponses<
       }
     } finally {
       // Closes the connection when the caller stops early or an event throws.
-      void reader.cancel().catch(() => {});
+      reader.cancel().catch(() => {});
       reader.releaseLock();
     }
   }
