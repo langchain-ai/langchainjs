@@ -8,6 +8,8 @@ import {
 } from "./base.js";
 import { getTranslator } from "./block_translators/index.js";
 import { ContentBlock } from "./content/index.js";
+import type { FinishReason } from "../language_models/event.js";
+import { resolveNormalizedFinishReason } from "../language_models/finish_reason.js";
 import {
   $InferMessageContent,
   $InferMessageProperty,
@@ -199,6 +201,19 @@ export class AIMessage<TStructure extends MessageStructure = MessageStructure>
 
   static lc_name() {
     return "AIMessage";
+  }
+
+  /**
+   * The standard reason the model stopped. Uses the `normalized_finish_reason`
+   * the integration set in `response_metadata`, or else derives it from the
+   * provider's raw finish reason. `message-finish` stream events carry the
+   * same value.
+   */
+  get normalizedFinishReason(): FinishReason | undefined {
+    return resolveNormalizedFinishReason(this.response_metadata, {
+      hasToolCalls: (this.tool_calls?.length ?? 0) > 0,
+      hasRefusal: this.contentBlocks.some((block) => block.type === "refusal"),
+    });
   }
 
   get contentBlocks(): Array<ContentBlock.Standard> {
@@ -427,6 +442,19 @@ export class AIMessageChunk<
 
   static lc_name() {
     return "AIMessageChunk";
+  }
+
+  /**
+   * The standard reason the model stopped. Uses the `normalized_finish_reason`
+   * the integration set in `response_metadata`, or else derives it from the
+   * provider's raw finish reason. `message-finish` stream events carry the
+   * same value.
+   */
+  get normalizedFinishReason(): FinishReason | undefined {
+    return resolveNormalizedFinishReason(this.response_metadata, {
+      hasToolCalls: (this.tool_calls?.length ?? 0) > 0,
+      hasRefusal: this.contentBlocks.some((block) => block.type === "refusal"),
+    });
   }
 
   get contentBlocks(): Array<ContentBlock.Standard> {

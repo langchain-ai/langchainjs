@@ -1,7 +1,8 @@
 import { AIMessage } from "../ai.js";
 import { ContentBlock } from "../content/index.js";
 import type { StandardContentBlockTranslator } from "./index.js";
-import { _isString } from "./utils.js";
+import type { FinishReason } from "../../language_models/event.js";
+import { _isString, _mapFinishReason } from "./utils.js";
 
 /**
  * Converts an Ollama AI message to an array of v1 standard content blocks.
@@ -82,4 +83,20 @@ export function convertToV1FromOllamaMessage(
 export const ChatOllamaTranslator: StandardContentBlockTranslator = {
   translateContent: convertToV1FromOllamaMessage,
   translateContentChunk: convertToV1FromOllamaMessage,
+  translateFinishReason: translateOllamaFinishReason,
 };
+
+const OLLAMA_DONE_REASONS: Readonly<Record<string, FinishReason>> = {
+  stop: "stop",
+  length: "length",
+};
+
+/**
+ * Maps Ollama's `done_reason` onto the standard finish reason.
+ * @internal
+ */
+export function translateOllamaFinishReason(
+  metadata: Record<string, unknown>
+): FinishReason | undefined {
+  return _mapFinishReason(metadata.done_reason, OLLAMA_DONE_REASONS);
+}

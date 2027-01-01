@@ -2,7 +2,9 @@ import { AIMessage } from "../ai.js";
 import { ContentBlock } from "../content/index.js";
 import { KNOWN_BLOCK_TYPES } from "../content/tools.js";
 import type { StandardContentBlockTranslator } from "./index.js";
+import type { FinishReason } from "../../language_models/event.js";
 import {
+  _mapFinishReason,
   _isArray,
   _isBytesArray,
   _isContentBlock,
@@ -358,4 +360,27 @@ function convertToV1FromChatBedrockConverseMessage(
 export const ChatBedrockConverseTranslator: StandardContentBlockTranslator = {
   translateContent: convertToV1FromChatBedrockConverseMessage,
   translateContentChunk: convertToV1FromChatBedrockConverseMessage,
+  translateFinishReason: translateBedrockConverseFinishReason,
 };
+
+const CONVERSE_FINISH_REASONS: Readonly<Record<string, FinishReason>> = {
+  end_turn: "stop",
+  stop_sequence: "stop",
+  max_tokens: "length",
+  tool_use: "tool_call",
+  guardrail_intervened: "content_filter",
+  content_filtered: "content_filter",
+  model_context_window_exceeded: "context_exceeded",
+  malformed_model_output: "error",
+  malformed_tool_use: "error",
+};
+
+/**
+ * Maps Bedrock Converse's `stopReason` onto the standard finish reason.
+ * @internal
+ */
+export function translateBedrockConverseFinishReason(
+  metadata: Record<string, unknown>
+): FinishReason | undefined {
+  return _mapFinishReason(metadata.stopReason, CONVERSE_FINISH_REASONS);
+}

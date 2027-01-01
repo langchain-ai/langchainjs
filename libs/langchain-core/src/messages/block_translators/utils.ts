@@ -1,4 +1,17 @@
 import type { ContentBlock } from "../content/index.js";
+import type { FinishReason } from "../../language_models/event.js";
+
+/**
+ * Looks up a provider's raw finish reason, ignoring missing or non-string values.
+ * @internal
+ */
+export function _mapFinishReason(
+  raw: unknown,
+  table: Readonly<Record<string, FinishReason>>
+): FinishReason | undefined {
+  if (typeof raw !== "string" || raw === "") return undefined;
+  return Object.hasOwn(table, raw) ? table[raw] : "other";
+}
 
 export function _isContentBlock<T extends string>(
   block: unknown,

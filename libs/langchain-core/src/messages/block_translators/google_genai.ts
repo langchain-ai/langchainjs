@@ -1,7 +1,13 @@
 import { AIMessage } from "../ai.js";
 import { ContentBlock } from "../content/index.js";
 import type { StandardContentBlockTranslator } from "./index.js";
-import { _isContentBlock, _isObject, _isString } from "./utils.js";
+import type { FinishReason } from "../../language_models/event.js";
+import {
+  _isContentBlock,
+  _isObject,
+  _isString,
+  _mapFinishReason,
+} from "./utils.js";
 
 function convertToV1FromChatGoogleMessage(
   message: AIMessage
@@ -83,4 +89,40 @@ function convertToV1FromChatGoogleMessage(
 export const ChatGoogleGenAITranslator: StandardContentBlockTranslator = {
   translateContent: convertToV1FromChatGoogleMessage,
   translateContentChunk: convertToV1FromChatGoogleMessage,
+  translateFinishReason: translateGeminiFinishReason,
 };
+
+const GEMINI_FINISH_REASONS: Readonly<Record<string, FinishReason>> = {
+  stop: "stop",
+  max_tokens: "length",
+  safety: "refusal",
+  blocklist: "refusal",
+  prohibited_content: "refusal",
+  recitation: "content_filter",
+  language: "content_filter",
+  spii: "content_filter",
+  image_safety: "content_filter",
+  image_prohibited_content: "content_filter",
+  image_recitation: "content_filter",
+  escalation: "content_filter",
+  pup_limited_disabled: "content_filter",
+  malformed_function_call: "error",
+  malformed_response: "error",
+};
+
+/**
+ * Maps Gemini's finish reason onto the standard finish reason. LangChain.js
+ * stores it as `finishReason`, LangChain Python as `finish_reason`; both use
+ * the upper-case enum name.
+ * @internal
+ */
+export function translateGeminiFinishReason(
+  metadata: Record<string, unknown>
+): FinishReason | undefined {
+  const raw = metadata.finish_reason ?? metadata.finishReason;
+  if (typeof raw !== "string") return undefined;
+  return _mapFinishReason(
+    raw.toLowerCase().replace(/-/g, "_"),
+    GEMINI_FINISH_REASONS
+  );
+}

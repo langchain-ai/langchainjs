@@ -1,8 +1,10 @@
 import type { ContentBlock } from "../content/index.js";
 import type { AIMessageChunk, AIMessage } from "../ai.js";
 import type { StandardContentBlockTranslator } from "./index.js";
+import type { FinishReason } from "../../language_models/event.js";
 import { convertToV1FromOpenAIDataBlock, isOpenAIDataBlock } from "./data.js";
 import {
+  _mapFinishReason,
   _isArray,
   _isContentBlock,
   _isObject,
@@ -702,4 +704,58 @@ export const ChatOpenAITranslator: StandardContentBlockTranslator = {
     }
     return convertToV1FromResponsesChunk(message);
   },
+  translateFinishReason: translateOpenAIFinishReason,
 };
+
+const CHAT_COMPLETIONS_FINISH_REASONS: Readonly<Record<string, FinishReason>> =
+  {
+    stop: "stop",
+    length: "length",
+    tool_calls: "tool_call",
+    function_call: "tool_call",
+    content_filter: "content_filter",
+  };
+
+const RESPONSES_INCOMPLETE_REASONS: Readonly<Record<string, FinishReason>> = {
+  max_output_tokens: "length",
+  content_filter: "content_filter",
+};
+
+/**
+ * Maps a Chat Completions `finish_reason` onto the standard finish reason.
+ * @internal
+ */
+export function translateChatCompletionsFinishReason(
+  metadata: Record<string, unknown>
+): FinishReason | undefined {
+  return _mapFinishReason(
+    metadata.finish_reason,
+    CHAT_COMPLETIONS_FINISH_REASONS
+  );
+}
+
+/**
+ * Maps an OpenAI finish reason onto the standard finish reason. The Responses
+ * API reports `status` and, when incomplete, `incomplete_details`.
+ * @internal
+ */
+export function translateOpenAIFinishReason(
+  metadata: Record<string, unknown>
+): FinishReason | undefined {
+  const { status } = metadata;
+  if (typeof status !== "string" || status === "") {
+    return translateChatCompletionsFinishReason(metadata);
+  }
+  if (status === "completed") return "stop";
+  if (status === "incomplete") {
+    const details = metadata.incomplete_details;
+    const reason =
+      typeof details === "object" && details !== null
+        ? (details as Record<string, unknown>).reason
+        : undefined;
+    return _mapFinishReason(reason, RESPONSES_INCOMPLETE_REASONS) ?? "other";
+  }
+  if (status === "failed") return "error";
+  if (status === "in_progress" || status === "queued") return undefined;
+  return "other";
+}

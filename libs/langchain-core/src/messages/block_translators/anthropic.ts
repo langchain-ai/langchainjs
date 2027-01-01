@@ -2,7 +2,9 @@ import type { StandardContentBlockTranslator } from "./index.js";
 import type { ContentBlock } from "../content/index.js";
 import type { AIMessageChunk, AIMessage } from "../ai.js";
 import type { BaseMessage, BaseMessageChunk } from "../base.js";
+import type { FinishReason } from "../../language_models/event.js";
 import {
+  _mapFinishReason,
   _isArray,
   _isContentBlock,
   _isNumber,
@@ -610,6 +612,7 @@ function refusalFromStopDetails(details: unknown): ContentBlock.Refusal {
 export const ChatAnthropicTranslator: StandardContentBlockTranslator = {
   translateContent: convertToV1FromAnthropicMessage,
   translateContentChunk: convertToV1FromAnthropicMessage,
+  translateFinishReason: translateAnthropicFinishReason,
 };
 
 function _isAIMessageChunk(message: unknown): message is AIMessageChunk {
@@ -618,4 +621,25 @@ function _isAIMessageChunk(message: unknown): message is AIMessageChunk {
     typeof (message as BaseMessageChunk).concat === "function" &&
     (message as BaseMessageChunk)._getType() === "ai"
   );
+}
+
+export const ANTHROPIC_FINISH_REASONS: Readonly<Record<string, FinishReason>> =
+  {
+    end_turn: "stop",
+    stop_sequence: "stop",
+    max_tokens: "length",
+    tool_use: "tool_call",
+    refusal: "refusal",
+    model_context_window_exceeded: "context_exceeded",
+    schema_enforcement_failed: "error",
+  };
+
+/**
+ * Maps Anthropic's `stop_reason` onto the standard finish reason.
+ * @internal
+ */
+export function translateAnthropicFinishReason(
+  metadata: Record<string, unknown>
+): FinishReason | undefined {
+  return _mapFinishReason(metadata.stop_reason, ANTHROPIC_FINISH_REASONS);
 }
