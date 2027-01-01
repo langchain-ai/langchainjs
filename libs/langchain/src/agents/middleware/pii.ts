@@ -461,6 +461,63 @@ function processContent(
 }
 
 /**
+ * Walk a tool call's arguments and apply the rule to every string value.
+ *
+ * Tool arguments are the most direct way for a model to hand PII to another
+ * system, so they are checked like message text. Object and array nesting is
+ * preserved; only the strings that match are rewritten.
+ *
+ * Numbers are matched on their string form. A match on a number throws for
+ * every strategy: rewriting it would have to return a string where the tool's
+ * schema declares a number, so the call is rejected rather than passed through.
+ */
+function processArguments(
+  value: unknown,
+  rule: ResolvedRedactionRule
+): { args: unknown; matched: boolean } {
+  if (typeof value === "string") {
+    const { content, matches } = processContent(value, rule);
+    return { args: content, matched: matches.length > 0 };
+  }
+
+  if (typeof value === "number") {
+    const matches = rule.detector(String(value));
+    if (matches.length === 0) {
+      return { args: value, matched: false };
+    }
+    // A number cannot be rewritten in place: redact, mask and hash would all
+    // have to turn it into a string and break the tool's schema. Fail closed
+    // for every strategy rather than pass a detected value through unhandled.
+    throw new PIIDetectionError(rule.piiType, matches);
+  }
+
+  if (Array.isArray(value)) {
+    let matched = false;
+    const next = value.map((item) => {
+      const result = processArguments(item, rule);
+      matched = matched || result.matched;
+      return result.args;
+    });
+    return { args: matched ? next : value, matched };
+  }
+
+  if (value !== null && typeof value === "object") {
+    let matched = false;
+    const next: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(
+      value as Record<string, unknown>
+    )) {
+      const result = processArguments(item, rule);
+      matched = matched || result.matched;
+      next[key] = result.args;
+    }
+    return { args: matched ? next : value, matched };
+  }
+
+  return { args: value, matched: false };
+}
+
+/**
  * Creates a middleware that detects and handles personally identifiable information (PII)
  * in conversations.
  *
@@ -488,6 +545,10 @@ function processContent(
  * | `redact` | No                  | General compliance, log sanitization    |
  * | `mask`   | No                  | Human readability, customer service UIs |
  * | `hash`   | Yes (pseudonymous)  | Analytics, debugging                    |
+ *
+ * Tool call arguments are scanned like message text. A numeric argument is matched on its
+ * string form; because a number cannot be rewritten in place, any match rejects the call for
+ * every strategy, `redact`, `mask` and `hash` included, instead of silently passing it through.
  *
  * @param piiType - Type of PII to detect. Can be a built-in type (`email`, `credit_card`, `ip`, `mac_address`, `url`) or a custom type name.
  * @param options - Configuration options
@@ -688,18 +749,55 @@ export function piiMiddleware(
         }
       }
 
-      if (lastAiIdx === null || !lastAiMsg || !lastAiMsg.content) {
+      if (lastAiIdx === null || !lastAiMsg) {
         return;
       }
 
-      // Detect PII in message content
-      const content = String(lastAiMsg.content);
-      const { content: newContent, matches } = processContent(
-        content,
-        resolvedRule
+      let newContent = lastAiMsg.content;
+      let anyModified = false;
+
+      // Detect PII in message content. A message that only carries tool calls
+      // usually has empty content, so an empty message is still inspected below
+      // instead of returning early.
+      if (lastAiMsg.content) {
+        const { content, matches } = processContent(
+          String(lastAiMsg.content),
+          resolvedRule
+        );
+        if (matches.length > 0) {
+          newContent = content;
+          anyModified = true;
+        }
+      }
+
+      // Tool call arguments carry the same data as the message text.
+      const toolCalls = (lastAiMsg.tool_calls ?? []).map((toolCall) => {
+        const { args, matched } = processArguments(toolCall.args, resolvedRule);
+        if (!matched) {
+          return toolCall;
+        }
+        anyModified = true;
+        return { ...toolCall, args: args as Record<string, unknown> };
+      });
+
+      const invalidToolCalls = (lastAiMsg.invalid_tool_calls ?? []).map(
+        (toolCall) => {
+          if (typeof toolCall.args !== "string") {
+            return toolCall;
+          }
+          const { args, matched } = processArguments(
+            toolCall.args,
+            resolvedRule
+          );
+          if (!matched) {
+            return toolCall;
+          }
+          anyModified = true;
+          return { ...toolCall, args: args as string };
+        }
       );
 
-      if (matches.length === 0) {
+      if (!anyModified) {
         return;
       }
 
@@ -708,7 +806,11 @@ export function piiMiddleware(
         content: newContent,
         id: lastAiMsg.id,
         name: lastAiMsg.name,
-        tool_calls: lastAiMsg.tool_calls,
+        tool_calls: toolCalls,
+        invalid_tool_calls: invalidToolCalls,
+        additional_kwargs: lastAiMsg.additional_kwargs,
+        response_metadata: lastAiMsg.response_metadata,
+        usage_metadata: lastAiMsg.usage_metadata,
       });
 
       // Return updated messages
