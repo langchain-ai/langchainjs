@@ -38,7 +38,7 @@
     "@langchain/standard-tests": "workspace:*",
     "@langchain/tsconfig": "workspace:*",
     "@tsconfig/recommended": "^1.0.14",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "^5.1.2",
     "dotenv": "^18.0.9",
     "dpdm": "^4.3.0",
