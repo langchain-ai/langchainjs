@@ -58,6 +58,16 @@ describe("isPrivateIp", () => {
     expect(isPrivateIp("fc00::1")).toBe(true); // Unique Local Address
     expect(isPrivateIp("fe80::1")).toBe(true); // Link-local
     expect(isPrivateIp("ff00::1")).toBe(true); // Multicast
+    expect(isPrivateIp("::")).toBe(true); // Unspecified
+  });
+
+  test("should reject bracketed IPv6 private/loopback/metadata URLs", () => {
+    expect(isSafeUrl("https://[::1]/")).toBe(false);
+    expect(isSafeUrl("https://[fe80::1]/")).toBe(false);
+    expect(isSafeUrl("https://[fc00::1]/")).toBe(false);
+    expect(isSafeUrl("https://[::]/")).toBe(false);
+    expect(isSafeUrl("https://[::ffff:127.0.0.1]/")).toBe(false);
+    expect(isSafeUrl("https://[::ffff:169.254.169.254]/")).toBe(false);
   });
 
   test("should handle IPv6 public addresses", () => {
