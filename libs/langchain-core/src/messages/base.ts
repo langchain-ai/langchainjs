@@ -162,7 +162,7 @@ function mergeContentImpl(
       return [
         ...firstContent,
         {
-          type: "file",
+          type: "text",
           source_type: "text",
           text: secondContent,
         },
