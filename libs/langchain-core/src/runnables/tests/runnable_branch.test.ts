@@ -126,3 +126,13 @@ test("RunnableBranch invoke", async () => {
   expect(chunks2.length).toBeGreaterThan(1);
   expect(chunks2.join("")).toContain("GENERAL");
 });
+
+test("RunnableBranch keeps a falsy result from the branch that matched", async () => {
+  // The default branch was chosen whenever the matched branch produced a falsy value, so
+  // a branch that answers 0, "" or false was silently replaced by the fallback.
+  const branch = RunnableBranch.from([
+    [(x: number) => x === 0, () => 0],
+    (x: number) => x + 1,
+  ]);
+  await expect(branch.invoke(0)).resolves.toBe(0);
+});
