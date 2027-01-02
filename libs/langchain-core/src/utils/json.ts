@@ -120,9 +120,17 @@ export function strictParsePartialJson(s: string): unknown {
     const start = pos;
     let numStr = "";
 
+    // A digit can still arrive in a later chunk only at the end of the buffer.
+    function expectDigitOrEnd() {
+      if (pos < buffer.length && (buffer[pos] < "0" || buffer[pos] > "9")) {
+        throw new Error(`Invalid number at position ${start}`);
+      }
+    }
+
     if (buffer[pos] === "-") {
       numStr += "-";
       pos += 1;
+      expectDigitOrEnd();
     }
 
     if (pos < buffer.length && buffer[pos] === "0") {
@@ -144,6 +152,7 @@ export function strictParsePartialJson(s: string): unknown {
     if (pos < buffer.length && buffer[pos] === ".") {
       numStr += ".";
       pos += 1;
+      expectDigitOrEnd();
       while (pos < buffer.length && buffer[pos] >= "0" && buffer[pos] <= "9") {
         numStr += buffer[pos];
         pos += 1;
@@ -157,6 +166,7 @@ export function strictParsePartialJson(s: string): unknown {
         numStr += buffer[pos];
         pos += 1;
       }
+      expectDigitOrEnd();
       while (pos < buffer.length && buffer[pos] >= "0" && buffer[pos] <= "9") {
         numStr += buffer[pos];
         pos += 1;
