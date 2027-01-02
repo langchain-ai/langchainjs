@@ -1,6 +1,8 @@
 import { test, expect, describe } from "vitest";
 import { ChatModelStream } from "@langchain/core/language_models/stream";
+import { HumanMessage } from "@langchain/core/messages";
 import { convertAnthropicStream } from "../stream_events.js";
+import { _convertMessagesToAnthropicPayload } from "../message_inputs.js";
 
 interface StreamOverrides {
   cost?: unknown;
@@ -82,13 +84,16 @@ describe("convertAnthropicStream", () => {
 
     expect(messageFinish(events).responseMetadata).toEqual({
       usage: { cost: 0.0123 },
+      model_provider: "anthropic",
     });
   });
 
-  test("adds no response metadata when no cost is present", async () => {
+  test("adds only the provider to the response metadata when no cost is present", async () => {
     const events = await convert();
 
-    expect(messageFinish(events).responseMetadata).toEqual({});
+    expect(messageFinish(events).responseMetadata).toEqual({
+      model_provider: "anthropic",
+    });
   });
 
   test.each([
@@ -97,7 +102,9 @@ describe("convertAnthropicStream", () => {
   ])("ignores $case", async ({ cost }) => {
     const events = await convert({ cost });
 
-    expect(messageFinish(events).responseMetadata).toEqual({});
+    expect(messageFinish(events).responseMetadata).toEqual({
+      model_provider: "anthropic",
+    });
   });
 
   test("leaves the rest of the message-finish event untouched", async () => {
@@ -114,6 +121,7 @@ describe("convertAnthropicStream", () => {
 
     expect(messageFinish(events).responseMetadata).toEqual({
       usage: { cost: 0.0123 },
+      model_provider: "anthropic",
     });
     expect(messageFinish(events).usage).toBeUndefined();
   });
@@ -157,6 +165,54 @@ describe("convertAnthropicStream", () => {
 
     expect(message.response_metadata.usage).toEqual({ cost: 0.0123 });
     expect(message.usage_metadata?.output_tokens).toBe(42);
+  });
+
+  test("a streamed thinking block is sent back as a thinking block", async () => {
+    const source = (async function* () {
+      for (const event of rawEvents()) {
+        if (event.type === "content_block_start") {
+          yield {
+            type: "content_block_start",
+            index: 0,
+            content_block: { type: "thinking", thinking: "", signature: "" },
+          };
+          yield {
+            type: "content_block_delta",
+            index: 0,
+            delta: { type: "thinking_delta", thinking: "step one" },
+          };
+          yield {
+            type: "content_block_delta",
+            index: 0,
+            delta: { type: "signature_delta", signature: "sig-123" },
+          };
+          yield { type: "content_block_stop", index: 0 };
+          yield { ...event, index: 1 };
+        } else if (
+          event.type === "content_block_delta" ||
+          event.type === "content_block_stop"
+        ) {
+          yield { ...event, index: 1 };
+        } else {
+          yield event;
+        }
+      }
+    })();
+    const message = await new ChatModelStream(
+      // oxlint-disable-next-line @typescript-eslint/no-explicit-any
+      convertAnthropicStream(source as any) as any
+    );
+
+    expect(message.response_metadata.model_provider).toBe("anthropic");
+    const payload = _convertMessagesToAnthropicPayload([
+      new HumanMessage("hi"),
+      message,
+      new HumanMessage("and then?"),
+    ]);
+    expect(payload.messages[1].content).toEqual([
+      { type: "thinking", thinking: "step one", signature: "sig-123" },
+      expect.objectContaining({ type: "text", text: "hello" }),
+    ]);
   });
 
   test("message-finish keeps message_start fields the delta leaves out", async () => {
