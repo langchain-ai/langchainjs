@@ -40,7 +40,9 @@ export interface AIMessageFields<
 > extends BaseMessageFields<TStructure, "ai"> {
   tool_calls?: $InferToolCalls<TStructure>[];
   invalid_tool_calls?: InvalidToolCall[];
-  usage_metadata?: $InferMessageProperty<TStructure, "ai", "usage_metadata">;
+  usage_metadata?:
+    | $InferMessageProperty<TStructure, "ai", "usage_metadata">
+    | undefined;
 }
 
 export class AIMessage<TStructure extends MessageStructure = MessageStructure>

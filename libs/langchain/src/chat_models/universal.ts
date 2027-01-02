@@ -555,7 +555,7 @@ export class ConfigurableModel<
    * @returns {RunnableBinding<RunInput, RunOutput, CallOptions>} A new RunnableBinding with the bound config.
    */
   withConfig(
-    config?: RunnableConfig
+    config?: RunnableConfig | Partial<CallOptions>
   ): RunnableBinding<RunInput, AIMessageChunk, CallOptions> {
     const mergedConfig: RunnableConfig = { ...(config || {}) };
     const modelParams = this._modelParams(mergedConfig);

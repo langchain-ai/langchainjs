@@ -93,7 +93,7 @@ export declare interface OpenAIBaseInput {
    * `openai.createCompletion`} that are not explicitly specified on this class.
    */
   // oxlint-disable-next-line @typescript-eslint/no-explicit-any
-  modelKwargs?: Record<string, any>;
+  modelKwargs?: Record<string, any> | undefined;
 
   /**
    * List of stop words to use when generating
@@ -209,7 +209,7 @@ export interface OpenAIChatInput extends OpenAIBaseInput {
    *
    * @default false
    */
-  zdrEnabled?: boolean;
+  zdrEnabled?: boolean | undefined;
 
   /**
    * Service tier to use for this request. Can be "auto", "default", or "flex" or "priority".

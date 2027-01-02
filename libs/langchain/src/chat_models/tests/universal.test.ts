@@ -1,3 +1,8 @@
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatOpenAI } from "@langchain/openai";
 import type { ChatAnthropic } from "@langchain/anthropic";
@@ -266,5 +271,197 @@ describe("initChatModel providers", () => {
     });
 
     expect(chat).toBeInstanceOf(RecordingChatModel);
+  });
+});
+
+describe("ConfigurableModel.withConfig strict type compatibility", () => {
+  const testDir = path.dirname(fileURLToPath(import.meta.url));
+  const pkgRoot = fs.realpathSync(path.resolve(testDir, "../../.."));
+  const pkgDistDir = path.resolve(pkgRoot, "dist");
+  const coreDistDir = path.resolve(pkgRoot, "../langchain-core/dist");
+  const universalDts = path.resolve(pkgDistDir, "chat_models/universal.d.ts");
+  const tscScript = path.resolve(pkgRoot, "node_modules/typescript/bin/tsc");
+
+  function isPathInside(targetPath: string, parentDir: string): boolean {
+    const rel = path.relative(parentDir, targetPath);
+    return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+  }
+
+  const knownUnrelatedDependencyDiagnostics: ReadonlyArray<{
+    code: string;
+    matchesFile: (resolvedFile: string, normalizedFile: string) => boolean;
+  }> = [
+    {
+      code: "TS2416",
+      matchesFile: (resolvedFile) =>
+        isPathInside(resolvedFile, coreDistDir) &&
+        path.relative(coreDistDir, resolvedFile).split(path.sep).join("/") ===
+          "tools/index.d.ts",
+    },
+    {
+      code: "TS2550",
+      matchesFile: (resolvedFile) =>
+        isPathInside(resolvedFile, coreDistDir) &&
+        path.relative(coreDistDir, resolvedFile).split(path.sep).join("/") ===
+          "utils/stream.d.ts",
+    },
+    {
+      code: "TS2420",
+      matchesFile: (_resolvedFile, normalizedFile) =>
+        normalizedFile.endsWith("/node_modules/langsmith/lib/run_trees.d.mts"),
+    },
+  ];
+
+  function isAllowedUnrelatedDependencyDiagnostic(
+    line: string,
+    cwd: string
+  ): boolean {
+    const match = line.match(/^(.+?)\(\d+,\d+\): error (TS\d+):/);
+    if (!match) {
+      return false;
+    }
+    const resolvedFile = path.resolve(cwd, match[1]);
+    if (
+      isPathInside(resolvedFile, cwd) ||
+      isPathInside(resolvedFile, pkgDistDir)
+    ) {
+      return false;
+    }
+    const normalizedFile = resolvedFile.split(path.sep).join("/");
+    const code = match[2];
+    return knownUnrelatedDependencyDiagnostics.some(
+      (entry) =>
+        entry.code === code && entry.matchesFile(resolvedFile, normalizedFile)
+    );
+  }
+
+  function compileFixture(options: {
+    exactOptionalPropertyTypes: boolean;
+    skipLibCheck: boolean;
+  }) {
+    expect(
+      fs.existsSync(universalDts),
+      `Expected built declaration file at ${universalDts}`
+    ).toBe(true);
+    expect(
+      fs.existsSync(tscScript),
+      `Expected TypeScript CLI script at ${tscScript}`
+    ).toBe(true);
+
+    const tmpDir = fs.realpathSync(
+      fs.mkdtempSync(path.join(os.tmpdir(), "langchain-eopt-"))
+    );
+    try {
+      const fixturePath = path.join(tmpDir, "check.ts");
+      const tsconfigPath = path.join(tmpDir, "tsconfig.json");
+      fs.writeFileSync(
+        fixturePath,
+        [
+          "import {",
+          "  initChatModel,",
+          "  type ConfigurableModel,",
+          "  type ConfigurableChatModelCallOptions,",
+          '} from "langchain/chat_models/universal";',
+          'import type { RunnableConfig } from "@langchain/core/runnables";',
+          "",
+          "export async function existingCallers<",
+          "  C extends ConfigurableChatModelCallOptions",
+          ">(",
+          "  name: string,",
+          "  runnableConfig: RunnableConfig,",
+          "  partialOptions: Partial<C>,",
+          "  concreteModel: ConfigurableModel",
+          ") {",
+          "  const genericModel = await initChatModel<string, C>(name);",
+          "  genericModel.withConfig();",
+          '  genericModel.withConfig({ tags: ["batch"] });',
+          "  genericModel.withConfig(runnableConfig);",
+          "  genericModel.withConfig(partialOptions);",
+          "",
+          "  concreteModel.withConfig();",
+          '  concreteModel.withConfig({ tags: ["batch"], runName: "test" });',
+          "  concreteModel.withConfig(runnableConfig);",
+          "  concreteModel.withConfig({ timeout: 1000 });",
+          "}",
+          "",
+        ].join("\n")
+      );
+      fs.writeFileSync(
+        tsconfigPath,
+        JSON.stringify(
+          {
+            compilerOptions: {
+              target: "ES2022",
+              module: "NodeNext",
+              moduleResolution: "NodeNext",
+              strict: true,
+              exactOptionalPropertyTypes: options.exactOptionalPropertyTypes,
+              noEmit: true,
+              skipLibCheck: options.skipLibCheck,
+              paths: {
+                "langchain/chat_models/universal": [universalDts],
+                "@langchain/core/*": [path.join(coreDistDir, "*")],
+              },
+            },
+            include: ["check.ts"],
+          },
+          null,
+          2
+        )
+      );
+      const result = spawnSync(
+        process.execPath,
+        [tscScript, "--pretty", "false", "-p", tsconfigPath],
+        {
+          cwd: tmpDir,
+          encoding: "utf8",
+        }
+      );
+      return {
+        cwd: tmpDir,
+        status: result.status,
+        signal: result.signal,
+        error: result.error,
+        output: `${result.stdout ?? ""}\n${result.stderr ?? ""}`,
+      };
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  }
+
+  function assertCompilerCompleted(result: ReturnType<typeof compileFixture>) {
+    expect(result.error, result.output).toBeUndefined();
+    expect(result.signal, result.output).toBeNull();
+    expect(result.status, result.output).not.toBeNull();
+  }
+
+  it.each([true, false])(
+    "type-checks existing and generic withConfig callers with exactOptionalPropertyTypes=%s",
+    (exactOptionalPropertyTypes) => {
+      const result = compileFixture({
+        exactOptionalPropertyTypes,
+        skipLibCheck: true,
+      });
+      assertCompilerCompleted(result);
+      expect(result.status, result.output).toBe(0);
+    }
+  );
+
+  it("emits no declaration errors in universal.d.ts with exactOptionalPropertyTypes=true", () => {
+    const result = compileFixture({
+      exactOptionalPropertyTypes: true,
+      skipLibCheck: false,
+    });
+    assertCompilerCompleted(result);
+    const diagnosticLines = result.output
+      .split(/\r?\n/)
+      .filter((line) => /\berror TS\d+:/.test(line));
+    if (result.status !== 0) {
+      expect(diagnosticLines.length, result.output).toBeGreaterThan(0);
+    }
+    const unexpectedDiagnostics = diagnosticLines.filter(
+      (line) => !isAllowedUnrelatedDependencyDiagnostic(line, result.cwd)
+    );
+    expect(unexpectedDiagnostics, result.output).toEqual([]);
   });
 });
