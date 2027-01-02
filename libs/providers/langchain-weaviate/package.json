@@ -16,7 +16,7 @@
     "type": "git",
     "url": "git+ssh://git@github.com/langchain-ai/langchainjs.git"
   },
-  "homepage": "https://github.com/langchain-ai/langchainjs/tree/main/libs/community/langchain-weaviate/",
+  "homepage": "https://github.com/langchain-ai/langchainjs/tree/main/libs/providers/langchain-weaviate/",
   "scripts": {
     "build": "turbo build:compile --filter @langchain/weaviate --output-logs new-only",
     "build:compile": "tsdown",
