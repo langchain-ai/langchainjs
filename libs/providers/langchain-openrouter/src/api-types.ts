@@ -4,6 +4,15 @@
 // Every type lives inside the `OpenRouter` namespace so consumers can
 // reference them as `OpenRouter.ChatResponse`, etc.
 
+export const REASONING_DETAIL_FORMATS = [
+  "unknown",
+  "openai-responses-v1",
+  "azure-openai-responses-v1",
+  "xai-responses-v1",
+  "anthropic-claude-v1",
+  "google-gemini-v1",
+] as const;
+
 export namespace OpenRouter {
   // ═══════════════════════════════════════════════════════════════════════
   // Primitive aliases
@@ -129,12 +138,7 @@ export namespace OpenRouter {
     | (string & {});
 
   export type ReasoningDetailFormat =
-    | "unknown"
-    | "openai-responses-v1"
-    | "azure-openai-responses-v1"
-    | "xai-responses-v1"
-    | "anthropic-claude-v1"
-    | "google-gemini-v1"
+    | (typeof REASONING_DETAIL_FORMATS)[number]
     | (string & {});
 
   // ═══════════════════════════════════════════════════════════════════════

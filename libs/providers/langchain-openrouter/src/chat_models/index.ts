@@ -553,6 +553,7 @@ export class ChatOpenRouter extends BaseChatModel<
 
     const reader = stream.getReader();
     let defaultRole: string | undefined;
+    const seenReasoningFormats = new Set<string>();
 
     try {
       while (true) {
@@ -566,7 +567,8 @@ export class ChatOpenRouter extends BaseChatModel<
         const chunk = convertOpenRouterDeltaToBaseMessageChunk(
           choice.delta,
           data,
-          defaultRole
+          defaultRole,
+          seenReasoningFormats
         );
         defaultRole = choice.delta.role ?? defaultRole;
 
