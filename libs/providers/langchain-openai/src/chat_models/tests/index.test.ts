@@ -2498,4 +2498,58 @@ describe("per-call maxTokens", () => {
       expect(sentBody(mockFetch)).not.toHaveProperty(key);
     }
   );
+
+  it.each(apis)(
+    "reports the per-call maxTokens to LangSmith ($api)",
+    ({ api: _api, key: _key, ...fields }) => {
+      const { model } = makeMockedModel(fields, 1000);
+      expect(model.getLsParams({ maxTokens: 100 }).ls_max_tokens).toBe(100);
+    }
+  );
+
+  it.each(apis)(
+    "reports the constructor maxTokens to LangSmith ($api)",
+    ({ api: _api, key: _key, ...fields }) => {
+      const { model } = makeMockedModel(fields, 1000);
+      expect(model.getLsParams({}).ls_max_tokens).toBe(1000);
+    }
+  );
+
+  it("pins ls_max_tokens precedence when modelKwargs and maxTokens are both set", () => {
+    // Reasoning Completions: maxTokens overwrites
+    // modelKwargs.max_completion_tokens in the request params, so
+    // LangSmith reports the per-call maxTokens.
+    const reasoning = new ChatOpenAI({
+      model: "o3-mini",
+      useResponsesApi: false,
+      maxTokens: 1000,
+      modelKwargs: { max_completion_tokens: 999 },
+      apiKey: "test-api-key",
+    });
+    expect(reasoning.getLsParams({ maxTokens: 100 }).ls_max_tokens).toBe(100);
+
+    // Responses: modelKwargs is spread after max_output_tokens, so a
+    // modelKwargs value wins in the request params and is what
+    // LangSmith reports.
+    const responses = new ChatOpenAI({
+      model: "gpt-4o-mini",
+      useResponsesApi: true,
+      maxTokens: 1000,
+      modelKwargs: { max_output_tokens: 999 },
+      apiKey: "test-api-key",
+    });
+    expect(responses.getLsParams({ maxTokens: 100 }).ls_max_tokens).toBe(999);
+
+    // Non-reasoning Completions: modelKwargs.max_completion_tokens
+    // stays in the request params alongside max_tokens from maxTokens;
+    // ls_max_tokens reports max_completion_tokens first.
+    const completions = new ChatOpenAI({
+      model: "gpt-4o-mini",
+      useResponsesApi: false,
+      maxTokens: 1000,
+      modelKwargs: { max_completion_tokens: 999 },
+      apiKey: "test-api-key",
+    });
+    expect(completions.getLsParams({ maxTokens: 100 }).ls_max_tokens).toBe(999);
+  });
 });

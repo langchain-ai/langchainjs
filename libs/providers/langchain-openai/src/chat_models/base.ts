@@ -482,7 +482,11 @@ export abstract class BaseChatOpenAI<
       ls_model_name: this.model,
       ls_model_type: "chat",
       ls_temperature: params.temperature ?? undefined,
-      ls_max_tokens: params.max_tokens ?? undefined,
+      ls_max_tokens:
+        params.max_completion_tokens ??
+        params.max_output_tokens ??
+        params.max_tokens ??
+        undefined,
       ls_stop: options.stop,
     };
   }
