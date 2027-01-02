@@ -4,6 +4,58 @@ import { ContentBlock } from "../../content/index.js";
 import { HumanMessage } from "../../human.js";
 
 describe("anthropicTranslator", () => {
+  it.each([
+    ["char_location", "char", { start_char_index: 1, end_char_index: 4 }],
+    ["page_location", "page", { start_page_number: 1, end_page_number: 4 }],
+    [
+      "content_block_location",
+      "block",
+      { start_block_index: 1, end_block_index: 4 },
+    ],
+  ])(
+    "preserves %s citations with and without a title",
+    (type, source, offsets) => {
+      const citations = [null, "Document"].map((document_title) => ({
+        type,
+        document_title,
+        document_index: 2,
+        cited_text: "excerpt",
+        ...offsets,
+      }));
+      const metadata = { model_provider: "anthropic" };
+      const message = new AIMessage({
+        content: [{ type: "text", text: "Answer", citations }],
+        response_metadata: metadata,
+      });
+      const chunk = new AIMessageChunk({
+        content: [{ type: "text", text: "Answer", index: 0 }],
+        response_metadata: metadata,
+      }).concat(
+        new AIMessageChunk({
+          content: [{ type: "text", index: 0, citations }],
+          response_metadata: metadata,
+        })
+      );
+      const annotations = citations.map((citation) => ({
+        type: "citation",
+        source,
+        document_index: 2,
+        ...(citation.document_title === null
+          ? {}
+          : { title: citation.document_title }),
+        startIndex: 1,
+        endIndex: 4,
+        citedText: "excerpt",
+      }));
+      expect(chunk.contentBlocks).toStrictEqual([
+        { type: "text", text: "Answer", index: 0, annotations },
+      ]);
+      expect(message.contentBlocks).toStrictEqual([
+        { type: "text", text: "Answer", annotations },
+      ]);
+    }
+  );
+
   it("should translate anthropic message to standard content blocks", () => {
     const message = new AIMessage({
       content: [

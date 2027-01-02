@@ -17,7 +17,7 @@ function convertAnthropicAnnotation(
 ): ContentBlock.Citation | undefined {
   if (
     citation.type === "char_location" &&
-    _isString(citation.document_title) &&
+    (citation.document_title === null || _isString(citation.document_title)) &&
     _isNumber(citation.start_char_index) &&
     _isNumber(citation.end_char_index) &&
     _isString(citation.cited_text)
@@ -33,7 +33,7 @@ function convertAnthropicAnnotation(
       ...rest,
       type: "citation",
       source: "char",
-      title: document_title ?? undefined,
+      ...(document_title === null ? {} : { title: document_title }),
       startIndex: start_char_index,
       endIndex: end_char_index,
       citedText: cited_text,
@@ -41,7 +41,7 @@ function convertAnthropicAnnotation(
   }
   if (
     citation.type === "page_location" &&
-    _isString(citation.document_title) &&
+    (citation.document_title === null || _isString(citation.document_title)) &&
     _isNumber(citation.start_page_number) &&
     _isNumber(citation.end_page_number) &&
     _isString(citation.cited_text)
@@ -57,7 +57,7 @@ function convertAnthropicAnnotation(
       ...rest,
       type: "citation",
       source: "page",
-      title: document_title ?? undefined,
+      ...(document_title === null ? {} : { title: document_title }),
       startIndex: start_page_number,
       endIndex: end_page_number,
       citedText: cited_text,
@@ -65,7 +65,7 @@ function convertAnthropicAnnotation(
   }
   if (
     citation.type === "content_block_location" &&
-    _isString(citation.document_title) &&
+    (citation.document_title === null || _isString(citation.document_title)) &&
     _isNumber(citation.start_block_index) &&
     _isNumber(citation.end_block_index) &&
     _isString(citation.cited_text)
@@ -81,7 +81,7 @@ function convertAnthropicAnnotation(
       ...rest,
       type: "citation",
       source: "block",
-      title: document_title ?? undefined,
+      ...(document_title === null ? {} : { title: document_title }),
       startIndex: start_block_index,
       endIndex: end_block_index,
       citedText: cited_text,
