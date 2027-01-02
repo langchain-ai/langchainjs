@@ -14,10 +14,14 @@ export function isBedrockTool(tool: unknown): tool is BedrockTool {
 }
 
 export function convertToConverseTools(
-  tools: ChatBedrockConverseToolType[]
+  tools: ChatBedrockConverseToolType[],
+  options?: { strict?: boolean }
 ): BedrockTool[] {
   return tools.map((tool, index) => {
     if (isOpenAITool(tool)) {
+      // OpenAI-format tools can carry `strict` on the function definition.
+      const strict =
+        (tool.function as { strict?: boolean }).strict ?? options?.strict;
       return {
         toolSpec: {
           name: tool.function.name,
@@ -25,9 +29,11 @@ export function convertToConverseTools(
           inputSchema: {
             json: tool.function.parameters as __DocumentType,
           },
+          ...(strict !== undefined ? { strict } : {}),
         },
       };
     } else if (isLangChainTool(tool)) {
+      const strict = options?.strict;
       return {
         toolSpec: {
           name: tool.name,
@@ -37,6 +43,7 @@ export function convertToConverseTools(
               ? toJsonSchema(tool.schema)
               : tool.schema) as __DocumentType,
           },
+          ...(strict !== undefined ? { strict } : {}),
         },
       };
     } else if (isBedrockTool(tool)) {
