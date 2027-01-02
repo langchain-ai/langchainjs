@@ -1,7 +1,7 @@
 import { ChatPromptValueInterface } from "../prompt_values.js";
 import { RunnableLike, Runnable, RunnableBinding } from "../runnables/base.js";
 import { RunnableConfig } from "../runnables/config.js";
-import { InputValues } from "../utils/types/index.js";
+import type { InputValues, PartialValues } from "../utils/types/index.js";
 import {
   BaseMessagePromptTemplateLike,
   ChatPromptTemplate,
@@ -99,6 +99,19 @@ export class StructuredPrompt<
     throw new Error(
       `Structured prompts need to be piped to a language model that supports the "withStructuredOutput()" method.`
     );
+  }
+
+  async partial<NewPartialVariableName extends string>(
+    values: PartialValues<NewPartialVariableName>
+  ) {
+    // The base method returns a plain ChatPromptTemplate, whose pipe() ignores
+    // the schema.
+    const prompt = await super.partial(values);
+    return new StructuredPrompt<
+      InputValues<
+        Exclude<Extract<keyof RunInput, string>, NewPartialVariableName>
+      >
+    >({ ...prompt, schema: this.schema, method: this.method });
   }
 
   // oxlint-disable-next-line @typescript-eslint/no-explicit-any
