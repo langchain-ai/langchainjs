@@ -455,12 +455,29 @@ export function convertToV1FromAnthropicMessage(
         _isArray(block.content)
       ) {
         const { content, tool_use_id } = block;
-        const urls = content.reduce<string[]>((acc, content) => {
-          if (_isContentBlock(content, "web_search_result")) {
-            return [...acc, content.url as string];
+        const urls: string[] = [];
+        const results: Array<Record<string, unknown>> = [];
+        for (const item of content) {
+          if (
+            _isContentBlock(item, "web_search_result") &&
+            _isString(item.url)
+          ) {
+            urls.push(item.url);
+            // Keep the full result fields (incl. encrypted_content) so
+            // multi-turn requests can round-trip; `urls` stays for compat.
+            results.push({
+              type: "web_search_result",
+              url: item.url,
+              ...(_isString(item.title) ? { title: item.title } : {}),
+              ...(item.page_age === null || _isString(item.page_age)
+                ? { page_age: item.page_age }
+                : {}),
+              ...(_isString(item.encrypted_content)
+                ? { encrypted_content: item.encrypted_content }
+                : {}),
+            });
           }
-          return acc;
-        }, []);
+        }
         yield {
           type: "server_tool_call_result",
           name: "web_search",
@@ -468,6 +485,7 @@ export function convertToV1FromAnthropicMessage(
           status: "success",
           output: {
             urls,
+            results,
           },
         };
         continue;

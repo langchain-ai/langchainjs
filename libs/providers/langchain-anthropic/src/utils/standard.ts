@@ -245,14 +245,35 @@ export function _formatStandardContent(
         });
       } else if (
         block.name === "web_search" &&
-        Array.isArray(block.output.urls)
+        (Array.isArray(block.output.results) ||
+          Array.isArray(block.output.urls))
       ) {
-        const content = block.output.urls.map((url) => ({
-          type: "web_search_result" as const,
-          title: "",
-          encrypted_content: "",
-          url,
-        }));
+        const content = Array.isArray(block.output.results)
+          ? block.output.results
+              .filter(
+                (entry: Record<string, unknown>) =>
+                  typeof entry === "object" &&
+                  entry !== null &&
+                  typeof entry.url === "string"
+              )
+              .map((entry: Record<string, unknown>) => ({
+                type: "web_search_result" as const,
+                title: typeof entry.title === "string" ? entry.title : "",
+                encrypted_content:
+                  typeof entry.encrypted_content === "string"
+                    ? entry.encrypted_content
+                    : "",
+                url: entry.url as string,
+                ...(entry.page_age !== undefined
+                  ? { page_age: entry.page_age as string | null }
+                  : {}),
+              }))
+          : block.output.urls.map((url: string) => ({
+              type: "web_search_result" as const,
+              title: "",
+              encrypted_content: "",
+              url,
+            }));
         result.push({
           type: "web_search_tool_result",
           tool_use_id: block.toolCallId ?? "",
