@@ -83,7 +83,7 @@ export function convertMessageToResponsesInput(
     return {
       type: "message",
       role: "assistant",
-      text: typeof aiMessage.content === "string" ? aiMessage.content : "",
+      text: aiMessage.text,
     } as unknown as XAIResponsesInputItem;
   }
 
@@ -175,6 +175,24 @@ export function extractTextFromOutput(
  */
 export function convertResponseToAIMessage(response: XAIResponse): AIMessage {
   const text = extractTextFromOutput(response.output);
+  const annotations = [];
+  let offset = 0;
+  for (const item of response.output) {
+    if (item.type === "message" && "content" in item) {
+      for (const part of item.content as XAIResponsesOutputContent[]) {
+        if (part.type === "output_text") {
+          annotations.push(
+            ...(part.annotations ?? []).map((annotation) => ({
+              ...annotation,
+              start_index: annotation.start_index + offset,
+              end_index: annotation.end_index + offset,
+            }))
+          );
+          offset += part.text.length;
+        }
+      }
+    }
+  }
 
   const responseMetadata: Record<string, unknown> = {
     model_provider: "xai",
@@ -190,7 +208,7 @@ export function convertResponseToAIMessage(response: XAIResponse): AIMessage {
   }
 
   return new AIMessage({
-    content: text,
+    content: annotations.length ? [{ type: "text", text, annotations }] : text,
     usage_metadata: convertUsageToUsageMetadata(response.usage),
     response_metadata: responseMetadata,
     additional_kwargs: {

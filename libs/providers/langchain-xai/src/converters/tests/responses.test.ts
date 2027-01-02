@@ -238,7 +238,7 @@ describe("convertMessageToResponsesInput", () => {
       });
     });
 
-    it("should convert AIMessage with non-string content to empty text", () => {
+    it("should convert AIMessage with text content blocks", () => {
       const message = new AIMessage({
         content: [{ type: "text", text: "Complex content" }],
       });
@@ -248,7 +248,7 @@ describe("convertMessageToResponsesInput", () => {
       expect(result).toEqual({
         type: "message",
         role: "assistant",
-        text: "",
+        text: "Complex content",
       });
     });
   });
