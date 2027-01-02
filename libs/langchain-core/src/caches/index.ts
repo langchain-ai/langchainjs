@@ -4,7 +4,9 @@ import { mapStoredMessageToChatMessage } from "../messages/utils.js";
 import { type StoredGeneration } from "../messages/base.js";
 
 export const defaultHashKeyEncoder: HashKeyEncoder = (...strings) =>
-  sha256(strings.join("_"));
+  // JSON keeps the boundary between the strings: joining with "_" would give
+  // ("a_b", "c") and ("a", "b_c") the same key.
+  sha256(JSON.stringify(strings));
 
 export function deserializeStoredGeneration(
   storedGeneration: StoredGeneration
