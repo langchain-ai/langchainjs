@@ -9,7 +9,7 @@ overrides:
   langchain: workspace:^
   protobufjs: '>=7.6.3 <8'
   form-data: '>=4.0.6'
-  giget@1.2.5>tar: 8.2.1
+  giget@1.2.5>tar: 8.2.2
   postcss: '>=8.5.18'
   valibot: '>=1.4.2'
   fast-uri: '>=4.1.5 <5'
@@ -10499,8 +10499,8 @@ packages:
   tar-stream@3.2.2:
     resolution: {integrity: sha512-+8NeqHRjQWH9nYlwo2gamAMImZCVzI4UoEgDpWorBt9OEfppiZn+uSkskzQKPWIZyji/C8fpWO7u69G0DX0tbg==}
 
-  tar@8.2.1:
-    resolution: {integrity: sha512-UEFA/1FvBZJDftJjqng+aNGmjCOno9kKg2dpKeXDFwn08CwPCfkPOsVj1ChABiMDs/BMPvRMo11KAsKAxh+C5A==}
+  tar@8.2.2:
+    resolution: {integrity: sha512-SD0n5qq4mQyn/g6I2TpxzUPzMiCquZOH2E6dRmJ/E9PfV6XFz9Al2lKnGjFIBEVG69k8xnkBCmw+RmD1y7M90w==}
     engines: {node: '>=22'}
 
   teeny-request@11.0.1:
@@ -17351,7 +17351,7 @@ snapshots:
       node-fetch-native: 1.6.7
       nypm: 0.5.4
       pathe: 2.0.3
-      tar: 8.2.1
+      tar: 8.2.2
 
   giget@3.3.1: {}
 
@@ -20234,7 +20234,7 @@ snapshots:
       - bare-buffer
       - react-native-b4a
 
-  tar@8.2.1: {}
+  tar@8.2.2: {}
 
   teeny-request@11.0.1:
     dependencies:
