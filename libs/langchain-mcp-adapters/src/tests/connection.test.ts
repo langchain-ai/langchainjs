@@ -201,6 +201,27 @@ describe("ConnectionManager", () => {
       );
     });
 
+    test.each([
+      ["auto", undefined],
+      ["modern", 0],
+    ] as const)(
+      "HTTP mode %s passes reconnection maxRetries %s to the SDK",
+      async (mode, maxRetries) => {
+        const mgr = new ConnectionManager();
+
+        await mgr.createClient("http", "http-server", {
+          mode,
+          transport: "http",
+          url: "http://localhost:8000/mcp",
+          elicitation: true,
+        });
+
+        const [, options] = (StreamableHTTPClientTransport as Mock).mock
+          .calls[0];
+        expect(options?.reconnectionOptions?.maxRetries).toBe(maxRetries);
+      }
+    );
+
     test("creates SSE client with headers and auth provider", async () => {
       const mgr = new ConnectionManager();
       const headers = { Authorization: "Bearer token", "X-Test": "1" };

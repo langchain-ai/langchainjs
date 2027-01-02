@@ -1,7 +1,10 @@
 import { Server as LegacyServer } from "@modelcontextprotocol/sdk/server/index.js";
 import { StreamableHTTPServerTransport as LegacyTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { InMemoryEventStore } from "@modelcontextprotocol/sdk/examples/shared/inMemoryEventStore.js";
 import {
+  CallToolRequestSchema,
   ListResourcesRequestSchema,
+  ListToolsRequestSchema,
   SubscribeRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import { createServer, type ServerResponse } from "node:http";
@@ -739,6 +742,61 @@ it("does not replay a modern tool whose response stream is lost", async () => {
     expect(executions).toBe(1);
   } finally {
     await adapter.close();
+    http.close();
+    http.closeAllConnections();
+    await once(http, "close");
+  }
+});
+
+it("resumes a legacy tool whose response stream is lost in auto mode", async () => {
+  let response: ServerResponse | undefined;
+  let executions = 0;
+
+  const server = new LegacyServer(
+    { name: "resumable", version: "1" },
+    { capabilities: { tools: {} } }
+  );
+
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({
+    tools: [{ name: "disconnect", inputSchema: { type: "object" } }],
+  }));
+  server.setRequestHandler(CallToolRequestSchema, async () => {
+    executions += 1;
+    // Let the priming event (with an id) reach the client, then cut the stream.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    response?.destroy();
+
+    return { content: [{ type: "text", text: "resumed" }] };
+  });
+
+  const transport = new LegacyTransport({
+    sessionIdGenerator: () => "resumption-test",
+    eventStore: new InMemoryEventStore(),
+    retryInterval: 10,
+  });
+
+  await server.connect(transport);
+
+  const http = createServer((req, res) => {
+    if (req.method === "POST") response = res;
+    transport.handleRequest(req, res);
+  });
+
+  http.listen(0, "127.0.0.1");
+  await once(http, "listening");
+  const { port } = z.object({ port: z.number() }).parse(http.address());
+
+  const adapter = new MCPAdapter({
+    servers: { server: { url: `http://127.0.0.1:${port}/mcp` } },
+  });
+
+  try {
+    const [tool] = await adapter.listTools();
+    await expect(tool.invoke({})).resolves.toContain("resumed");
+    expect(executions).toBe(1);
+  } finally {
+    await adapter.close();
+    await server.close();
     http.close();
     http.closeAllConnections();
     await once(http, "close");

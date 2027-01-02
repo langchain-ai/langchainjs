@@ -491,7 +491,11 @@ export class ConnectionManager {
       ...(headers ? { requestInit: { headers } } : {}),
     };
 
-    if (args.mode !== "legacy") {
+    // Modern servers are stateless and have no GET stream to resume. Auto mode
+    // keeps the SDK default: it resumes (GET + Last-Event-ID, no new POST) only
+    // streams that carried an SSE event ID, so 2025-era servers can recover a
+    // dropped response.
+    if (args.mode === "modern") {
       options.reconnectionOptions = {
         maxRetries: 0,
         initialReconnectionDelay: 1000,
