@@ -289,7 +289,8 @@ export class QdrantVectorStore extends VectorStore {
         query: {
           nearest: queryEmbedding,
           mmr: {
-            diversity: options.lambda ?? null,
+            // LangChain weights relevance, while Qdrant weights diversity.
+            diversity: options.lambda == null ? null : 1 - options.lambda,
             candidates_limit: options?.fetchK ?? 20,
           },
         },

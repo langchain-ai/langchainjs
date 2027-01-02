@@ -252,4 +252,24 @@ test("QdrantVectorStore MMR works", async () => {
     with_payload: ["metadata", "content"],
     with_vector: true,
   });
+
+  for (const [lambda, diversity] of [
+    [0, 1],
+    [0.25, 0.75],
+    [1, 0],
+  ]) {
+    await store.maxMarginalRelevanceSearch("hello", {
+      k: 2,
+      fetchK: 7,
+      lambda,
+    });
+    expect(client.query).toHaveBeenLastCalledWith(
+      "documents",
+      expect.objectContaining({
+        query: expect.objectContaining({
+          mmr: { diversity, candidates_limit: 7 },
+        }),
+      })
+    );
+  }
 });
