@@ -28,6 +28,7 @@ import { convertToConverseMessages } from "../utils/message_inputs.js";
 import { handleConverseStreamContentBlockDelta } from "../utils/message_outputs.js";
 import { ChatBedrockConverse } from "../chat_models.js";
 import { load } from "@langchain/core/load";
+import { OutputParserException } from "@langchain/core/output_parsers";
 
 describe("Bedrock retry safeguards", () => {
   const baseConstructorArgs = {
@@ -2613,6 +2614,137 @@ describe("withStructuredOutput - StandardSchema", () => {
     await expect(async () => {
       await structured.invoke("What?");
     }).rejects.toThrow("No tool calls found in the response.");
+  });
+});
+
+describe("withStructuredOutput schema validation", () => {
+  function createMockedModel(toolName: string, input: Record<string, unknown>) {
+    const client = new BedrockRuntimeClient({
+      region: "us-east-1",
+      credentials: {
+        secretAccessKey: "test-secret-key",
+        accessKeyId: "test-access-key",
+      },
+    });
+    client.send = (async () => ({
+      output: {
+        message: {
+          role: "assistant",
+          content: [
+            {
+              toolUse: {
+                toolUseId: "call-1",
+                name: toolName,
+                input,
+              },
+            },
+          ],
+        },
+      },
+      stopReason: "tool_use",
+      usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+    })) as unknown as typeof client.send;
+
+    return new ChatBedrockConverse({
+      model: "anthropic.claude-haiku-4-5-20251001-v1:0",
+      region: "us-east-1",
+      client,
+    });
+  }
+
+  test("rejects with OutputParserException when output violates a zod schema", async () => {
+    const model = createMockedModel("ticket", { priority: "whenever" });
+    const schema = z.object({ priority: z.enum(["low", "high"]) });
+    const structured = model.withStructuredOutput(schema, { name: "ticket" });
+
+    await expect(structured.invoke("classify")).rejects.toThrow(
+      OutputParserException
+    );
+  });
+
+  test("returns parsed object when output matches a zod schema", async () => {
+    const model = createMockedModel("ticket", { priority: "high" });
+    const schema = z.object({ priority: z.enum(["low", "high"]) });
+    const structured = model.withStructuredOutput(schema, { name: "ticket" });
+
+    await expect(structured.invoke("classify")).resolves.toEqual({
+      priority: "high",
+    });
+  });
+
+  test("includeRaw returns parsed: null and preserves raw tool call on zod validation failure", async () => {
+    const model = createMockedModel("ticket", { priority: "whenever" });
+    const schema = z.object({ priority: z.enum(["low", "high"]) });
+    const structured = model.withStructuredOutput(schema, {
+      name: "ticket",
+      includeRaw: true,
+    });
+
+    const result = await structured.invoke("classify");
+    expect(result.parsed).toBeNull();
+    expect(result.raw).toBeInstanceOf(AIMessage);
+    expect((result.raw as AIMessage).tool_calls?.[0]?.args).toEqual({
+      priority: "whenever",
+    });
+  });
+
+  test("rejects with OutputParserException when output violates a standard schema", async () => {
+    const model = createMockedModel("ticket", { priority: "whenever" });
+    const schema = {
+      "~standard": {
+        version: 1 as const,
+        vendor: "test",
+        validate: (value: unknown) => {
+          const v = value as Record<string, unknown>;
+          if (v?.priority === "low" || v?.priority === "high") {
+            return { value: v as { priority: "low" | "high" } };
+          }
+          return { issues: [{ message: "Invalid priority" }] };
+        },
+        jsonSchema: {
+          input: () => ({
+            type: "object" as const,
+            properties: {
+              priority: { type: "string", enum: ["low", "high"] },
+            },
+            required: ["priority"],
+          }),
+          output: () => ({ type: "object" as const, properties: {} }),
+        },
+      },
+    };
+    const structured = model.withStructuredOutput(schema, { name: "ticket" });
+
+    await expect(structured.invoke("classify")).rejects.toThrow(
+      OutputParserException
+    );
+  });
+
+  test("returns unvalidated args for a plain JSON schema", async () => {
+    const model = createMockedModel("ticket", { priority: "whenever" });
+    const jsonSchema = {
+      name: "ticket",
+      type: "object",
+      properties: {
+        priority: { type: "string", enum: ["low", "high"] },
+      },
+      required: ["priority"],
+    };
+    const structured = model.withStructuredOutput(jsonSchema);
+
+    await expect(structured.invoke("classify")).resolves.toEqual({
+      priority: "whenever",
+    });
+  });
+
+  test("throws when response has no tool call matching functionName", async () => {
+    const model = createMockedModel("other_tool", { priority: "high" });
+    const schema = z.object({ priority: z.enum(["low", "high"]) });
+    const structured = model.withStructuredOutput(schema, { name: "ticket" });
+
+    await expect(structured.invoke("classify")).rejects.toThrow(
+      "No tool call found with name ticket."
+    );
   });
 });
 
