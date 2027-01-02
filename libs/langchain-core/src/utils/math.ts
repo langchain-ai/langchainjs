@@ -92,6 +92,16 @@ export function maximalMarginalRelevance(
   lambda = 0.5,
   k = 4
 ): number[] {
+  if (!Number.isFinite(lambda) || lambda < 0 || lambda > 1) {
+    throw new RangeError(
+      `lambda must be a finite number between 0 and 1, got ${lambda}.`
+    );
+  }
+
+  if (!Number.isInteger(k)) {
+    throw new RangeError(`k must be an integer, got ${k}.`);
+  }
+
   if (Math.min(k, embeddingList.length) <= 0) {
     return [];
   }
@@ -99,6 +109,13 @@ export function maximalMarginalRelevance(
   const queryEmbeddingExpanded = (
     Array.isArray(queryEmbedding[0]) ? queryEmbedding : [queryEmbedding]
   ) as number[][];
+
+  if (
+    queryEmbeddingExpanded.length !== 1 ||
+    queryEmbeddingExpanded[0].length === 0
+  ) {
+    throw new Error("queryEmbedding must be a single non-empty vector.");
+  }
 
   const similarityToQuery = cosineSimilarity(
     queryEmbeddingExpanded,
