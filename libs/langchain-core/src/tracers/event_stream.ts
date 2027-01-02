@@ -215,6 +215,11 @@ export class EventStreamCallbackHandler
     // and is therefore not useful here
   }
 
+  // Events are emitted as runs happen and nothing here reads `child_runs`,
+  // so don't link finished children to their parent: it would keep every
+  // finished run (inputs and outputs) alive until the root run ends.
+  protected _addChildRun(_parentRun: Run, _childRun: Run) {}
+
   _includeRun(run: RunInfo): boolean {
     const runTags = run.tags ?? [];
     let include =
