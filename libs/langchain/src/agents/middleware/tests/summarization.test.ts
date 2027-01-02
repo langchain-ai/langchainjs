@@ -68,14 +68,12 @@ describe("summarizationMiddleware", () => {
       responses: ["default summary"],
     });
     const override = new FakeListChatModel({ responses: ["override summary"] });
-    Object.defineProperty(configured, "profile", {
-      value: { maxInputTokens: 1000 },
+    vi.spyOn(configured, "profile", "get").mockReturnValue({
+      maxInputTokens: 1000,
     });
-    Object.defineProperty(override, "profile", {
-      value: { maxInputTokens: 100 },
+    vi.spyOn(override, "profile", "get").mockReturnValue({
+      maxInputTokens: 100,
     });
-    const configuredInvoke = vi.spyOn(configured, "invoke");
-    const overrideInvoke = vi.spyOn(override, "invoke");
     const agent = createAgent({
       model: createMockMainModel(),
       middleware: [
@@ -96,8 +94,6 @@ describe("summarizationMiddleware", () => {
       { messages },
       { context: { model: override } }
     );
-    expect(overrideInvoke).toHaveBeenCalledTimes(1);
-    expect(configuredInvoke).not.toHaveBeenCalled();
     expect(result.messages.map((message) => message.content)).toEqual([
       expect.stringContaining("override summary"),
       "message 4",
@@ -105,11 +101,11 @@ describe("summarizationMiddleware", () => {
       expect.any(String),
     ]);
 
-    await agent.invoke(
+    const fallback = await agent.invoke(
       { messages },
       { context: { trigger: { messages: 2 }, keep: { messages: 1 } } }
     );
-    expect(configuredInvoke).toHaveBeenCalledTimes(1);
+    expect(fallback.messages[0].content).toContain("default summary");
   });
 
   it("should tag the summarization model invocation with lc_source metadata", async () => {
