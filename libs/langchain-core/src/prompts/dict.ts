@@ -75,19 +75,9 @@ function _getInputVariables(
         }
       });
     } else if (Array.isArray(v)) {
-      for (const x of v) {
-        if (typeof x === "string") {
-          parseTemplate(x, templateFormat).forEach((t) => {
-            if (t.type === "variable") {
-              inputVariables.push(t.name);
-            }
-          });
-        } else if (typeof x === "object") {
-          inputVariables.push(
-            ..._getInputVariables(x, templateFormat, depth + 1)
-          );
-        }
-      }
+      inputVariables.push(
+        ..._getInputVariablesFromArray(v, templateFormat, depth + 1)
+      );
     } else if (typeof v === "object" && v !== null) {
       inputVariables.push(
         ..._getInputVariables(
@@ -116,17 +106,12 @@ function _insertInputVariables(
     if (typeof v === "string") {
       formatted[k] = renderTemplate(v, templateFormat, inputs);
     } else if (Array.isArray(v)) {
-      const formattedV: Array<unknown> = [];
-      for (const x of v) {
-        if (typeof x === "string") {
-          formattedV.push(renderTemplate(x, templateFormat, inputs));
-        } else if (typeof x === "object") {
-          formattedV.push(
-            _insertInputVariables(x, inputs, templateFormat, depth + 1)
-          );
-        }
-      }
-      formatted[k] = formattedV;
+      formatted[k] = _insertInputVariablesFromArray(
+        v,
+        inputs,
+        templateFormat,
+        depth + 1
+      );
     } else if (typeof v === "object" && v !== null) {
       formatted[k] = _insertInputVariables(
         v as Record<string, unknown>,
@@ -136,6 +121,74 @@ function _insertInputVariables(
       );
     } else {
       formatted[k] = v;
+    }
+  }
+  return formatted;
+}
+
+function _getInputVariablesFromArray(
+  arr: unknown[],
+  templateFormat: TemplateFormat,
+  depth: number
+): Array<Extract<keyof InputValues, string>> {
+  if (depth >= MAX_PROMPT_TEMPLATE_DEPTH) {
+    throw createPromptTemplateDepthError();
+  }
+
+  const inputVariables: Array<Extract<keyof InputValues, string>> = [];
+  for (const x of arr) {
+    if (typeof x === "string") {
+      parseTemplate(x, templateFormat).forEach((t) => {
+        if (t.type === "variable") {
+          inputVariables.push(t.name);
+        }
+      });
+    } else if (Array.isArray(x)) {
+      inputVariables.push(
+        ..._getInputVariablesFromArray(x, templateFormat, depth + 1)
+      );
+    } else if (typeof x === "object" && x !== null) {
+      inputVariables.push(
+        ..._getInputVariables(
+          x as Record<string, unknown>,
+          templateFormat,
+          depth + 1
+        )
+      );
+    }
+  }
+  return inputVariables;
+}
+
+function _insertInputVariablesFromArray(
+  arr: unknown[],
+  inputs: TypedPromptInputValues<InputValues>,
+  templateFormat: TemplateFormat,
+  depth: number
+): Array<unknown> {
+  if (depth >= MAX_PROMPT_TEMPLATE_DEPTH) {
+    throw createPromptTemplateDepthError();
+  }
+
+  const formatted: Array<unknown> = [];
+  for (const x of arr) {
+    if (typeof x === "string") {
+      formatted.push(renderTemplate(x, templateFormat, inputs));
+    } else if (Array.isArray(x)) {
+      formatted.push(
+        _insertInputVariablesFromArray(x, inputs, templateFormat, depth + 1)
+      );
+    } else if (typeof x === "object" && x !== null) {
+      formatted.push(
+        _insertInputVariables(
+          x as Record<string, unknown>,
+          inputs,
+          templateFormat,
+          depth + 1
+        )
+      );
+    } else {
+      formatted.push(x);
     }
   }
   return formatted;
