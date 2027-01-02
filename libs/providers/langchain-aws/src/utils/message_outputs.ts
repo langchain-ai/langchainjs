@@ -11,6 +11,53 @@ type AnthropicNativeUsage = {
   usage?: { output_tokens_details?: { thinking_tokens?: unknown } };
 };
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function unwrapUnknownReasoningPayload(unknown: unknown): unknown {
+  if (!Array.isArray(unknown) || unknown.length < 2) {
+    return undefined;
+  }
+  const key: unknown = unknown[0];
+  const payload: unknown = unknown[1];
+  if (key !== "reasoning_content") {
+    return undefined;
+  }
+  if (isRecord(payload) && "reasoningContent" in payload) {
+    return payload.reasoningContent;
+  }
+  return payload;
+}
+
+function isReasoningContentBlock(
+  value: unknown
+): value is Bedrock.ReasoningContentBlock {
+  if (!isRecord(value)) {
+    return false;
+  }
+  if (
+    isRecord(value.reasoningText) &&
+    typeof value.reasoningText.text === "string"
+  ) {
+    return true;
+  }
+  return value.redactedContent instanceof Uint8Array;
+}
+
+function isReasoningContentBlockDelta(
+  value: unknown
+): value is Bedrock.ReasoningContentBlockDelta {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return (
+    typeof value.text === "string" ||
+    typeof value.signature === "string" ||
+    value.redactedContent instanceof Uint8Array
+  );
+}
+
 export function getReasoningTokensFromAdditionalFields(
   additionalModelResponseFields: __DocumentType | undefined
 ): number | undefined {
@@ -133,6 +180,11 @@ export function convertConverseMessageToLangChainMessage(
         });
       } else if ("video" in c) {
         content.push({ type: "video", video: c.video });
+      } else if ("$unknown" in c && c.$unknown) {
+        const payload = unwrapUnknownReasoningPayload(c.$unknown);
+        if (isReasoningContentBlock(payload)) {
+          content.push(bedrockReasoningBlockToLangchainReasoningBlock(payload));
+        }
       }
     });
     return new AIMessage({
@@ -199,15 +251,34 @@ export function handleConverseStreamContentBlockDelta(
         ],
       }),
     });
-  } else {
-    throw new Error(
-      `Unsupported content block type(s): ${JSON.stringify(
-        contentBlockDelta.delta,
-        null,
-        2
-      )}`
+  } else if (
+    "$unknown" in contentBlockDelta.delta &&
+    contentBlockDelta.delta.$unknown
+  ) {
+    const payload = unwrapUnknownReasoningPayload(
+      contentBlockDelta.delta.$unknown
     );
+    if (isReasoningContentBlockDelta(payload)) {
+      return new ChatGenerationChunk({
+        text: "",
+        message: new AIMessageChunk({
+          content: [
+            bedrockReasoningDeltaToLangchainPartialReasoningBlock(
+              payload,
+              contentBlockDelta.contentBlockIndex
+            ),
+          ],
+        }),
+      });
+    }
   }
+  throw new Error(
+    `Unsupported content block type(s): ${JSON.stringify(
+      contentBlockDelta.delta,
+      null,
+      2
+    )}`
+  );
 }
 
 export function handleConverseStreamContentBlockStart(
