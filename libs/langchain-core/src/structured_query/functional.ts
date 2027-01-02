@@ -171,6 +171,10 @@ export class FunctionalTranslator extends BaseTranslator {
           return true;
         }
 
+        // `true` is the identity of `and`, but it is the absorbing value of `or`: starting
+        // there made every `or` filter match every document, so a query for one genre or
+        // one year returned the whole index.
+        const identity = operator === Operators.or ? false : true;
         return args.reduce((acc, arg) => {
           const result = arg.accept(this);
           if (typeof result === "function") {
@@ -178,7 +182,7 @@ export class FunctionalTranslator extends BaseTranslator {
           } else {
             throw new Error("Filter is not a function");
           }
-        }, true);
+        }, identity);
       };
     } else {
       throw new Error("Operator not allowed");
