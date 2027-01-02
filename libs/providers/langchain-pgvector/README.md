@@ -111,6 +111,15 @@ const advanced = await vectorStore.similaritySearch("query", 5, {
 
 Available filter operators: `in`, `notIn`, `gt`, `gte`, `lt`, `lte`, `neq`, `arrayContains`.
 
+A `filter` given when the store is created applies to every search and delete. A filter passed to a call is applied in addition to it:
+
+```typescript
+const blogStore = await PGVectorStore.initialize(embeddings, {
+  ...config,
+  filter: { source: "blog" },
+});
+```
+
 ### Deleting Documents
 
 ```typescript

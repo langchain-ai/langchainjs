@@ -371,6 +371,39 @@ describe("PGVectorStore", () => {
     });
   });
 
+  describe("constructor filter", () => {
+    test("applies to search, together with the call filter", async () => {
+      const pool = createMockPool();
+      const store = createStore({ pool, filter: { tenant: "a" } });
+
+      await store.similaritySearchVectorWithScore([1], 1);
+      expect(pool.query.mock.calls.at(-1)[1].slice(-2)).toEqual([
+        "tenant",
+        "a",
+      ]);
+
+      await store.similaritySearchVectorWithScore([1], 1, { source: "b" });
+      expect(pool.query.mock.calls.at(-1)[1].slice(-4)).toEqual([
+        "tenant",
+        "a",
+        "source",
+        "b",
+      ]);
+    });
+
+    test("applies to delete by filter and by id", async () => {
+      const pool = createMockPool();
+      const store = createStore({ pool, filter: { tenant: "a" } });
+
+      for (const params of [{ filter: { source: "b" } }, { ids: ["1"] }]) {
+        await store.delete(params);
+        const [sql, parameters] = pool.query.mock.calls.at(-1);
+        expect(sql).toContain("metadata ->>");
+        expect(parameters).toEqual(expect.arrayContaining(["tenant", "a"]));
+      }
+    });
+  });
+
   describe("similaritySearchVectorWithScore", () => {
     test("queries postgres and returns results", async () => {
       const pool = createMockPool();
