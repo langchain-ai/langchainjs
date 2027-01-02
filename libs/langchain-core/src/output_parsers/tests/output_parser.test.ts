@@ -83,3 +83,18 @@ for (const [Parser, input, output] of listTestCases) {
     await expect(parser.parse(input)).resolves.toEqual(output);
   });
 }
+
+test("MarkdownListOutputParser format instructions match its parser", async () => {
+  const parser = new MarkdownListOutputParser();
+  const instructions = parser.getFormatInstructions();
+  // The parser only matches markdown bullet lists ("- foo"), not numbered
+  // lists ("1. foo"), so the format instructions must not ask for a numbered
+  // list or the model's response will parse to an empty array.
+  expect(instructions.toLowerCase()).not.toContain("numbered list");
+  const bulletResponse = "- foo\n- bar\n- baz";
+  await expect(parser.parse(bulletResponse)).resolves.toEqual([
+    "foo",
+    "bar",
+    "baz",
+  ]);
+});
