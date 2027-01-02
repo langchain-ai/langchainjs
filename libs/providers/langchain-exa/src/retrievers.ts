@@ -73,6 +73,8 @@ export class ExaRetriever<
         pageContent = result.text;
       } else if ("highlights" in result) {
         pageContent = result.highlights.join("\n\n");
+      } else if ("summary" in result && typeof result.summary === "string") {
+        pageContent = result.summary;
       } else {
         pageContent = "No results found.";
       }
