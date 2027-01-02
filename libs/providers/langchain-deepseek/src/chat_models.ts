@@ -513,193 +513,65 @@ export class ChatDeepSeek extends ChatOpenAICompletions<ChatDeepSeekCallOptions>
 
       // Assistant deltas arrive as AIMessageChunks, but a stream that never
       // sends a role yields ChatMessageChunks. Only AI chunks carry tool calls.
-      const toolCallFields = AIMessageChunk.isInstance(chunk.message)
+      let toolCallFields = AIMessageChunk.isInstance(chunk.message)
         ? {
             tool_calls: chunk.message.tool_calls,
             tool_call_chunks: chunk.message.tool_call_chunks,
           }
         : {};
 
-      // Append text to buffer to handle split tags
+      // A single delta can contain multiple blocks or end partway through
+      // the next delimiter. Only the delimiter for the current state matters.
       tokensBuffer += text;
+      while (tokensBuffer) {
+        const tag = isThinking ? "</think>" : "<think>";
+        const index = tokensBuffer.indexOf(tag);
+        let end = index;
+        if (index === -1) {
+          end = tokensBuffer.length;
+          // Hold back only a possible prefix of the next tag.
+          for (let length = tag.length - 1; length > 0; length -= 1) {
+            if (tokensBuffer.endsWith(tag.slice(0, length))) {
+              end -= length;
+              break;
+            }
+          }
+        }
 
-      // Check for <think> start tag
-      if (!isThinking && tokensBuffer.includes("<think>")) {
-        isThinking = true;
-        const thinkIndex = tokensBuffer.indexOf("<think>");
-        const beforeThink = tokensBuffer.substring(0, thinkIndex);
-        const afterThink = tokensBuffer.substring(
-          thinkIndex + "<think>".length
-        );
-
-        // We consumed up to <think>, so buffer becomes what's after
-        tokensBuffer = afterThink || ""; // might be empty or part of thought
-
-        if (beforeThink) {
-          // Send the content before the tag
-          const newChunk = new ChatGenerationChunk({
+        const part = tokensBuffer.slice(0, end);
+        if (
+          part ||
+          (isThinking && index !== -1) ||
+          toolCallFields.tool_call_chunks?.length ||
+          toolCallFields.tool_calls?.length
+        ) {
+          const content = isThinking ? "" : part;
+          yield new ChatGenerationChunk({
             message: new AIMessageChunk({
-              content: beforeThink,
-              additional_kwargs: chunk.message.additional_kwargs,
+              content,
+              additional_kwargs: isThinking
+                ? {
+                    ...chunk.message.additional_kwargs,
+                    reasoning_content: part,
+                  }
+                : chunk.message.additional_kwargs,
               response_metadata: chunk.message.response_metadata,
               ...toolCallFields,
               id: chunk.message.id,
             }),
-            text: beforeThink,
+            text: content,
             generationInfo: chunk.generationInfo,
           });
-          yield newChunk;
-        }
-      }
-
-      // Check for </think> end tag
-      if (isThinking && tokensBuffer.includes("</think>")) {
-        isThinking = false;
-        const thinkEndIndex = tokensBuffer.indexOf("</think>");
-        const thoughtContent = tokensBuffer.substring(0, thinkEndIndex);
-        const afterThink = tokensBuffer.substring(
-          thinkEndIndex + "</think>".length
-        );
-
-        // Yield the reasoning content
-        const reasoningChunk = new ChatGenerationChunk({
-          message: new AIMessageChunk({
-            content: "",
-            additional_kwargs: {
-              ...chunk.message.additional_kwargs,
-              reasoning_content: thoughtContent,
-            },
-            response_metadata: chunk.message.response_metadata,
-            ...toolCallFields,
-            id: chunk.message.id,
-          }),
-          text: "",
-          generationInfo: chunk.generationInfo,
-        });
-        yield reasoningChunk;
-
-        // Reset buffer to what's after </think>
-        tokensBuffer = afterThink || "";
-
-        // Yield the rest as normal content if any
-        if (tokensBuffer) {
-          const contentChunk = new ChatGenerationChunk({
-            message: new AIMessageChunk({
-              content: tokensBuffer,
-              additional_kwargs: chunk.message.additional_kwargs,
-              response_metadata: chunk.message.response_metadata,
-              ...toolCallFields,
-              id: chunk.message.id,
-            }),
-            text: tokensBuffer,
-            generationInfo: chunk.generationInfo,
-          });
-          yield contentChunk;
-          tokensBuffer = ""; // consumed
-        }
-      } else if (isThinking) {
-        // We are inside thinking block.
-        // Check partial </think> match
-        const possibleEndTag = "</think>";
-        let splitIndex = -1;
-
-        // Check if buffer ends with a prefix of </think> - Greedy check (longest first)
-        for (let i = possibleEndTag.length - 1; i >= 1; i--) {
-          if (tokensBuffer.endsWith(possibleEndTag.substring(0, i))) {
-            splitIndex = tokensBuffer.length - i;
-            break;
-          }
+          // Tool call deltas belong to the source chunk, not each text part.
+          toolCallFields = {};
         }
 
-        if (splitIndex !== -1) {
-          const safeToYield = tokensBuffer.substring(0, splitIndex);
-          if (safeToYield) {
-            const reasoningChunk = new ChatGenerationChunk({
-              message: new AIMessageChunk({
-                content: "",
-                additional_kwargs: {
-                  ...chunk.message.additional_kwargs,
-                  reasoning_content: safeToYield,
-                },
-                response_metadata: chunk.message.response_metadata,
-                ...toolCallFields,
-                id: chunk.message.id,
-              }),
-              text: "",
-              generationInfo: chunk.generationInfo,
-            });
-            yield reasoningChunk;
-          }
-          tokensBuffer = tokensBuffer.substring(splitIndex); // keep partial tag
-        } else {
-          // content is safe to yield as reasoning
-          if (tokensBuffer) {
-            const reasoningChunk = new ChatGenerationChunk({
-              message: new AIMessageChunk({
-                content: "",
-                additional_kwargs: {
-                  ...chunk.message.additional_kwargs,
-                  reasoning_content: tokensBuffer,
-                },
-                response_metadata: chunk.message.response_metadata,
-                ...toolCallFields,
-                id: chunk.message.id,
-              }),
-              text: "",
-              generationInfo: chunk.generationInfo,
-            });
-            yield reasoningChunk;
-            tokensBuffer = "";
-          }
+        if (index === -1) {
+          tokensBuffer = tokensBuffer.slice(end);
+          break;
         }
-      } else {
-        // NOT thinking.
-        // Check partial start tag "<think>" - Greedy check (longest first)
-        const possibleStartTag = "<think>";
-        let splitIndex = -1;
-        for (let i = possibleStartTag.length - 1; i >= 1; i--) {
-          if (tokensBuffer.endsWith(possibleStartTag.substring(0, i))) {
-            splitIndex = tokensBuffer.length - i;
-            break;
-          }
-        }
-
-        if (splitIndex !== -1) {
-          // Yield safe content
-          const safeToYield = tokensBuffer.substring(0, splitIndex);
-          if (safeToYield) {
-            const contentChunk = new ChatGenerationChunk({
-              message: new AIMessageChunk({
-                content: safeToYield,
-                additional_kwargs: chunk.message.additional_kwargs,
-                response_metadata: chunk.message.response_metadata,
-                ...toolCallFields,
-                id: chunk.message.id,
-              }),
-              text: safeToYield,
-              generationInfo: chunk.generationInfo,
-            });
-            yield contentChunk;
-          }
-          tokensBuffer = tokensBuffer.substring(splitIndex); // keep partial tag
-        } else {
-          // Yield all
-          if (tokensBuffer) {
-            const contentChunk = new ChatGenerationChunk({
-              message: new AIMessageChunk({
-                content: tokensBuffer,
-                additional_kwargs: chunk.message.additional_kwargs,
-                response_metadata: chunk.message.response_metadata,
-                ...toolCallFields,
-                id: chunk.message.id,
-              }),
-              text: tokensBuffer,
-              generationInfo: chunk.generationInfo,
-            });
-            yield contentChunk;
-            tokensBuffer = "";
-          }
-        }
+        tokensBuffer = tokensBuffer.slice(index + tag.length);
+        isThinking = !isThinking;
       }
     }
 
