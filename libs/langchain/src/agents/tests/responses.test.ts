@@ -17,6 +17,7 @@ import {
   providerStrategy,
 } from "../index.js";
 import { FakeToolCallingModel, FakeToolCallingChatModel } from "./utils.js";
+import { StructuredOutputParsingError } from "../errors.js";
 import {
   hasSupportForJsonSchemaOutput,
   ProviderStrategy,
@@ -507,6 +508,48 @@ describe("structured output handling", () => {
         const strategy = ToolStrategy.fromSchema(jsonSchema);
 
         expect(strategy.name).toBe("get_data");
+      });
+    });
+
+    describe("schema validation for wrapped definitions", () => {
+      it("should validate against parameters when given a FunctionDefinition", () => {
+        const strategy = ToolStrategy.fromSchema({
+          name: "WeatherResponse",
+          description: "Weather info",
+          parameters: {
+            type: "object",
+            properties: {
+              temp: { type: "number" },
+            },
+            required: ["temp"],
+            additionalProperties: false,
+          },
+        });
+
+        expect(strategy.parse({ temp: 72 })).toEqual({ temp: 72 });
+        expect(() => strategy.parse({ garbage: true })).toThrow(
+          StructuredOutputParsingError
+        );
+      });
+
+      it("should validate against nested schema when given a wrapped schema object", () => {
+        const strategy = ToolStrategy.fromSchema({
+          title: "WeatherResponse",
+          description: "Weather info",
+          schema: {
+            type: "object",
+            properties: {
+              temp: { type: "number" },
+            },
+            required: ["temp"],
+            additionalProperties: false,
+          },
+        });
+
+        expect(strategy.parse({ temp: 72 })).toEqual({ temp: 72 });
+        expect(() => strategy.parse({ garbage: true })).toThrow(
+          StructuredOutputParsingError
+        );
       });
     });
   });

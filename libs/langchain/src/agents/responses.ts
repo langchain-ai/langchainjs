@@ -133,7 +133,7 @@ export class ToolStrategy<_T = unknown> {
         parameters: schema.schema || (schema as Record<string, unknown>),
       };
     }
-    const asJsonSchema = toJsonSchema(schema);
+    const asJsonSchema = toJsonSchema(functionDefinition.parameters);
     const tool = {
       type: "function" as const,
       function: functionDefinition,
