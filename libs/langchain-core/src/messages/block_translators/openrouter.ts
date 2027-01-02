@@ -86,7 +86,7 @@ export function convertToV1FromOpenRouterMessage(
     }
   }
 
-  // Handle text content (string or multi-block array).
+  // Handle text and normalized image content.
   if (typeof message.content === "string") {
     if (message.content.length > 0) {
       blocks.push({
@@ -107,6 +107,12 @@ export function convertToV1FromOpenRouterMessage(
           type: "text",
           text: block.text,
         });
+      } else if (
+        block.type === "image" &&
+        "url" in block &&
+        _isString(block.url)
+      ) {
+        blocks.push({ type: "image", url: block.url });
       }
     }
   }
