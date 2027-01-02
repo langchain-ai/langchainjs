@@ -185,8 +185,28 @@ export class OpenAIEmbeddings<TOutput = number[]>
     for (let i = 0; i < batchResponses.length; i += 1) {
       const batch = batches[i];
       const { data: batchResponse } = batchResponses[i];
+      if (batchResponse.length !== batch.length) {
+        throw new Error(
+          `Embedding batch ${i} returned ${batchResponse.length} vectors for ${batch.length} documents`
+        );
+      }
+
+      // Indices restart at zero for each request. Some compatible endpoints
+      // omit them entirely and return the vectors in input order.
+      const indexed = batchResponse.some((row) => row.index != null);
+      const offset = embeddings.length;
       for (let j = 0; j < batch.length; j += 1) {
-        embeddings.push(batchResponse[j].embedding as TOutput);
+        const row = batchResponse[j];
+        const index = indexed ? row.index : j;
+        if (
+          !Number.isInteger(index) ||
+          index < 0 ||
+          index >= batch.length ||
+          Object.hasOwn(embeddings, offset + index)
+        ) {
+          throw new Error(`Invalid or duplicate index in embedding batch ${i}`);
+        }
+        embeddings[offset + index] = row.embedding as TOutput;
       }
     }
     return embeddings;
