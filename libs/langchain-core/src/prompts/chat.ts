@@ -1078,7 +1078,7 @@ export class ChatPromptTemplate<
           inputValues = promptMessage.inputVariables.reduce(
             (acc, inputVariable) => {
               if (
-                !(inputVariable in allValues) &&
+                !Object.hasOwn(allValues, inputVariable) &&
                 !(
                   isMessagesPlaceholder(promptMessage) && promptMessage.optional
                 )

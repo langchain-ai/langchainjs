@@ -876,3 +876,22 @@ test("Format image content messages and keep additional fields", async () => {
     type: "ephemeral",
   });
 });
+
+test("Reject a variable that only exists on the prototype chain", async () => {
+  // `inputVariable in allValues` walks the prototype chain, so `constructor` looked
+  // present in a prompt that never supplied it: instead of INVALID_PROMPT_INPUT the
+  // message carried `function Object() { [native code] }` where the value belonged.
+  const chatPrompt = ChatPromptTemplate.fromMessages([
+    ["human", "Hello {constructor}"],
+  ]);
+  let error: any | undefined;
+  try {
+    await chatPrompt.formatMessages({});
+  } catch (e) {
+    error = e;
+  }
+  expect(error?.message).toContain(
+    "Missing value for input variable `constructor`"
+  );
+  expect(error?.lc_error_code).toEqual("INVALID_PROMPT_INPUT");
+});
