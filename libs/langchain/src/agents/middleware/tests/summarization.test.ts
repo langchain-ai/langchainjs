@@ -63,6 +63,55 @@ function createMockMainModel() {
 }
 
 describe("summarizationMiddleware", () => {
+  it("uses the runtime model and its profile for fractional limits, falling back to the configured model", async () => {
+    const configured = new FakeListChatModel({
+      responses: ["default summary"],
+    });
+    const override = new FakeListChatModel({ responses: ["override summary"] });
+    Object.defineProperty(configured, "profile", {
+      value: { maxInputTokens: 1000 },
+    });
+    Object.defineProperty(override, "profile", {
+      value: { maxInputTokens: 100 },
+    });
+    const configuredInvoke = vi.spyOn(configured, "invoke");
+    const overrideInvoke = vi.spyOn(override, "invoke");
+    const agent = createAgent({
+      model: createMockMainModel(),
+      middleware: [
+        summarizationMiddleware({
+          model: configured,
+          trigger: { fraction: 0.5 },
+          keep: { fraction: 0.2 },
+          tokenCounter: (messages) => messages.length * 10,
+        }),
+      ],
+    });
+    const messages = Array.from(
+      { length: 6 },
+      (_, i) => new HumanMessage(`message ${i}`)
+    );
+
+    const result = await agent.invoke(
+      { messages },
+      { context: { model: override } }
+    );
+    expect(overrideInvoke).toHaveBeenCalledTimes(1);
+    expect(configuredInvoke).not.toHaveBeenCalled();
+    expect(result.messages.map((message) => message.content)).toEqual([
+      expect.stringContaining("override summary"),
+      "message 4",
+      "message 5",
+      expect.any(String),
+    ]);
+
+    await agent.invoke(
+      { messages },
+      { context: { trigger: { messages: 2 }, keep: { messages: 1 } } }
+    );
+    expect(configuredInvoke).toHaveBeenCalledTimes(1);
+  });
+
   it("should tag the summarization model invocation with lc_source metadata", async () => {
     const summarizationModel = createMockSummarizationModel();
     const middleware = summarizationMiddleware({

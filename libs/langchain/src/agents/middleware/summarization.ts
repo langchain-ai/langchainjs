@@ -376,10 +376,11 @@ export function summarizationMiddleware(
         triggerConditions.some((c) => "fraction" in c) ||
         "fraction" in validatedKeep;
 
+      const selectedModel = runtime.context?.model ?? userOptions.model;
       const model =
-        typeof userOptions.model === "string"
-          ? await initChatModel(userOptions.model)
-          : userOptions.model;
+        typeof selectedModel === "string"
+          ? await initChatModel(selectedModel)
+          : selectedModel;
 
       if (requiresProfile && !getProfileLimits(model)) {
         throw new Error(
