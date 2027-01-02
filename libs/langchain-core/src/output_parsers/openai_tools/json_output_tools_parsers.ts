@@ -53,28 +53,33 @@ export function parseToolCall(
     return undefined;
   }
   let functionArgs;
-  if (options?.partial) {
-    try {
-      functionArgs = parsePartialJson(rawToolCall.function.arguments ?? "{}");
-    } catch {
+  try {
+    const rawArgs = rawToolCall.function.arguments;
+    if (
+      typeof rawArgs === "object" &&
+      rawArgs !== null &&
+      !Array.isArray(rawArgs)
+    ) {
+      functionArgs = rawArgs;
+    } else if (options?.partial) {
+      functionArgs = parsePartialJson(rawArgs ?? "{}");
+    } else {
+      functionArgs = JSON.parse(rawArgs);
+    }
+  } catch (e) {
+    if (options?.partial) {
       return undefined;
     }
-  } else {
-    try {
-      functionArgs = JSON.parse(rawToolCall.function.arguments);
-      // oxlint-disable-next-line @typescript-eslint/no-explicit-any
-    } catch (e: any) {
-      throw new OutputParserException(
-        [
-          `Function "${rawToolCall.function.name}" arguments:`,
-          ``,
-          rawToolCall.function.arguments,
-          ``,
-          `are not valid JSON.`,
-          `Error: ${e.message}`,
-        ].join("\n")
-      );
-    }
+    throw new OutputParserException(
+      [
+        `Function "${rawToolCall.function.name}" arguments:`,
+        ``,
+        rawToolCall.function.arguments,
+        ``,
+        `are not valid JSON.`,
+        `Error: ${e instanceof Error ? e.message : String(e)}`,
+      ].join("\n")
+    );
   }
 
   const parsedToolCall: ToolCall = {

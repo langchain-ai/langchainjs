@@ -2,11 +2,42 @@
 import { describe, test, expect } from "vitest";
 import { z } from "zod/v3";
 import { z as z4 } from "zod/v4";
-import { JsonOutputKeyToolsParser } from "../json_output_tools_parsers.js";
+import {
+  JsonOutputKeyToolsParser,
+  parseToolCall,
+} from "../json_output_tools_parsers.js";
 import { OutputParserException } from "../../base.js";
 import { AIMessage, AIMessageChunk } from "../../../messages/ai.js";
 import { RunnableLambda } from "../../../runnables/base.js";
 import { InteropZodType } from "../../../utils/types/zod.js";
+
+test.each([
+  { partial: false, args: { next: "Researcher" } },
+  { partial: true, args: { next: "Researcher" } },
+  { partial: false, args: '{"next":"Researcher"}' },
+  { partial: true, args: '{"next":"Researcher"}' },
+])("parseToolCall accepts $args with partial=$partial", ({ partial, args }) => {
+  const rawToolCall = {
+    id: "call_route",
+    type: "function",
+    function: { name: "route", arguments: args },
+  };
+  expect(parseToolCall(rawToolCall, { partial, returnId: true })).toEqual({
+    id: "call_route",
+    type: "tool_call",
+    name: "route",
+    args: { next: "Researcher" },
+  });
+});
+
+test("parseToolCall rejects malformed JSON in a complete call", () => {
+  const rawToolCall = {
+    id: "call_route",
+    type: "function",
+    function: { name: "route", arguments: '{"next":' },
+  };
+  expect(() => parseToolCall(rawToolCall)).toThrow(OutputParserException);
+});
 
 test("JSONOutputKeyToolsParser invoke", async () => {
   const outputParser = new JsonOutputKeyToolsParser({
