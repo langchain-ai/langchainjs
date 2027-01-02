@@ -123,6 +123,56 @@ describe("ChatOpenAICompletions streaming usage_metadata callback", () => {
   });
 });
 
+describe("ChatOpenAICompletions token counts", () => {
+  it("keeps reported zero counts in a non-streaming response", async () => {
+    const model = new ChatOpenAICompletions({ apiKey: "test-key" });
+    model.completionWithRetry = vi.fn().mockResolvedValue({
+      choices: [
+        {
+          index: 0,
+          message: { role: "assistant", content: "" },
+          finish_reason: "stop",
+        },
+      ],
+      usage: { prompt_tokens: 4, completion_tokens: 0, total_tokens: 4 },
+    }) as typeof model.completionWithRetry;
+
+    const message = await model.invoke("Hi");
+    expect(message.usage_metadata).toMatchObject({
+      input_tokens: 4,
+      output_tokens: 0,
+      total_tokens: 4,
+    });
+  });
+
+  it("does not invent missing counts when concatenating streamed chunks", async () => {
+    const model = new ChatOpenAICompletions({ apiKey: "test-key" });
+    const stream = (async function* () {
+      yield {
+        choices: [
+          {
+            index: 0,
+            delta: { role: "assistant", content: "Hi" },
+            finish_reason: "stop",
+          },
+        ],
+      };
+      yield { choices: [], usage: { prompt_tokens: 2 } };
+    })();
+    model.completionWithRetry = vi
+      .fn()
+      .mockResolvedValue(stream) as typeof model.completionWithRetry;
+
+    let message: AIMessageChunk | undefined;
+    for await (const chunk of await model.stream("Hi")) {
+      message = message ? message.concat(chunk) : chunk;
+    }
+    expect(message?.usage_metadata?.input_tokens).toBe(2);
+    expect(message?.usage_metadata?.output_tokens).toBeUndefined();
+    expect(message?.usage_metadata?.total_tokens).toBeUndefined();
+  });
+});
+
 describe("ChatOpenAICompletions cache token usage_metadata", () => {
   it("should map cache_write_tokens to cache_creation for streaming responses", async () => {
     const model = new ChatOpenAICompletions({

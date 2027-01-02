@@ -290,17 +290,17 @@ export class ChatOpenAICompletions<
         completion_tokens_details: completionTokensDetails,
       } = data?.usage ?? {};
 
-      if (completionTokens) {
+      if (completionTokens != null) {
         usageMetadata.output_tokens =
           (usageMetadata.output_tokens ?? 0) + completionTokens;
       }
 
-      if (promptTokens) {
+      if (promptTokens != null) {
         usageMetadata.input_tokens =
           (usageMetadata.input_tokens ?? 0) + promptTokens;
       }
 
-      if (totalTokens) {
+      if (totalTokens != null) {
         usageMetadata.total_tokens =
           (usageMetadata.total_tokens ?? 0) + totalTokens;
       }
