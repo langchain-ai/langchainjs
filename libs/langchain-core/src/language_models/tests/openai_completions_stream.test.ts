@@ -299,6 +299,49 @@ describe("convertOpenAICompletionsStream", () => {
     });
   });
 
+  test("refusal deltas stream a standard refusal block", async () => {
+    const stream = new ChatModelStream(
+      convertOpenAICompletionsStream(
+        asAsyncIterable<OpenAICompletionsStreamChunk>([
+          {
+            choices: [
+              {
+                index: 0,
+                delta: { role: "assistant", refusal: "I can't help " },
+                finish_reason: null,
+              },
+            ],
+          },
+          {
+            choices: [
+              {
+                index: 0,
+                delta: { refusal: "with that." },
+                finish_reason: null,
+              },
+            ],
+          },
+          { choices: [{ index: 0, delta: {}, finish_reason: "stop" }] },
+        ])
+      )
+    );
+    const events: ChatModelStreamEvent[] = [];
+    for await (const event of stream) {
+      events.push(event);
+    }
+
+    expect(
+      events.find((e) => e.event === "content-block-finish")
+    ).toMatchObject({
+      index: 0,
+      content: { type: "refusal", refusal: "I can't help with that." },
+    });
+    expect((await stream).contentBlocks).toContainEqual({
+      type: "refusal",
+      refusal: "I can't help with that.",
+    });
+  });
+
   test("forced tool call with stop normalizes to tool_call", async () => {
     const events = await collectEvents([
       {

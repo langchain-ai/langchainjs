@@ -305,4 +305,36 @@ describe("openrouterTranslator", () => {
 
     expect(message.contentBlocks).toEqual(expected);
   });
+
+  it("should translate a refusal in additional_kwargs to a refusal block", () => {
+    const message = new AIMessage({
+      content: "",
+      additional_kwargs: { refusal: "I can't help with that." },
+      response_metadata: { model_provider: "openrouter" },
+    });
+
+    const expected: Array<ContentBlock.Standard> = [
+      { type: "refusal", refusal: "I can't help with that." },
+    ];
+
+    expect(message.contentBlocks).toEqual(expected);
+  });
+
+  it("should translate a refusal accumulated across AIMessageChunks", () => {
+    const chunk = new AIMessageChunk({
+      content: "",
+      additional_kwargs: { refusal: "I can't help " },
+      response_metadata: { model_provider: "openrouter" },
+    }).concat(
+      new AIMessageChunk({
+        content: "",
+        additional_kwargs: { refusal: "with that." },
+        response_metadata: { model_provider: "openrouter" },
+      })
+    );
+
+    expect(chunk.contentBlocks).toEqual([
+      { type: "refusal", refusal: "I can't help with that." },
+    ]);
+  });
 });
