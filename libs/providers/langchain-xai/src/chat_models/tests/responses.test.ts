@@ -1,4 +1,4 @@
-import { test, expect, beforeEach, describe } from "vitest";
+import { test, expect, beforeEach, describe, vi } from "vitest";
 import {
   ChatXAIResponses,
   type ChatXAIResponsesInvocationParams,
@@ -612,4 +612,127 @@ describe("ChatXAIResponses with tool factory utilities", () => {
       type: XAI_COLLECTIONS_SEARCH_TOOL_TYPE,
     });
   });
+});
+
+test("invoke preserves URL citations when combining output text", async () => {
+  const citations = [
+    {
+      type: "url_citation",
+      start_index: 0,
+      end_index: 5,
+      url: "https://example.com/a",
+      title: "A",
+    },
+    {
+      type: "url_citation",
+      start_index: 0,
+      end_index: 5,
+      url: "https://example.com/b",
+      title: "B",
+    },
+  ];
+  const fetchMock = vi.fn(
+    async (_input: RequestInfo | URL, _init?: RequestInit) =>
+      new Response(
+        JSON.stringify({
+          id: "resp_test",
+          object: "response",
+          created_at: 1,
+          status: "completed",
+          model: "grok-test",
+          output: [
+            {
+              type: "message",
+              role: "assistant",
+              content: [
+                {
+                  type: "output_text",
+                  text: "Alpha ",
+                  annotations: [citations[0]],
+                },
+              ],
+            },
+            {
+              type: "message",
+              role: "assistant",
+              content: [
+                {
+                  type: "output_text",
+                  text: "Bravo",
+                  annotations: [citations[1]],
+                },
+              ],
+            },
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      )
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  try {
+    const model = new ChatXAIResponses({ apiKey: "test" });
+    const result = await model.invoke("Hi");
+    expect(result.content).toEqual([
+      {
+        type: "text",
+        text: "Alpha Bravo",
+        annotations: [
+          citations[0],
+          { ...citations[1], start_index: 6, end_index: 11 },
+        ],
+      },
+    ]);
+    expect(result.contentBlocks).toEqual([
+      {
+        type: "text",
+        text: "Alpha Bravo",
+        annotations: [
+          {
+            type: "citation",
+            startIndex: 0,
+            endIndex: 5,
+            url: "https://example.com/a",
+            title: "A",
+          },
+          {
+            type: "citation",
+            startIndex: 6,
+            endIndex: 11,
+            url: "https://example.com/b",
+            title: "B",
+          },
+        ],
+      },
+    ]);
+    await model.invoke([result]);
+    const request = JSON.parse(fetchMock.mock.calls[1][1]?.body as string);
+    expect(request.input[0]).toEqual({
+      type: "message",
+      role: "assistant",
+      text: "Alpha Bravo",
+    });
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          id: "resp_plain",
+          object: "response",
+          created_at: 1,
+          status: "completed",
+          model: "grok-test",
+          output: [
+            {
+              type: "message",
+              role: "assistant",
+              content: [{ type: "output_text", text: "Plain" }],
+            },
+          ],
+        })
+      )
+    );
+    const plain = await model.invoke("Hi");
+    expect(plain.content).toBe("Plain");
+    expect(plain.contentBlocks).toEqual([{ type: "text", text: "Plain" }]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

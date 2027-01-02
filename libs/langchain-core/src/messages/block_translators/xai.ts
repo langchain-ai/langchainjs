@@ -103,6 +103,20 @@ export function convertToV1FromXAIMessage(
         blocks.push({
           type: "text",
           text: block.text,
+          ...(_isArray<ContentBlock>(block.annotations) && {
+            annotations: block.annotations.map((annotation): ContentBlock => {
+              if (_isObject(annotation) && annotation.type === "url_citation") {
+                return {
+                  type: "citation",
+                  url: annotation.url,
+                  title: annotation.title,
+                  startIndex: annotation.start_index,
+                  endIndex: annotation.end_index,
+                };
+              }
+              return annotation;
+            }),
+          }),
         });
       }
     }
