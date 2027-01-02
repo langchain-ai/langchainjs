@@ -200,7 +200,9 @@ function _filterMessages(
  * @param {BaseMessage[] | undefined} messages Sequence of Message-like objects to merge. Optional. If not provided, a RunnableLambda is returned.
  * @returns List of BaseMessages with consecutive runs of message types merged into single
  *     messages, or a RunnableLambda which returns a list of BaseMessages If two messages being merged both have string contents, the merged
- *     content is a concatenation of the two strings with a new-line separator. If at
+ *     content is a concatenation of the two strings with a new-line separator (no
+ *     separator when either string is empty). The first message's response metadata
+ *     is kept. If at
  *     least one of the messages has a list of content blocks, the merged content is a
  *     list of content blocks.
  *
@@ -232,7 +234,7 @@ function _filterMessages(
  * [
  *   new SystemMessage("you're a good assistant."),
  *   new HumanMessage({
- *     content: "what's your favorite colorwait your favorite food",
+ *     content: "what's your favorite color\nwait your favorite food",
  *     id: "foo",
  *   }),
  *   new AIMessage({
@@ -278,10 +280,17 @@ function _mergeMessageRuns(messages: BaseMessage[]): BaseMessage[] {
     } else {
       const lastChunk = convertToChunk(last) as BaseMessageChunk;
       const currChunk = convertToChunk(curr) as BaseMessageChunk;
+      // Keep only the first message's response metadata, like Python's
+      // `merge_message_runs`. Merging both concatenates string fields such as
+      // `model_name` ("gpt-4ogpt-4o"). Assign a new object: the chunk shares
+      // the input message's `response_metadata`.
+      currChunk.response_metadata = {};
       const mergedChunks = lastChunk.concat(currChunk);
       if (
         typeof lastChunk.content === "string" &&
-        typeof currChunk.content === "string"
+        typeof currChunk.content === "string" &&
+        lastChunk.content &&
+        currChunk.content
       ) {
         mergedChunks.content = `${lastChunk.content}\n${currChunk.content}`;
       }
