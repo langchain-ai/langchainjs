@@ -283,6 +283,79 @@ describe("ConnectionManager", () => {
     });
   });
 
+  describe("identity retention", () => {
+    const httpConnection = {
+      mode: "legacy" as const,
+      transport: "http" as const,
+      url: "http://localhost:8000/mcp",
+      automaticSSEFallback: true,
+    };
+
+    test("read-only lookups and delete of an unknown key do not intern identities", async () => {
+      const mgr = new ConnectionManager();
+      const authProvider = { tokens: vi.fn() } as never;
+      const options = {
+        serverName: "svc",
+        headers: { Authorization: "Bearer per-request-jwt" },
+        authProvider,
+      };
+
+      expect(mgr.get(options)).toBeUndefined();
+      expect(mgr.has(options)).toBe(false);
+      expect(mgr.getTransport(options)).toBeUndefined();
+      await mgr.delete(options);
+
+      expect(mgr.findIdentity(options)).toBeUndefined();
+    });
+
+    test("delete(options) prunes the identity after the connection is removed", async () => {
+      const mgr = new ConnectionManager();
+      const headers = { Authorization: "Bearer delete-jwt" };
+      const options = { serverName: "svc", headers };
+
+      await mgr.createClient("http", "svc", { ...httpConnection, headers });
+      expect(mgr.findIdentity(options)).toBeDefined();
+
+      await mgr.delete(options);
+
+      expect(mgr.get(options)).toBeUndefined();
+      expect(mgr.findIdentity(options)).toBeUndefined();
+    });
+
+    test("release(client) prunes the identity after the connection is removed", async () => {
+      const mgr = new ConnectionManager();
+      const headers = { Authorization: "Bearer release-jwt" };
+      const options = { serverName: "svc", headers };
+
+      const client = await mgr.createClient("http", "svc", {
+        ...httpConnection,
+        headers,
+      });
+      expect(mgr.findIdentity(options)).toBeDefined();
+
+      await mgr.release(client);
+
+      expect(mgr.get(options)).toBeUndefined();
+      expect(mgr.findIdentity(options)).toBeUndefined();
+    });
+
+    test("a failed createClient() prunes the orphaned identity", async () => {
+      const mgr = new ConnectionManager();
+      const headers = { Authorization: "Bearer failed-jwt" };
+      const options = { serverName: "svc", headers };
+      const failure = new Error("handshake failed");
+
+      vi.mocked(SDKClient.prototype.connect).mockRejectedValueOnce(failure);
+
+      await expect(
+        mgr.createClient("http", "svc", { ...httpConnection, headers })
+      ).rejects.toBe(failure);
+
+      expect(mgr.getAllClients()).toEqual([]);
+      expect(mgr.findIdentity(options)).toBeUndefined();
+    });
+  });
+
   describe("delete", () => {
     test("deletes specific connection and all connections", async () => {
       const mgr = new ConnectionManager();

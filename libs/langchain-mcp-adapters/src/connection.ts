@@ -67,21 +67,28 @@ export class ConnectionManager {
     private readonly onToolsChanged?: (options: TransportOptions) => void
   ) {}
 
-  identity(options: TransportOptions): ClientKeyObject {
+  /**
+   * Look up an interned identity without creating one on a miss.
+   */
+  findIdentity(options: TransportOptions): ClientKeyObject | undefined {
     const headers = serializeHeaders(options.headers);
 
-    const existing = this.#identities.find(
+    return this.#identities.find(
       (key) =>
         key.serverName === options.serverName &&
         key.headers === headers &&
         key.authProvider === options.authProvider
     );
+  }
+
+  identity(options: TransportOptions): ClientKeyObject {
+    const existing = this.findIdentity(options);
 
     if (existing) return existing;
 
     const key = {
       serverName: options.serverName,
-      headers,
+      headers: serializeHeaders(options.headers),
       authProvider: options.authProvider,
     };
 
@@ -137,6 +144,7 @@ export class ConnectionManager {
       return await acquisition;
     } finally {
       this.#pending.delete(key);
+      this.#dropIdentity(key);
     }
   }
 
@@ -397,7 +405,15 @@ export class ConnectionManager {
    * @returns The connection
    */
   #queryConnection(options: TransportOptions): Connection | undefined {
-    return this.#connections.get(this.identity(options));
+    const key = this.findIdentity(options);
+    return key ? this.#connections.get(key) : undefined;
+  }
+
+  #dropIdentity(key: ClientKeyObject): void {
+    if (this.#connections.has(key) || this.#pending.has(key)) return;
+
+    const index = this.#identities.indexOf(key);
+    if (index !== -1) this.#identities.splice(index, 1);
   }
 
   /**
@@ -421,10 +437,13 @@ export class ConnectionManager {
     if (this.#closing) return this.#closing;
 
     if (options) {
-      const key = this.identity(options);
+      const key = this.findIdentity(options);
+      if (!key) return;
+
       await this.#pending.get(key)?.catch(() => undefined);
       const connection = this.#connections.get(key);
       this.#connections.delete(key);
+      this.#dropIdentity(key);
       await connection?.client.close();
 
       return;
@@ -446,6 +465,7 @@ export class ConnectionManager {
 
     if (!entry) return;
     this.#connections.delete(entry[0]);
+    this.#dropIdentity(entry[0]);
     await entry[1].client.close();
   }
 
