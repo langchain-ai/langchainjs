@@ -17,7 +17,7 @@ function convertAnthropicAnnotation(
 ): ContentBlock.Citation | undefined {
   if (
     citation.type === "char_location" &&
-    _isString(citation.document_title) &&
+    (_isString(citation.document_title) || citation.document_title == null) &&
     _isNumber(citation.start_char_index) &&
     _isNumber(citation.end_char_index) &&
     _isString(citation.cited_text)
@@ -41,7 +41,7 @@ function convertAnthropicAnnotation(
   }
   if (
     citation.type === "page_location" &&
-    _isString(citation.document_title) &&
+    (_isString(citation.document_title) || citation.document_title == null) &&
     _isNumber(citation.start_page_number) &&
     _isNumber(citation.end_page_number) &&
     _isString(citation.cited_text)
@@ -65,7 +65,7 @@ function convertAnthropicAnnotation(
   }
   if (
     citation.type === "content_block_location" &&
-    _isString(citation.document_title) &&
+    (_isString(citation.document_title) || citation.document_title == null) &&
     _isNumber(citation.start_block_index) &&
     _isNumber(citation.end_block_index) &&
     _isString(citation.cited_text)

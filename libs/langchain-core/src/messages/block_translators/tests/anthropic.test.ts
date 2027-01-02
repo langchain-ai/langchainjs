@@ -383,6 +383,108 @@ describe("anthropicTranslator", () => {
     expect(full?.contentBlocks).toEqual(expectedContentBlocks);
   });
 
+  it("should keep anthropic document citations when document_title is null", () => {
+    const citations = [
+      {
+        type: "char_location",
+        document_title: null,
+        document_index: 0,
+        start_char_index: 0,
+        end_char_index: 7,
+        cited_text: "excerpt",
+      },
+      {
+        type: "page_location",
+        document_title: null,
+        document_index: 1,
+        start_page_number: 2,
+        end_page_number: 3,
+        cited_text: "page excerpt",
+      },
+      {
+        type: "content_block_location",
+        document_title: null,
+        document_index: 2,
+        start_block_index: 0,
+        end_block_index: 1,
+        cited_text: "block excerpt",
+      },
+      {
+        type: "char_location",
+        document_title: "Document",
+        document_index: 3,
+        start_char_index: 8,
+        end_char_index: 16,
+        cited_text: "titled",
+      },
+    ];
+    const expectedAnnotations = [
+      {
+        type: "citation",
+        source: "char",
+        document_index: 0,
+        startIndex: 0,
+        endIndex: 7,
+        citedText: "excerpt",
+      },
+      {
+        type: "citation",
+        source: "page",
+        document_index: 1,
+        startIndex: 2,
+        endIndex: 3,
+        citedText: "page excerpt",
+      },
+      {
+        type: "citation",
+        source: "block",
+        document_index: 2,
+        startIndex: 0,
+        endIndex: 1,
+        citedText: "block excerpt",
+      },
+      {
+        type: "citation",
+        source: "char",
+        document_index: 3,
+        title: "Document",
+        startIndex: 8,
+        endIndex: 16,
+        citedText: "titled",
+      },
+    ];
+    const response_metadata = { model_provider: "anthropic" };
+    const message = new AIMessage({
+      content: [{ type: "text", text: "Answer", citations }],
+      response_metadata,
+    });
+    const chunk = new AIMessageChunk({
+      content: [{ type: "text", text: "Answer", index: 0 }],
+      response_metadata,
+    }).concat(
+      new AIMessageChunk({
+        content: [{ type: "text", index: 0, citations }],
+        response_metadata,
+      })
+    );
+
+    expect(message.contentBlocks).toEqual([
+      {
+        type: "text",
+        text: "Answer",
+        annotations: expectedAnnotations,
+      },
+    ]);
+    expect(chunk.contentBlocks).toEqual([
+      {
+        type: "text",
+        text: "Answer",
+        index: 0,
+        annotations: expectedAnnotations,
+      },
+    ]);
+  });
+
   it("should translate anthropic input to standard content blocks", () => {
     const message = new HumanMessage({
       content: [
